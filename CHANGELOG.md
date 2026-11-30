@@ -1,0 +1,47 @@
+# steamytoy – version history
+
+Newest first.
+
+## 0.28.7 — 2026-11-30 · first public alpha
+
+The first version on GitHub. steamytoy was built and tested privately before that (versions 0.1 – 0.14, with the
+real Lovense Gush 2 and The Handy 2 Pro) – this is everything it does now.
+
+**Toys**
+- Lovense Gush 2 and The Handy 2 Pro over Bluetooth with the built-in engine (Buttplug) – no Intiface, no account, works offline.
+- Finds a toy by itself within a one-minute search, reconnects after a drop, and has a help panel when nothing is found.
+- A first-time setup for every toy: its limits (with a try on the real toy each), then the toy timing. Limits and timing per toy, with a sync test; the parts of a bar a limit locks are marked, with the reason. **Stop**, the **Pause** key or **Esc twice** stop everything at once.
+- The Handy stops exactly where each move ends – it never runs on to the end of its stroke.
+- Strokers never move faster than your speed limit – checked right before every move goes out, from where the toy really is. Busy lines (tiny wiggles, lines that follow a sound) are calmed for strokers: only real turns are played.
+- Toys with more functions are driven carefully: only the vibration motors or a stroker's main axis.
+- Two toys: when a second one is switched on, steamytoy says so and switches to it when you want.
+- Tested with the Gush 2 and the Handy 2 Pro. Other Bluetooth toys that Buttplug knows may work, but aren't tested yet.
+
+**steamyvibe** – vibration and stroke patterns, a stroke pattern editor, and **Sound mode** (the toy follows what the PC plays or a microphone).
+
+**steamylib** – your video folders and Eagle libraries (with Eagle's own folders, remembered with your filters, sort and tile size): which videos have a script, intensity, a script strip per video, tags, filters, list view, queue, continue watching, *Surprise me*, and **Check scripts** (funscripts that don't fit their video, missing files, duplicates).
+
+**steamybeat – the player**
+- Plays videos with their funscripts; a script view under the video (zoom it, drag it taller) and a heatmap; drag the script view to move through the video; back to the start with one click (Home); A–B loop; timing per video; feel settings per toy (range, speed limit, stroke shape, vibration curve, quiet below …). A funscript made by a person plays exactly as it was made – changing its feel makes a steamyscript for the video (recommended), or changes only how the funscript plays (the file is never changed).
+- One panel on the right with three tabs – Video · How it feels · Timing; *How it feels* has your toy's feel on top and the steamyscript right under it. Cards you can fold, each header shows a short summary of what's set. The steamyhelper panel has tabs, one per helper.
+- **Close call** (C): the toy calms down for a while, then comes back in. **N** jumps to the next drop. Parts without action can be skipped, or a funscript's silent parts filled with the music.
+- **Timing check** for funscripts: finds the music's beat and suggests the timing that puts the script on it. A **gamepad** works as a remote (A play, B close call, Start stops everything).
+- **steamyhelper:** something on the video that moves like the toy – Circle, Glow, Dot, Edges (only the screen edges light up), **Glitch** (chromatic aberration: the video splits into colour fringes towards its edges – five looks) or **Beat bar** (Rail, Lane or Converge), with your colours. Several at once if you like.
+
+**steamyscripts** – scripts written from a video's music, for videos without one
+- No AI and nothing uploaded: plain sound analysis on your PC.
+- Finds the tempo (also when a PMV switches songs), puts the beat on the kick drum, and recognises the song's parts – build-ups get stronger and faster, drops hit hardest, trap and half-time drops follow their own kick pattern, breaks and pumps calm down.
+- A version for vibrators and one for strokers (the stroker version is tuned against PMV scripts made by people); a song map shows what it heard.
+- One click, like a person scripted it: the song's phrases, a quiet moment before every drop, real silence between the hits for vibrators, a recipe picked by itself, and the video's cuts felt on the beat. Short loops find their beat too.
+- Shape it your way: six recipes (Slow burn, Big drops, Rollercoaster, Edging …) or the details – a mixer for the song's parts (strength and ½× / 1× / 2× speed for groove, build-ups, drops and breaks), how build-ups wind up and drops come in (hit, soft, burst, slam), breaks, a big finale, calm moments, accents, fills, timing feel, variety, hit and stroke shape, and kick / snare / voice layers for *Follow the sound*.
+- Tune it while it plays – the video's steamyscript saves itself (Undo brings back how it was); styles to keep – into the style you're in or as a new one, all in one Styles window, with your steamyhelper look (which helpers are on and how they look) unless you switch that off; share them as one file and use for every new steamyscript (each style has a vibrator and a stroker version – a big warning before a vibrator-only style goes on a stroker); edge mode; make them for a whole folder in the background; keep a video's own funscript and a steamyscript and switch between them.
+
+**steamytoy Pro** – free, on request (not a paid version; send steamycorner a message on the [Discord](https://discord.gg/Udg9sNTBHb)): adds **steamygrind** for videos without music – it follows the action (movement, moans, slaps) – and a **local AI model** on your PC that finds uncovered body parts and makes the toy follow the bodies' thrusts, with a live AI view.
+
+**steamyedit** *(experimental)* – write and fix funscripts: the video with the steamyhelper, a timeline with the song's beat grid and parts, keys 0–9 for points, copy / paste / repeat / mirror / snap / smooth / simplify, patterns or an automatic steamyscript per picked part (same settings as steamybeat), record live with the mouse, editor-style controls (drag to move the view, Ctrl + wheel to zoom, Shift + drag to pick, arrow keys move points), undo, the toy playing along, red marks where a stroker would be too fast. Back up your scripts first – steamyedit keeps a copy before it saves over a funscript and never saves over a steamyscript.
+
+**Privacy and the rest**
+- Settings → Privacy & data shows everything steamytoy keeps and deletes it with one click. Censored mode for SFW screenshots.
+- Behaves like an app, not a web page: no browser menus, suggestion lists or browser keys.
+- An optional update check (off by default) and a *What's new* window after big updates.
+- Two downloads: an installer and a portable exe.

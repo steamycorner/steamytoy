@@ -1,0 +1,28 @@
+# build output and caches
+release/*
+!release/RELEASE-NOTES-*.md
+node_modules/
+app/src-tauri/target/
+build-busy.json
+*.log
+
+# private planning notes – stay on this PC, never in the (later public) repository
+IDEA.md
+PLAN.md
+TODO.md
+TESTING.md
+mockup/
+publish/
+
+# raw screenshots – only checked copies go into docs/screenshots
+Preview Images/
+
+# local analysis output (test scripts)
+analysis/
+
+# the release desk (local tool – webhooks live in %APPDATA%\steamytoy-desk, never here)
+desk/
+steamytoy Desk.bat
+
+# steamytoy Pro: the local AI model (private, never in the repository)
+pro-models/

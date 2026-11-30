@@ -1,0 +1,526 @@
+# steamytoy – user guide
+
+Everything steamytoy can do, tab by tab. New here? Start with the [README](../README.md).
+
+- [1 · Connect your Toy](#1--connect-your-toy)
+- [2 · steamyvibe](#2--steamyvibe)
+- [3 · steamylib](#3--steamylib)
+- [4 · steamybeat](#4--steamybeat)
+- [Safety and stopping](#safety-and-stopping)
+- [Bluetooth tips](#bluetooth-tips)
+- [Censored mode](#censored-mode-sfw-screenshots)
+- [Settings, backup and your data](#settings-backup-and-your-data)
+
+---
+
+## 1 · Connect your Toy
+
+- Switch your **Gush 2** or **Handy 2 Pro** on. steamytoy finds it by itself (don't pair it in Windows' Bluetooth settings).
+- **The first time a toy connects, a short setup** walks you through its limits – the Gush: *Max vibration* (with
+  *Feel it*); the Handy: the *range* (*Go to the lowest / highest*, *Try the range*) and the *speed limit* (*Try it*) –
+  and then the **toy timing** (the sync test, or later). The toy never goes past these limits, whatever plays. *Skip*
+  keeps the defaults; **Settings → Toys → Set up again** runs it once more.
+- **Locked parts of a bar are marked:** where a limit stops a slider – the speed limit above your toy's cap, the
+  range outside its safety range, the feel settings of a funscript that plays as made – that part of the bar is amber,
+  and a line under it says why (with a link to Settings → Toys).
+- **Only one toy is active.** While one is connected, steamytoy doesn't scan Bluetooth (steadier connection). To use
+  a second toy, press **Look for another toy** (the left button) and switch it on: within a minute a notice asks
+  whether to switch to it. **Switch** makes it the active toy; **Not now** lets go of it completely.
+- **Toys with more functions:** steamytoy decides once, when the toy connects, what it drives – every vibration motor
+  (or, without one, thrusting, else rotation), or on a stroker only the main up-and-down axis. Twist/roll/pitch axes,
+  air pumps, heating, lights and spray are never driven. The toy card says *Uses … · leaves alone: …*, and the log
+  says the same. Stop always stops everything on the toy. A toy with nothing steamytoy can drive is left alone (the
+  log names its functions). On connect, anything the toy still had running is stopped first.
+- **Disconnect** really lets go of the toy (its Bluetooth link is closed) and doesn't reconnect by itself – the card
+  says *Disconnected*; **Search again** connects it again. Closing steamytoy lets go of every toy the same way.
+- **Auto-reconnect:** if the toy turns off, its output stops right away. Turn it back on and it reconnects within
+  seconds, with your settings, without restarting steamytoy.
+- **One-minute search:** steamytoy looks for a toy for one minute (at start, and after a toy is lost), with a
+  countdown in the toy card. If nothing turns up, the search pauses and Bluetooth rests. Switch your toy on and press
+  **Search again** for another minute.
+- **Why wasn't my toy found?** When a search ends without a toy, a help panel lists six checks: Bluetooth on, the
+  toy on and ready (Lovense light blinking; the Handy in Bluetooth mode), no other app or phone holding it, not paired
+  in Windows, close enough, and the Bluetooth adapter and its driver. Steps that fit what steamytoy saw are
+  highlighted: no adapter or no devices at all → Bluetooth and driver; a toy signal that didn't connect → another app
+  or Windows pairing; other devices but no toy → the toy itself, other apps, distance. Plus two toy tips: a renamed
+  Lovense toy (its original name starts with `LVS-`) and the Handy's Legacy Bluetooth mode on firmware 4.
+- The line under the log shows how many Bluetooth devices are nearby and names toy signals (other people's devices
+  stay unnamed).
+- **My toys** remembers every toy with its safety caps and its **toy timing**.
+- **Sync test** (button on the toy card, or in steamybeat's *Toy feel*): a square flashes and clicks on a steady beat
+  while the toy pulses (Gush) or reaches top / bottom (Handy). Shift the timing until both land together; it's saved
+  for that toy right away. Starting values: vibrators −150 ms, strokers −50 ms. steamyvibe unlocks once a toy is connected. steamylib and the steamybeat player work without a toy; steamybeat's
+  sidebar (this video, steamyscript, toy feel) waits for one.
+
+## 2 · steamyvibe
+
+steamyvibe switches to the connected toy type.
+
+**Vibrator** (e.g. Gush 2)
+- **Start / Stop** plays the chosen pattern at your **intensity**; **Max vibration** is a hard cap for everything.
+- **Patterns:** Steady, Wave, Pulse, Heartbeat, Tease, Edge, Random, plus your own. The **bar editor**: bar height =
+  strength; pick step length and step count. Changes are saved automatically and a running pattern picks them up live.
+
+**Stroker** (e.g. Handy 2 Pro)
+- **Stroke patterns** are movement paths: Steady, Slow tease, Wave, Flicks, Edging, Bounce, Random, plus your own.
+- **Line editor:** click to add a point, drag to move, double-click to remove. The line is exactly the path the toy
+  travels. The editor always shows one whole round; set its duration in **Length** (stretches or squeezes the
+  whole pattern, up to 20 s). The first and last points stay at the start and end and only move up and down. A **preview rail** and a playhead show the movement live.
+- **Tempo** (100 % = as drawn, 0 % = 4× slower), **stroke range** (one slider, two handles), **smoothness** (sharp turns …
+  eased ends), **speed limit**. Moves are never cut off: the next one starts when the current one is done.
+
+**Sound mode** (switch *Patterns | Sound* at the top left)
+- The toy follows **what the PC plays** – music, a browser video, a game (Windows loopback, nothing to set up) – or the
+  **microphone**. The volume doesn't matter: steamytoy adapts to it.
+- **Which device:** the list under the two buttons. For *What the PC plays* it lists your speakers and headsets –
+  only what plays on the chosen one drives the toy. For *Microphone* it lists every microphone and input. *Windows
+  default* follows whatever Windows uses. If the chosen device is unplugged, steamytoy uses the default meanwhile.
+- **What moves the toy:** a frequency range (Bass · Bass+kick · Voice · All, or From / To) with a **live spectrum**;
+  pink bars count, they flash on every beat.
+- **Vibrator:** strength follows how loud the range is (*Sensitivity*, *Strength*, *Calm down* = how quickly it fades).
+- **Stroker:** one stroke per beat, alternating up and down, as long as the time between beats; louder beats make
+  longer strokes (*Beats*: only clear ones … every little one). Stroke range and speed limit apply.
+- Stop, the Stop hotkey and losing the toy end listening too.
+
+**Both**
+- Ramp-up, session timer, live output, Stop.
+- **Triggers** work everywhere, also while steamytoy is minimised: keys and **mouse buttons 4/5**. Actions: *Hold*,
+  *Toggle*, *Pulse*, *Intensity ±10*. Each trigger has **one pattern for vibrators and one for strokers**.
+
+## 3 · steamylib
+
+- **Your library:** every video in the **folders** you add in Settings → Library (subfolders included). A funscript
+  with the same name next to a video is found automatically. Each tile is marked in its top right corner:
+  **FUNSCRIPT** (white – its own script), **STEAMYSCRIPT** (pink outline – made by steamytoy from the sound) or
+  **NO SCRIPT** (grey, picture dimmed – open it and steamytoy offers to make a steamyscript). The script filter shows how many of each
+  you have. steamyscript tiles carry two small icons, **vibrator** and **stroker**: lit = that version is made, dim = not
+  yet (pink = only an older steamyscript from before there were two versions, used for both). Hover the mark for details.
+  New folders show **All videos**; switch a folder to *Scripted only* to hide the videos without a script.
+  Search, sort, filter, **Resync library**. **Hover** over a tile for a muted preview that jumps through the video;
+  the **star** marks favorites, which get their own **Favorites** section at the top of the Library. Favorites are kept in `library.db` and survive resyncs and restarts. The library is checked in the background on every start – a pulsing dot on the
+  steamylib tab shows while it syncs.
+- **Folders:** the list on the left shows your folders with all their subfolders; click one to see only what's in it
+  (subfolders included), the arrows fold a folder open or shut. An **Eagle library** shows **Eagle's own folders**
+  instead – the same structure you have in Eagle, picked up by itself on every sync (Eagle doesn't have to run).
+  Videos in no Eagle folder are under *Not in an Eagle folder*. The folder button at the top left hides the list.
+- Click a video and it opens in **steamybeat**. **Right-click** a video (or its **⋯** button) for: *Play*, *Continue at …*,
+  *Play next*, *Add to the queue*, *Tags…* and *Hide from the library*.
+- **Intensity:** steamytoy measures how fast each script moves on average (pauses longer than 4 s don't count) and
+  shows it as five little bars: **Calm · Easy · Medium · Fast · Wild**. Sort by *Intensity* or filter by it.
+- **Script strip:** the thin line under each picture is the script along the video – brighter means faster.
+  (The white bar inside the picture is how far you watched.)
+- **Tags:** your own words for a video (*Tags…* in the menu). Click a tag on a tile to show only those videos; search
+  finds tags too.
+- **Filters** (button next to the script filter): length (under 5 min · 5–20 min · over 20 min), intensity and tags.
+  The number on the button says how many are on.
+- **Hide** a video to keep it out of the library without deleting it. The script filter's last entry, **Hidden**,
+  shows them again (menu → *Show in the library again*).
+- **Tiles or list:** the two buttons at the top right switch the view; the slider next to them sets the tile size.
+  steamylib remembers the view, the tile size, the folder you were in, the filters and the sort for next time.
+  In the list, click a column title to sort by it (again to reverse).
+- **Surprise me** – the last button on the right, in steamylib and in steamybeat at the same spot – plays a random
+  video from what steamylib shows (its search and filters count).
+- **Queue:** *Play next* / *Add to the queue* in the menu, or steamybeat's **Queue** button → *Add everything steamylib
+  shows*. When a video ends, the next one in the queue starts. *Shuffle* mixes the order, *Clear* empties it.
+- **Continue watching:** switch it on in Settings → Library. A row on top shows the videos you stopped half way
+  (after the first 10 s, before the last 15 s); clicking one goes on where you stopped.
+- **Check scripts** (button at the top): looks through your funscripts and lists what's off – a script that runs much
+  **longer than its video** (probably made for another cut), one that **ends far too early**, a script file that's
+  **gone** or **can't be read**, **one file used by several videos**, and **the same moves twice** under different
+  names. It only reads – **Open** takes you to the video (fix it in steamyedit or with the timing check), or ignore
+  what's fine.
+
+## 4 · steamybeat
+
+- **Works best with PMVs:** steamyscripts follow the music, so they shine on PMVs, HMVs, Cock Hero and other music
+  videos. A video without music has no beat to follow.
+- **steamyscript:** a script steamytoy writes from a video's music. Open a video without a funscript and the left
+  sidebar offers **Make a steamyscript** – nothing starts by itself. **It's not AI:** no machine learning, nothing
+  uploaded – plain sound analysis on your PC (tempo, beat grid, the song's parts, see *On the beat*). steamytoy reads
+  the audio and saves **`Video name steamytoy-auto-script vibe.funscript`** or
+  **`… stroke.funscript`** (the name is up to you: Settings → Library → *steamyscript name*; older names like `AUTO-GEN`
+  stay recognised) next to the video. If that folder can't be written to, it goes to `%APPDATA%\steamytoy\auto-gen\`.
+  In an Eagle library, a steamyscript you move to Eagle's trash no longer counts (the video shows *No script* again);
+  after a sync steamytoy says how many are in the trash – *Eagle → Trash → Restore*, then *Resync library*, brings them
+  back. Saving never writes into a trashed file.
+- **While it's made** you can't miss it: the steamyscript card opens with a big panel – the percentage, a thick bar and
+  the steps ticked off (*Reading the sound* → *Finding the beat and the parts* → *Saving it next to the video*) – and a
+  badge on the video shows the progress too. When it's done, both say **✓ steamyscript ready – it plays now** (green);
+  a problem shows in orange or red.
+- **Read once:** to make or tune a steamyscript, steamytoy reads the video's sound once and keeps the result – small
+  curves, no audio, no video names – in `%APPDATA%\steamytoy\sound-cache\` (at most 500 MB, oldest first out). Tuning
+  that video later starts instantly, even for big 4K videos. A changed video file is read again. Settings → Privacy &
+  data → *Sound analysis* shows the size and deletes it.
+- **Two versions – for vibrators and for strokers:** a vibrator feels the sound best as a smooth line (*Follow the
+  sound*), a stroker wants one clear up-and-down per beat (*One per beat*, full range). So each video can have both, made
+  and tuned separately. steamytoy picks by itself: the version for the toy that's connected (or lost), else the kind of
+  toy you used last. Switch toys while a video plays and it changes to the matching version on the spot. If only the
+  other version exists, it plays that one and the sidebar offers **Make the version for strokers** (or vibrators) – the
+  chips there show which versions exist and which one plays. Older steamyscripts without a kind keep working for both.
+  Real funscripts always win.
+  **How it moves:**
+  - **On the beat** (the default) – the steamyscript engine:
+    - **Tempo map:** it measures the tempo every 2 s (70–180 BPM, checking half / double / ⅔ so a trap or half-time
+      beat isn't taken at the wrong speed) and follows the most likely path – so a **PMV that switches songs** gets
+      the right tempo for each song (*128 → 150 BPM*).
+    - **Beat grid:** per song one even grid, its tempo measured exactly from all the kicks (a tempo off by 0.1 %
+      drifts by a third of a second over a song), placed on the **kick drum** – loud hi-hats or snares between the
+      kicks don't pull it onto the off-beat. Where an edit jumps to another spot of the song, a new grid starts.
+    - **The song's parts:** **drop** (the bass close to the loudest the video gets), **groove** (a steady beat, less
+      drive), **build-up** (found backwards from each drop: the stretch where the highs and the drums keep rising –
+      snare rolls going from quarters to 16ths, risers), **pump** (only the bass drops out, the rest keeps going),
+      **break** (the music stops) and **calm** (no steady beat: an intro, talking). Drops start exactly on their beat.
+    - **Vibrators:** in a drop a hard hit on every beat with a deep gap after it (the drop's first beat extra long;
+      the **biggest drop hits hardest**); a drop whose kick isn't on every beat (trap, dubstep, half time) follows
+      **its own kick pattern**; medium hits in a groove; in a build-up the hits get stronger **and faster** – as
+      fast as the drum roll (quarters, 8ths, 16ths); softer pulses in a pump; silence in a break; stretches without a
+      beat follow the sound softly.
+    - **Strokers** (tuned against PMV scripts made by people – their strokes land within a few milliseconds of steamytoy's beat):
+      a fast stroke that lands on every beat in a drop, plus a shorter one on the half beat where the music has a hit
+      there (a hi-hat, a snare – people script PMVs like that; *Detail* high: on every beat); above ~150 BPM every
+      other beat, so the stroke stays clean; steady medium-deep strokes in a groove and in calm parts with a beat,
+      deeper and double-time strokes in a build-up, slow strokes every other beat in a break, shorter strokes near
+      the top in a pump.
+    - **Edge mode** (Fine-tune → How it moves): every other drop is held back – it goes quiet where it should hit,
+      then only the groove plays; the next build-up winds up again, and the last drop always hits.
+    - **One click, like a person scripted it:** a new steamyscript follows the song's **8-bar phrases** (a big hit at
+      the start of each, a quick roll before it), finds where a drop **really** starts (a riser bar often counts as the
+      drop), goes **quiet for the two beats right before every drop**, plays a **breather** where the highs and the
+      voice drop out, and makes the **last drop a little stronger**. For vibrators there's **real silence between the
+      hits** – a motor needs time to spin down, a low hum in between makes a drop feel like one long buzz. It **picks a
+      recipe by itself** from what it heard and says why (*Picked by itself: Big drops – 2 drops after build-ups*),
+      unless you starred a start style. And it **looks at the picture**: once, in the background, it finds the hard
+      cuts of the video (PMVs cut on the beat) and the beats on them hit harder (*Groove → Feel the cuts*).
+    - **How the song plays** – six **recipes** set a whole feel at once: *As heard* (everything as the music has
+      it), *Slow burn*, *Big drops*, *Steady*, *Rollercoaster* and *Edging*. They only set the cards below (folded to
+      start with) – change anything there and the header says *your own*.
+    - **Song parts** (a card of its own, *On the beat* only; each part in its colour from the song map; the drop and
+      breaks as small pictures of what they do, *Over the video* as a curve over the whole video): a small **mixer** – Groove, Build-up, Drop and Break each
+      get their own **strength** (0–150 %) and **speed** (½× every other beat · 1× · 2× double time); **Build-ups wind
+      up** late (calm for long) … early (racing to the drop); **The drop comes in** with a *Hit* (as before), *Soft*,
+      a *Burst* or a *Slam* (the beat before goes quiet, then everything at once); **Breaks** *Auto* / *Silent* /
+      *Waves* / *Hold*; **Over the video** – from the same all through to a calm start and a big finale; **A calm
+      moment** of 20 s every 3, 5 or 10 minutes (never in a drop or a build-up).
+    - **Groove:** **Accents** (beat 1 of every bar stands out), **Timing feel** (every hit up to 40 ms earlier –
+      eager – or later – laid back), **Fills** (a quick roll at the end of every 4 or 8 bars) and **Variety** (a
+      little different every beat, so long parts don't feel mechanical).
+    - **Hit shape:** vibrators – **Hits** sharp … swelling into the beat, **Ring-out** short … long; strokers –
+      **Strokes** fast down / slow up … slow down / fast up, and **Fast songs**: every other beat (long strokes) or
+      every beat with shorter strokes (they stay within your speed).
+    - Each card's header says how many of its settings you changed; everything at its start position plays exactly
+      like before. These settings are part of a style too.
+    - **Layers** (*Follow the sound*, in *What it listens to*): instead of one frequency range, the **kick**, the
+      **snare** and **voices** each with their own weight.
+    - **What it heard:** the top of the panel shows it – e.g. *128 → 150 BPM · 6 drops, the first at 0:26 · 2
+      build-ups* – and the **song map**: a strip with the parts in colour (height = how much is going on, a dashed line
+      where the tempo changes, a white line for the playhead). **Click a part to jump there.** The colours are
+      explained below the strip (hover for more).
+    - *Detail*: low = half time, the middle = every beat, high = every kick (16ths in a drop's own pattern) and fast
+      rolls. *Strength* / *Stroke range* and *Dynamics* (how much harder the stronger kicks hit) work as usual;
+      *What it listens to* picks the drum it follows. Without a steady beat anywhere (talking, ambient sound) it
+      follows the sound instead and says so.
+  - **Follow the sound:** the line traces the loudness of the chosen frequencies (a boom with a soft tail rises fast
+    and falls slowly).
+  - **One per beat:** one up-and-down per detected sound hit.
+- **The same settings for every new steamyscript:** tune one until it feels right, then at the end of *2 How it
+  feels* press **★ Use these settings for all new ones** – give it a name, **Save & use**, done. The box above the
+  button always says what new steamyscripts start with (one start for vibrators, one for strokers); *New ones:
+  Balanced again* goes back.
+- **steamyscripts for many videos:** steamylib → **Make steamyscripts** – for every video in the current view (folder,
+  search, filters) that has no script yet. Pick the versions (vibrators / strokers – your start style is used), and
+  it works through them one after the other in the background, in a card in the corner (pause, stop, how long it
+  still takes). You can keep browsing and watching meanwhile.
+- **This video saves itself:** a moment after you change something, the video's steamyscript is saved next to it (the
+  header says *✓ saved for this video*). **↶ Undo** at the bottom brings back how it was when you opened the video.
+  Opening another video while a change is still waiting saves it right away – nothing to ask.
+- **Your own styles** – settings you keep for other videos. In *How it feels*: pick a style, tune it, and when you
+  changed it a line names the style and its version (*You changed steamymode · stroker version*, with ✓ for the
+  versions it has) with exactly **Update it** or **Save as new preset**; **☆ / ★ start for strokers** next to the picker makes
+  it the start for new videos. Styles keep your **steamyhelper** look too (which helpers are on, their colours, size …; the place
+  on the video stays per video) unless you switch that off in the Styles window.
+  **Two versions per style:** a vibrator and a stroker want very different settings, so every style can have a
+  **vibrator version** and a **stroker version** – clicking a style uses the one for your toy. Using a style with a
+  stroker when it only has a vibrator version shows a big warning first – a vibrator style follows every little change
+  in the sound, a stroker turns that into fast, hard moves. Three choices: **Make a stroker version** (it starts like
+  Balanced, you tune it and keep it in the style; the vibrator version stays), **Use the vibrator version** anyway, or
+  **Cancel**. With a stroker on, such styles say *⚠ no stroker version*.
+- **The Styles window** (*Styles…* next to *1 Pick a style*): all your styles in one list – which versions each has
+  (vibrator / stroker), the **★** that new videos start with (one for vibrators, one for strokers – click a ★ to move
+  it; without one they start with Balanced), whether it keeps a steamyhelper look, and per style **Use · Rename ·
+  Share… · Delete** (click twice). At the top **+ New from what you have now** and **Import…**.
+- **Sharing a style:** *Share…* (in the Styles window) saves it as **one small file** (`My hard drops.steamystyle`) to give to anyone. They use
+  **Import…** – or just **drop the file onto steamytoy**. The file holds only the settings, no video names or
+  paths; everything read from a file is checked and kept in range. Styles are part of the settings backup too.
+  **The steamyscript card, top to bottom** (in the order you need it): **1 What it heard** (the tempo and parts, the
+  song map, and a small line with the script 10 s around the playhead), **2 How it feels** (Gentle · Balanced ·
+  Intense · Bass hits · Voice – one click sets everything, touching a slider makes it *Custom*; your own styles;
+  *Strength* / *Stroke range* with two handles and *Dynamics*), then folded away: **Fine-tune** – *How it moves*
+  (*On the beat* / *Follow the sound* / *One per beat*, *Detail*, *Quiet sounds*) and *What it listens to* (Bass ·
+  Bass+kick · Voice · All, or pick on the bars, 20 Hz – 4 kHz: **click a bar**, **drag across bars**, **drag a white
+  edge** to fine-tune, **drag the pink middle** to shift the range; ← → shift it, Shift + ← → widen it – the bar height
+  is how loud the video is there) – and *More* (the file name, *Back to the default*). At the bottom only **↶ Undo** –
+  the video saves itself. Everything plays live while you change it.
+  Only beats inside the range count, so "Bass" follows just the bass line / kick.
+  Real scripts always win over steamyscripts. Silent videos (common with animations) can't get one.
+- **Player:** click a video in steamylib, or **drag one in** from Explorer. Its funscript is found automatically. Drop a
+  `.funscript` onto the player to use a different one.
+- **Funscript and steamyscript for the same video:** a video with its own funscript can get a steamyscript too
+  (*This video → + Make a steamyscript too*). Then *This video* has a switch **Funscript | steamyscript** – steamytoy
+  keeps your choice per video. The library tile shows both (*Funscript + steamyscript*), and the script filter
+  counts the video under both.
+- **Close call** (`C`, or the button next to the loop buttons): the toy drops to a whisper (a stroker waits near the
+  top), stays calm, then comes back in slowly – a badge on the video counts down. Press again to come back in right
+  away. How long: Settings → Playback → *Close call* (calm 3–60 s, coming back in 1–30 s). Works with every script.
+- **Jump to the next drop** (`N`, `Shift+N` back, or the ⏭ button): with a song map it jumps between drops and
+  build-ups; with any other script to where the script starts again after a pause.
+- **Parts without action** (Settings → Playback): *Fill a funscript's long silent parts with the music* – where a
+  funscript does nothing for a while, the steamyscript engine plays along (a bit softer) and hands back when the
+  script starts again; nothing is saved, and *This video* has a button to fill (or un-fill) one video by hand.
+  *Skip long parts without action* – a countdown on the video, then it jumps to just before the script starts again
+  (*Don't skip* / *Skip now*). What counts as long: 5–60 s.
+- **Hide the sidebar** with the button at the top left (or `S`) for a bigger video; steamytoy remembers it.
+- **Nothing sits on top of the picture.** The heatmap and the script view (what's coming) sit **below** it – shown
+  from the start; **Script shown** (or `H`) hides them. The row of key hints under the player is off – switch it on in
+  Settings → Playback.
+- **steamyhelper** (the button next to the speed, or `M`): something on the video that moves like the toy – to see
+  whether the script fits what happens on screen. **Placing it:** drag its two round handles onto the spot – the
+  white one is where the stroke goes down to (a vibrator's helper sits there), the pink one where it goes up to. The
+  mouse wheel over a handle changes the size for this video. Clicks on the handles never pause the video; steamytoy
+  remembers the place per video (relative to the picture, so it stays put in fullscreen).
+  **Setting it up:** click the button for the steamyhelper panel (everything previews live, and it's kept in your
+  settings and the backup). It has tabs too: **Show** (which helpers, colours) and one tab per helper that's on –
+  *Circle / Glow / Dot*, *Beat bar*, *Glitch*, *Edges* – each with only its own settings:
+  - **Show – pick one or more:** the buttons are switches, so several helpers can run at once (say Edges + Glitch +
+    Beat bar). The **On** switch at the top (or `M`) shows or hides everything you picked; switching off the last one
+    hides steamyhelper. Only the settings of the helpers that are on are shown. The helpers: *Circle* (travels along the line with the script – your range, invert and the timing for this
+    video included; a vibrator's pulses) · *Glow* (a soft gradient at the white handle that changes colour and shape,
+    and stretches along the line when a stroke is deep) · *Dot* (a solid glowing dot that travels like the circle) · **Edges** (nothing on the picture at all – only the screen
+    edges light up as strong as the toy runs, in your colours (following the toy if you like); *Edges – how strong*
+    sets how bright; optionally the whole screen flashes on hits) · **Glitch** (chromatic aberration on the video itself: towards the edges of the picture its colours drift
+    apart like through a lens, the middle stays sharp – stronger the harder the toy runs, with a push on every hit of
+    the script. *Glitch – how strong*, and the *Look*: **Lens** (red, green and blue from the middle outwards),
+    **Side** (only sideways, in a band along the edges), **steamy** (cyan and magenta like the steamy logo), **Wave**
+    (calm, every hit runs in from the edges) or **Shaky** (Lens that jitters on hard hits). Censored mode blurs it
+    like the video) · **Beat bar** (like a rhythm game: every hit of the script
+    slides towards a frame as a small square – bigger the harder it hits – and the toy hits when it gets there.
+    *Layout*: **Rail** (a thin line along the bottom), **Lane** (a thin line at the right edge, the hits fall down) or
+    **Converge** (from both sides into a frame in the middle, with the part you're in and *DROP IN …*). Where a vibrator script **holds** the vibration up (at least 35 % and almost level – within 15 % – for
+    0.7 s or longer), the hold comes as a **ribbon** along the line, as thick as the vibration is strong, and the frame
+    fills while it runs; small wiggles inside a hold don't make squares, real accents still do. *Song parts*
+    on: with a steamyscript the parts ride along as labels and colour the hits (drops in the high colour). Colours,
+    size, opacity and *Glow* (off by default) work as for the other styles).
+  - **Colours – every helper its own:** in each helper's tab, one colour for *low* (soft vibration, top of the stroke)
+    and one for *high* (strong vibration, bottom of the stroke); *Colour follows the toy* blends between them (the glow
+    always does). Circle, Glow and Dot share one pair; Edges and the beat bar each have theirs. *Show* only picks the
+    helpers; a helper's tab is there while steamyhelper is on and that helper is picked. With steamyhelper off, a
+    click on a helper shows just that one; *On* (or `M`) brings back everything you had picked.
+  - **Size**, **Opacity**, **Ring thickness** (circle), **Softness** and **Stretch along the line** (glow).
+  - **Trail:** off / short / long – after-images of the last positions (circle and dot).
+  - **Flash on hits:** off / ring / big / screen – a burst when a stroke hits the bottom or the vibration jumps to a
+    peak (*screen* lights up the whole picture's edges).
+  - **Visibility:** *Pulse* (how much it grows with the toy – a stroker's circle and dot grow towards the bottom),
+    *Boost* (stronger glow, fill and halo), *Outline* (none / dark / light – a contrast edge for bright or dark
+    scenes), *Spotlight* (dims the rest of the picture around it) and *Edge glow* (the screen edges light up in the
+    high colour with the toy – you see the rhythm without looking at the spot; with Edges and the helpers on a spot).
+    Size goes up to 500 %.
+  - **Guide line** on or off; **Handles** on hover / always / hidden (hidden: nothing to grab – show them again to
+    move it); **Blend:** normal, glow (lightens the picture) or bright.
+  - **Reset look** brings back the default look (the helpers you picked stay). `M` turns your choice on and off.
+- **Vibrators:** the script view also shows what the toy really does – a pink area under the line is the vibration
+  strength after *Curve*, *Strength*, *Smoothing* and *Skip long holds*. **Curve** changes how strong each height of the
+  line feels: *Soft* keeps low parts gentle, *Punchy* makes even low parts strong (half height → about 68 %).
+  With *Quiet below* on, a dashed line marks where the toy switches off.
+- **Drag the script view** sideways to move through the video – like pulling the line: drag left to go further in,
+  right to go back. The video pauses while you drag and plays on when you let go. **Zoom** with the mouse wheel (or
+  the − / + that show on hover): 3 s to 60 s across, 10 s to start. **Drag its top edge** to make it taller or lower
+  (double-click the edge: back to normal). Both are remembered.
+- **One panel on the right, three tabs:** **Video** (its script – funscript or steamyscript and which version –, your
+  toy, and *Make a steamyscript* if it has none) · **How it feels** · **Timing** (the toy timing with the sync test,
+  *Timing for this video*, the timing check). Each tab says in a small second line what's set there; steamytoy opens the
+  one you used last. Every part is a card – click its header to fold it, steamytoy remembers it. The panel **minimizes**
+  to a slim rail on the right (› in its corner, the button top left, or `S`; the rail's tabs or ‹ open it again). A video
+  without a script starts with it minimized – the rail then has a pink button that makes a steamyscript; a video with
+  a script opens it, unless you minimized it yourself.
+- **How it feels** holds everything that changes what you feel: **Your toy** on top (the Toy feel, saved for the toy and
+  used for every video – strength and smoothing side by side, the rarer settings behind *More* and *Playback*), and right
+  under it **the steamyscript** (recipes, What it heard, Style, How it moves, What it listens to, Song parts, Groove, Hit
+  shape), with Undo at the bottom. A funscript that plays as made shows *Make it your own* there instead: make a
+  steamyscript for it, or change how the funscript plays.
+- **Hand-made steamyscripts:** a steamyscript written by hand (its file says so) shows *✍ Hand-made* at the top of the
+  card – the settings are only where it started from. Changing one would rebuild it from the music, so steamytoy asks
+  first (*Keep the hand-made one* / *Rebuild it from the music*); if you rebuild, a copy goes to steamytoy's folder
+  (`hand-made-backups`) and **Undo** puts the hand-made moves back.
+- **Style** (the steamyscript's style card) is quiet: one **style picker** (the built-in styles, then yours), **☆ / ★ start for vibrators**
+  (or strokers – new videos for that toy start with this style) and **Styles…**; a box below always says where it stands (*✓ steamymode is up to date*, or when
+  you changed a style (*You changed steamymode · vibrator version* → **Update it** / **Save as new preset**); then the sliders. The small labels at the ends of a slider show
+  while the mouse is on it.
+- **Timing:** the toy timing (per toy) plus a small correction per video (*Timing for this video*, starts at 0) – both in the *Timing* tab.
+  For a funscript, **Check the timing with the music** finds the beat in the sound and the timing that puts most of the
+  script's hits on it, and suggests it (*Use +120 ms* / *Keep*) – handy for a script made for a cut that starts a bit
+  earlier or later. Nothing changes until you say so; scripts that follow the action rather than the music say so too.
+- **Funscripts play exactly as they were made:** for a video's own funscript (made by a person) *Strength*, *Curve*,
+  *Smoothing*, *Quiet below* and *Stroke shape* stay off (100 %, linear, off, off, straight) – the card says so and its
+  header shows *as made*. Your range, speed limit, invert and *Skip long holds* still apply. Change one of the feel
+  settings and steamytoy asks first: it makes a steamyscript for this video (or switches to the one it has), your change
+  applies there and the right side opens like for any steamyscript – the funscript stays untouched; switch back to it
+  in the Video card any time. That's the recommended way. Or **Change how the funscript plays**: your feel settings then
+  apply to this video's funscript (remembered per video) – the file itself is never changed, and **Play it as made** in
+  Toy feel brings the original back.
+- **Toy feel, saved per toy and used for every video:** lowest / highest point, speed limit, invert and **Stroke shape**
+  (Handy – see below); for the Gush:
+  vibration follows **the line** (strength = height of the script line, default; pink in the script view) or **the
+  speed** (how fast the line moves; cyan in the script view – with **Fastest moves = full strength**, on by default,
+  the script's fast moves vibrate at full strength, whatever the script; each move comes in at once and fades out
+  with the smoothing), strength, curve,
+  smoothing, invert, **Quiet below** (parts of the line under 5–50 % turn the toy off instead of a low hum – low steps
+  already feel strong, so dents only feel like pauses this way) and **Skip long holds** (stays quiet when the line
+  stays level longer than 1–15 s). **Both** follows whichever is stronger – the height or the speed (violet in the
+  script view). **Always a little** keeps a low hum (up to 30 %) while the script moves; **Pulse when strong** makes
+  strong parts throb about 4 times a second instead of a steady buzz.
+- **Use the full range** (Playback, vibrators and strokers): the script's own lowest and highest point become your
+  whole range – for scripts that only use part of it. **Ignore small moves** (strokers): moves smaller than this
+  (2–20 %, 6 by default) are left out, so busy scripts don't shake the toy.
+- **Stroke shape** (strokers): **Straight** – every move exactly as the script has it; **Round** – soft at both ends,
+  like a wave; **Peak** – builds up to a sharp top and eases out at the bottom. Only strokes of half a second or longer
+  get a shape (the toy follows it in a few pieces); faster strokes stay straight – shorter pieces over Bluetooth would
+  make them bumpy. With the script shown, the line above the timeline is drawn in the same shape.
+- Keys: `Space` play · `←` `→` 5 s · `Home` back to the start (also the button next to Play) · `[` `]` speed ·
+  `,` `.` offset ±10 ms · `H` script view · `F` fullscreen · `L` A–B loop (repeat one part) · `R` loop the whole video ·
+  `S` sidebar · `C` close call · `N` next drop (`Shift+N` the one before) · `Esc` back to steamylib.
+- **Gamepad** (any controller Windows knows, e.g. Xbox): **A** play / pause · **B** close call · **X** next drop ·
+  **Y** the drop before · **LB** / **RB** 5 s back / on · **LT** / **RT** slower / faster · D-pad **↑ ↓** timing ±10 ms,
+  **← →** 1 s · **Back** steamyhelper on / off · **Start** stops everything (also from any other tab).
+
+
+
+## 5 · steamyedit *(experimental)*
+
+**Back up your funscripts and steamyscripts before you edit them.** steamyedit is new; the first time it opens it
+says so and asks you to confirm. It also keeps a copy itself: before it saves over a funscript, the old one goes to
+`%APPDATA%\steamytoy\edit-backups`. A steamyscript is never saved over – an edited one is saved as a new funscript.
+
+- **The video that's open** is the one you edit (open one in steamylib or steamybeat first). The video and the
+  **steamyhelper** move into steamyedit while it's open (its button sits in the timeline bar) and back afterwards.
+- **Start from** the video's **Funscript**, its **steamyscript** (a draft to fix by hand) or **Empty**.
+- **The timeline:** the song's parts on top and the **beat as a grid** (found in the music – *Find the beats* reads the
+  sound once if it hasn't been read yet), the script with its points, the playhead; below a **mini map** of the whole
+  video (click or drag it to move). **Snap** to the beat, half or quarter beats, or off.
+- **Moving around** (like in a video or music editor): **drag** an empty spot to move the view (or drag with the
+  **middle mouse button**, anywhere); **mouse wheel** scrolls (sideways on a touchpad too), **Ctrl + wheel** zooms
+  where the mouse is (a touchpad pinch too), `+` `-` zoom as well; `F` fits the picked points (nothing picked: the
+  whole video); `Home` / `End` go to the start / end. While the video plays the view follows the playhead – it waits
+  a moment after you've moved it yourself.
+- **Points:** keys **0–9** put a point at the playhead (0 = bottom, 9 = top), snapped to the beat; double-click on the
+  timeline adds one where you click. Click a point to pick it, **Ctrl + click** for more, **Shift + click** for
+  everything up to it, **Shift + drag** across the timeline to pick a range, `Ctrl+A` all; `↑` `↓` move picked
+  points up / down (5 %, with Shift 1 %), `Shift` + `←` `→` move them in time (10 ms, with Ctrl 100 ms); drag picked points to move them (in time they snap to a beat line close by; a point can't pass its neighbours). Click on an empty spot moves the playhead. `←` `→` jump a
+  beat back or on, `Space` plays, `L` loops the picked part, `Esc` lets go.
+- **Selection** (a bar right above the timeline, with what's picked): **Copy** / **Paste** (Ctrl+C / Ctrl+V – at the playhead; Ctrl+X cuts), **Repeat →** (Ctrl+D – the picked part once more right
+  after it, in step with the beat), **Mirror ⇅** (`M`), **Softer − / Stronger +**, **Snap to beat**, **Smooth**,
+  **Simplify** (tiny wiggles out, real turns stay), **Delete**. **Undo / Redo** (Ctrl+Z / Ctrl+Y).
+- **Fill a part:** click a part of the song in the strip on top of the timeline (build-up, drop, break …) and pick a
+  **pattern** – every beat, every other beat, double time, speeding up, waves, hold, tease – with its lowest and highest
+  point; **Fill** writes it on that part's beats (a drop starts with *every beat*, a build-up with *speeding up*). For a
+  picked range, **Fill…** in the selection bar does the same. Undo takes it back. For strokers the fastest patterns stay
+  at half beats.
+- **Auto-script a part:** pick a range (or click a part on top) and press **Auto-script…** in the selection bar – or
+  switch the *Fill a part* card to its **steamyscript** tab. The same settings as in steamybeat: a **style** (the
+  built-in ones and yours, in their version for your toy), **how it moves** (On the beat · The sound · Per beat),
+  **Detail**, **Dynamics**, **Quiet sounds** (not for *On the beat*) and **what it listens to** (Bass · Bass+kick ·
+  Voice · All), with the lowest / highest point below. **Make it for this part** writes a steamyscript from the music
+  into just that part (the sound is read once if it hasn't been yet); the rest of the script stays as it is. Undo
+  takes it back.
+- **Record live** (`R` or the **Record** button): the video plays (at ¾ speed by default – ½×, ¾× or 1×) and you
+  move the mouse up and down (or press 0–9) – the toy follows at once. Stop, and steamyedit cleans the take (wiggles
+  out, turns close to a beat snap onto it) and puts it in place of what was there in that stretch. Undo takes it back.
+- **Check:** with a stroker, parts that are faster than your speed limit are red on the timeline and listed –
+  **Slow them down to your limit** makes those strokes shorter; long stretches without a move are listed too.
+- **The toy plays along:** while you edit, the toy plays the edited script (and steamybeat shows it).
+- **Saving:** **Save** saves over the video's own funscript (after the copy) – only when you started from it.
+  **Save as…** saves a new funscript wherever you pick – it starts with the video's name (as steamylib shows it) in
+  **your folder for new scripts**, or next to the video when you haven't set one (asked the first time steamyedit
+  opens; change it in Settings → Library → *steamyedit*); after that
+  **Save** / Ctrl+S save to that file again without asking. steamylib finds it after the next resync.
+  **A video in an Eagle library:** Save as… doesn't ask – the script goes **into Eagle**, into your funscript folder
+  (a folder called *Funscripts* is found by itself), named like the video, and it's this video's script right away
+  (Eagle has to be running). steamyscripts of Eagle videos go into a folder **steamyscripts** (made at the top of the
+  library if it isn't there). Both can be changed in Settings → Library → *In Eagle* (any Eagle folder, or the
+  video's own folder). Leaving the video with an unsaved edit asks first (Save / Don't keep / Cancel);
+  a dot on the tab shows an unsaved edit.
+
+## steamytoy Pro *(free, on request)*
+
+steamyscripts follow the music – they work best with PMVs and other music videos. For porn videos **without music**
+there is **steamytoy Pro**. **It is not a paid version:** it's free, it just isn't in the public download. Send
+**steamycorner** a message on the [Discord](https://discord.gg/Udg9sNTBHb) and ask for it.
+
+- **05 · steamygrind:** a steamyscript that follows the **action** instead of a beat – the movement in the picture,
+  the voice and moans and the slaps. The scene's parts (talking · calm · foreplay · action · finish) show as a strip;
+  talking stays quiet, the action hits, the finish hits hardest. Recipes: *Follow the action*, *Slow tease*, *Build
+  to the finish*, *Edging*; **Movement · sound** sets what drives it. Videos in PMV / music folders or with tags like
+  *PMV* open in steamybeat, the rest in steamygrind (the tile menu has *Open in steamybeat* / *Open in steamygrind*).
+- **A local AI model:** it looks at the video on your PC – offline, nothing is uploaded – and finds the uncovered body
+  parts (penis, vagina, ass, anus, breasts). Where it finds them it follows the bodies' **back-and-forth**: a stroker
+  goes down on each thrust in and up on each pull out, a vibrator pulses with every thrust.
+- **AI view:** the *🧠 AI view* button on the video draws boxes around what the AI sees, live. In the script view a
+  coloured strip shows where in the video it saw what.
+- Pro has its own settings and library (it runs next to steamytoy) and a *Pro* mark in the title bar.
+
+## Safety and stopping
+
+- **Stop** (title bar, tray icon, or the global keys **Pause** / **Esc twice**) stops the toy at once – also while
+  steamytoy is minimised.
+- Pausing a video stops the vibration (setting *Stop on pause*). Closing steamytoy stops the toy.
+- Set **safety caps** per toy (Settings → Toys): maximum vibration, stroke range, speed limit. They apply to
+  everything – patterns, triggers, sound mode and scripts. The speed limit is checked once more right before every
+  move goes out over Bluetooth, from where the stroker really is – so no move is ever faster, also when Bluetooth is
+  slow. Busy lines (tiny wiggles, lines that follow a sound) are calmed for strokers: only real turns (at least 6 %)
+  are played, so the toy doesn't shake back and forth. Every move ends exactly at its target – the stroker never
+  runs on past it.
+- A playing script always drives the toy. Sound mode (steamyvibe) switches off when a video with a script starts.
+- If the Bluetooth connection drops, steamytoy stops sending and pauses the video. Some toys keep their last
+  command for a moment – switch the toy off on the toy itself if needed.
+
+## Bluetooth tips
+
+- **Don't pair the toy in Windows' Bluetooth settings** – steamytoy finds it on its own.
+- steamytoy only scans while it is looking for a toy, and never starts or stops the scan more often than every
+  few seconds. That keeps Bluetooth adapters calm.
+- **Close steamytoy normally** (×, tray → Quit, or shutting down Windows) so the scan ends cleanly. Please don't end
+  it in Task Manager unless it's frozen.
+- **The Handy leaves Bluetooth mode whenever a connection ends** – when you disconnect it, when steamytoy closes,
+  or when the connection drops. To connect it again, **hold its Action button** (Bluetooth mode). steamytoy reminds
+  you in the toy card while it searches, if you have a Handy among your toys.
+- Only one steamytoy runs at a time; starting it again brings the open window to the front.
+- If Bluetooth ever disappears from Windows: hold **Shift** while clicking **Shut down**, switch the PC's power off
+  for 30 seconds, then start again.
+
+## Censored mode (SFW screenshots)
+
+Eye button in the title bar, or Settings → Privacy & data. Blurs every video, hover preview and thumbnail – the bigger it is
+on screen, the stronger (√(width × height) × 0.06, at least 10 px: ~10 px on a tile, ~45 px for the player, ~75 px
+in fullscreen). Optionally blurs video names too (on by default) and hides name tooltips.
+
+## Settings, backup and your data
+
+- Everything is saved the moment you change it, in `%APPDATA%\steamytoy\` (`settings.json`, `library.db`,
+  `thumbs\`), so it's still there after a restart.
+- **Installer or portable – same app:** the installer (`…-setup.exe`) adds shortcuts and an uninstaller and sets up
+  WebView2 if it's missing; the portable one (`…-portable.exe`) just runs, no installation. Both use the same data
+  folder above, so you can switch between them and updating never loses anything. The portable one says
+  *Portable* next to the version, top left (and in Settings → About).
+- **What's new:** after a big update, a short window lists what changed (once); after a small one, a short note
+  says steamytoy was updated. *Settings → About → What's new* shows the list any time.
+- **Updates (optional, off by default):** *Settings → About → Check for new versions* – or the switch on the
+  first-start screen. When on, steamytoy asks GitHub once a day which version is the newest; nothing about you, your
+  toys or videos is sent. A newer one shows an **Update 0.x.y** button at the top (and a short note once); it opens the
+  download page – installing the new setup over the old one keeps all your settings and your library.
+  *Check now* asks right away.
+- **The guides again:** *Settings → About* – *Show the first-start screen again*, *Toy setup again* (the limits and
+  timing for the connected toy, step by step) and *steamyedit's start window again* (with where new scripts go).
+- **Settings → Backup:** export everything to one file and import it again (also on another PC).
+- **Settings → Privacy & data** lists everything steamytoy keeps, with size and folder, and deletes each item or
+  all of it. Nothing is ever uploaded.
+- Window size, position and "maximised" are remembered. Minimum size 1024 × 680. The `–` button minimises to the
+  tray; the tray icon brings steamytoy back.
+- *Settings → About → Developer → Simulated toy* adds a fake vibrator or stroker, for trying steamytoy without a toy.

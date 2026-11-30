@@ -1,0 +1,68 @@
+[package]
+name = "steamytoy"
+version = "0.28.7"
+license = "MIT"
+authors = ["steamycorner"]
+description = "steamytoy – toy control, vibes and funscript player"
+repository = ""
+edition = "2024"
+rust-version = "1.90"
+
+[lib]
+name = "steamytoy_lib"
+# only "rlib": staticlib/cdylib are for Tauri mobile builds and cost ~300 MB per build
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.7.6", features = [] }
+
+[target.'cfg(windows)'.dependencies]
+# to switch off the Edge (WebView2) browser features in the window – the same versions Tauri already uses
+webview2-com = "0.39"
+windows = "0.62"
+
+[dependencies]
+tauri = { version = "2.12.7", features = ["tray-icon", "protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-log = "2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+log = "0.4"
+anyhow = "1"
+tokio = { version = "1", features = ["full"] }
+futures = "0.3"
+parking_lot = "0.12"
+rusqlite = { version = "0.37", features = ["bundled"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+walkdir = "2"
+dirs = "6"
+buttplug_client = "11.0.1"
+buttplug_client_in_process = { version = "12.0.4", default-features = false, features = ["tokio-runtime"] }
+buttplug_server = "12.0.2"
+buttplug_server_device_config = "12.0.1"
+buttplug_server_hwmgr_btleplug = "12.0.3"
+base64 = "0.22"
+cpal = "0.18.2"
+# reading a video's sound piece by piece (0.28.6) – MP4 / MKV / WebM containers, AAC / MP3 / Vorbis / PCM sound
+symphonia = { version = "0.6.1", default-features = false, features = ["isomp4", "mkv", "aac", "mp3", "vorbis", "pcm"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader", "Win32_System_Threading"] }
+buttplug_core = "11.0.2"
+
+[profile.dev]
+# tests only: smaller debug info keeps target\debug small
+debug = "line-tables-only"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[dev-dependencies]
+btleplug = "=0.13.5"
+
+# Buttplug's server with one steamytoy change (the Handy's stroke zone is set to full on connect) –
+# see vendor/buttplug_server/STEAMYTOY-CHANGES.md
+[patch.crates-io]
+buttplug_server = { path = "vendor/buttplug_server" }

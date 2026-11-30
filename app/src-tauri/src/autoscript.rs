@@ -1,0 +1,1174 @@
+//! steamyscript: builds a funscript from a video's audio (beats and loudness peaks → movements).
+//! Sound isn't motion – this works well for music, beats, moans and rhythmic talking, and weakly for
+//! quiet videos.
+
+//! The audio is decoded by the window's video engine (it handles every format the player plays,
+//! HEVC included) and arrives here as two curves, one value per 10 ms.
+
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+/// Frames per second of the analysis (one frame = 10 ms).
+const FPS: f64 = 100.0;
+
+/// The frequency bands the window measures (Hz). The audio is analysed at 8 kHz, so 4 kHz is the top.
+pub const BANDS: [(f64, f64); 7] =
+    [(20.0, 60.0), (60.0, 120.0), (120.0, 250.0), (250.0, 500.0), (500.0, 1000.0), (1000.0, 2000.0), (2000.0, 4000.0)];
+
+/// The audio, boiled down to curves (one value per 10 ms). Kept in memory while tuning.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Envelope {
+    /// whole spectrum energy
+    pub full: Vec<f32>,
+    /// low end (< ~150 Hz) – used when no bands were measured
+    #[serde(default)]
+    pub low: Vec<f32>,
+    /// energy per frequency band (see BANDS)
+    #[serde(default)]
+    pub bands: Vec<Vec<f32>>,
+}
+
+/// Share of each band inside [lo, hi] Hz (on a log scale, the way we hear pitch).
+pub fn band_weights(lo: f64, hi: f64) -> [f64; 7] {
+    let lo = lo.clamp(20.0, 3900.0);
+    let hi = hi.clamp(lo * 1.1, 4000.0);
+    let mut w = [0.0; 7];
+    for (i, &(a, b)) in BANDS.iter().enumerate() {
+        w[i] = ((b.ln().min(hi.ln()) - a.ln().max(lo.ln())) / (b.ln() - a.ln())).clamp(0.0, 1.0);
+    }
+    w
+}
+
+impl Envelope {
+    pub(crate) fn len(&self) -> usize {
+        let mut n = self.full.len();
+        if self.bands.len() == BANDS.len() {
+            for b in &self.bands {
+                n = n.min(b.len());
+            }
+        } else {
+            n = n.min(self.low.len());
+        }
+        n
+    }
+
+    /// Energy inside [lo, hi] Hz: each band counts with the share of it that lies in the range
+    /// (on a log scale, the way we hear pitch).
+    pub(crate) fn range_energy(&self, lo: f64, hi: f64, n: usize) -> Vec<f64> {
+        if self.bands.len() != BANDS.len() {
+            return self.low[..n].iter().map(|&x| x as f64).collect();
+        }
+        let lo = lo.clamp(20.0, 3900.0);
+        let hi = hi.clamp(lo * 1.1, 4000.0);
+        let w: Vec<f64> = BANDS
+            .iter()
+            .map(|&(a, b)| ((b.ln().min(hi.ln()) - a.ln().max(lo.ln())) / (b.ln() - a.ln())).clamp(0.0, 1.0))
+            .collect();
+        (0..n).map(|i| self.bands.iter().zip(&w).map(|(b, w)| b[i] as f64 * w).sum()).collect()
+    }
+
+    /// "Follow the sound" with layers (0.24.0): the kick (lowest bands), the snare (its body and its crack) and
+    /// voices (the middle) mixed with their own weights.
+    pub(crate) fn layer_energy(&self, kick: f64, snare: f64, voice: f64, n: usize) -> Vec<f64> {
+        if self.bands.len() != BANDS.len() {
+            return self.low[..n].iter().map(|&x| x as f64).collect();
+        }
+        const K: [f64; 7] = [1.0, 1.0, 0.3, 0.0, 0.0, 0.0, 0.0];
+        const S: [f64; 7] = [0.0, 0.0, 1.0, 0.3, 0.0, 0.6, 0.8];
+        const V: [f64; 7] = [0.0, 0.0, 0.0, 0.8, 1.0, 0.8, 0.3];
+        let (k, s, v) = (kick.clamp(0.0, 1.0), snare.clamp(0.0, 1.0), voice.clamp(0.0, 1.0));
+        let w: Vec<f64> = (0..7).map(|i| K[i] * k + S[i] * s + V[i] * v).collect();
+        if w.iter().sum::<f64>() < 1e-6 { return vec![0.0; n]; }
+        (0..n).map(|i| self.bands.iter().zip(&w).map(|(b, w)| b[i] as f64 * w).sum()).collect()
+    }
+}
+
+/// The sliders of the steamyscript panel. All 0..1.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(default)]
+pub struct AutoParams {
+    /// how small a beat may be and still count
+    pub sensitivity: f64,
+    /// how many movements: few (slow) … many (fast)
+    pub density: f64,
+    /// how high the movements go
+    pub depth: f64,
+    /// lowest point (vibration never goes below this)
+    pub floor: f64,
+    /// 0 = height follows how loud each beat is, 1 = every movement the same height
+    pub evenness: f64,
+    /// only beats in this frequency range count (Hz) – e.g. 30–150 = just the bass
+    pub freq_lo: f64,
+    pub freq_hi: f64,
+    /// "sound" = the line follows the loudness curve of the chosen frequencies (a boom with a soft
+    /// tail gives a fast rise and a slow fall); "beats" = one up-and-down movement per detected beat;
+    /// "rhythm" = on the music's beat grid, shaped by its sections – hard on the drops (rhythm.rs)
+    pub shape: String,
+    /// which kind of toy this version is made for: "vibrate" | "stroke" ("" = made before there were two versions)
+    pub toy: String,
+    /// average loudness per frequency band (dB, see BANDS) – saved so the little spectrum shows right away
+    /// when the video is opened again, without reading the audio first ([] = not known)
+    pub bands: Vec<f64>,
+    /// "On the beat" edge mode: every other drop is held back (the last one always hits)
+    pub edge: bool,
+
+    // ---- 0.24.0: song parts ("On the beat") – the defaults play exactly as before
+    /// strength per part (0 … 1.5, 1 = as is)
+    pub mix_groove: f64,
+    pub mix_build: f64,
+    pub mix_drop: f64,
+    pub mix_break: f64,
+    /// speed per part: 0.5 = every other beat, 1 = as is, 2 = double time
+    pub spd_groove: f64,
+    pub spd_build: f64,
+    pub spd_drop: f64,
+    /// how a build-up winds up: 0 = late (stays calm long), 0.5 = even, 1 = early (racing to the drop)
+    pub build_ramp: f64,
+    /// the first beat of a drop: "hit" (as is) | "soft" | "burst" | "slam" (hold back a beat, then all in)
+    pub drop_impact: String,
+    /// breaks: "auto" (as is) | "silent" | "waves" | "hold"
+    pub breaks: String,
+    /// 0 = the same all through, 1 = calm start, strongest at the end
+    pub progression: f64,
+    /// a calm moment (20 s) every … minutes (0 = never)
+    pub rest_min: f64,
+    // ---- groove
+    /// beat 1 of a bar stronger, the others softer (0 = off)
+    pub accent: f64,
+    /// every hit earlier (−) or later (+), ms
+    pub push_ms: f64,
+    /// a drum roll at the end of every … bars (0 = off, 4, 8)
+    pub fills: f64,
+    /// small changes from beat to beat (0 = none)
+    pub variety: f64,
+    // ---- hit shape
+    /// vibrator: 0 = sharp hit (as is) … 1 = swells into the beat
+    pub hit_soft: f64,
+    /// vibrator: how long a hit rings out – 0 = short, 0.5 = as is, 1 = long
+    pub tail: f64,
+    /// stroker: −1 = slow down / fast up … 0 = as is … 1 = fast down / slow up
+    pub stroke_tilt: f64,
+    /// stroker, fast songs: 0 = every other beat (as is), 1 = every beat with shorter strokes
+    pub short_fast: f64,
+    // ---- layers ("Follow the sound")
+    pub layers: bool,
+    pub layer_kick: f64,
+    pub layer_snare: f64,
+    pub layer_voice: f64,
+    /// 0.26.3: the points were written by hand (who – e.g. "Claude"), not made from these settings. "" = made by steamytoy.
+    pub handmade: String,
+    // ---- 0.27.0 "one click, like a person scripted it"
+    /// phrasing: the song's 8-bar phrases (a big hit at each start, a roll before it), where a drop really starts, a
+    /// quiet moment right before each drop, breather bars, a stronger last drop
+    pub phrasing: bool,
+    /// contrast for the toy: vibrators get real silence between the hits (a motor needs time to spin down)
+    pub contrast: bool,
+    /// the hard cuts in the video's picture (ms) – the beats on them are accented
+    pub cuts: Vec<f64>,
+    /// how much the cuts are felt (0 … 1)
+    pub cut_accent: f64,
+    /// the picture was looked at for cuts (so an empty list means: none found)
+    pub cuts_done: bool,
+    /// "auto": pick a recipe from what it heard (new steamyscripts); "" = use the settings as they are
+    pub auto_recipe: String,
+}
+impl Default for AutoParams {
+    fn default() -> Self {
+        Self { sensitivity: 0.5, density: 0.5, depth: 0.9, floor: 0.0, evenness: 0.3, freq_lo: 30.0, freq_hi: 250.0, shape: "sound".into(), toy: String::new(), bands: vec![], edge: false,
+               mix_groove: 1.0, mix_build: 1.0, mix_drop: 1.0, mix_break: 1.0, spd_groove: 1.0, spd_build: 1.0, spd_drop: 1.0,
+               build_ramp: 0.5, drop_impact: "hit".into(), breaks: "auto".into(), progression: 0.0, rest_min: 0.0,
+               accent: 0.0, push_ms: 0.0, fills: 0.0, variety: 0.0, hit_soft: 0.0, tail: 0.5, stroke_tilt: 0.0, short_fast: 0.0,
+               layers: false, layer_kick: 1.0, layer_snare: 0.5, layer_voice: 0.0, handmade: String::new(),
+               phrasing: true, contrast: true, cuts: vec![], cut_accent: 0.6, cuts_done: false, auto_recipe: String::new() }
+    }
+}
+
+/// The kinds a steamyscript can be made for. "any" = an older steamyscript without a kind (works for both).
+pub const KINDS: [&str; 3] = ["vibrate", "stroke", "any"];
+
+/// "vibrate" → "vibe", "stroke" → "stroke" (the word at the end of the file name); "any" → none
+fn kind_word(kind: &str) -> Option<&'static str> {
+    match kind {
+        "vibrate" => Some("vibe"),
+        "stroke" => Some("stroke"),
+        _ => None,
+    }
+}
+
+/// Which saved version to play for a toy: its own kind, else an older one without a kind, else the other kind.
+pub fn pick_version<'a>(versions: &'a [(String, String)], want: &str) -> Option<&'a (String, String)> {
+    versions.iter().find(|v| v.0 == want)
+        .or_else(|| versions.iter().find(|v| v.0 == "any"))
+        .or_else(|| versions.first())
+}
+
+fn moving_mean(v: &[f64], half: usize) -> Vec<f64> {
+    let mut pre = vec![0.0; v.len() + 1];
+    for (i, x) in v.iter().enumerate() {
+        pre[i + 1] = pre[i] + x;
+    }
+    (0..v.len())
+        .map(|i| {
+            let a = i.saturating_sub(half);
+            let b = (i + half + 1).min(v.len());
+            (pre[b] - pre[a]) / (b - a) as f64
+        })
+        .collect()
+}
+
+/// Turn the envelope into funscript actions (time ms, position 0..100).
+pub fn generate(env: &Envelope, p: &AutoParams) -> Vec<(f64, f64)> {
+    generate_with_note(env, p).0
+}
+
+/// A funscript's long silent parts, filled from the music: where the script does nothing for at least `gap_ms`
+/// (also before its first and after its last move), the generated moves play – a bit softer, with 0.7 s of room
+/// at both ends so it hands over smoothly. Returns the merged script and the filled parts (s).
+pub fn fill_gaps(real: &[(f64, f64)], generated: &[(f64, f64)], gap_ms: f64, end_ms: f64, stroke: bool) -> (Vec<(f64, f64)>, Vec<(f64, f64)>) {
+    let mut gaps: Vec<(f64, f64)> = vec![];
+    if let (Some(first), Some(last)) = (real.first(), real.last()) {
+        if first.0 >= gap_ms { gaps.push((0.0, first.0)); }
+        for w in real.windows(2) {
+            if w[1].0 - w[0].0 >= gap_ms { gaps.push((w[0].0, w[1].0)); }
+        }
+        if end_ms - last.0 >= gap_ms { gaps.push((last.0, end_ms)); }
+    }
+    let soft = |v: f64| if stroke { 100.0 - (100.0 - v) * 0.8 } else { v * 0.75 };
+    let mut out: Vec<(f64, f64)> = real.to_vec();
+    let mut filled = vec![];
+    for &(a, b) in &gaps {
+        let (from, to) = (if a == 0.0 { 0.0 } else { a + 700.0 }, if b >= end_ms { b } else { b - 700.0 });
+        let inside: Vec<(f64, f64)> = generated.iter().copied().filter(|p| p.0 > from && p.0 < to).map(|(t, v)| (t, soft(v))).collect();
+        if inside.len() >= 4 {
+            out.extend(inside);
+            filled.push((a / 1000.0, b / 1000.0));
+        }
+    }
+    out.sort_by(|x, y| x.0.total_cmp(&y.0));
+    out.dedup_by(|later, earlier| later.0 == earlier.0);
+    (out, filled)
+}
+
+/// What "On the beat" understood about the song – shown as a strip in the window.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct SongMap {
+    /// (kind, start s, end s): calm, groove, build-up, break, pump, drop
+    pub sections: Vec<(String, f64, f64)>,
+    /// (start s, end s, BPM – 0 = no steady beat)
+    pub tempos: Vec<(f64, f64, f64)>,
+    /// the recipe picked by itself for a new steamyscript: (id, why) – the window shows it and takes its settings
+    pub recipe: Option<(String, String)>,
+}
+
+/// The same, plus a short note for the window ("130 BPM · drops at 0:30 and 1:44", or why "On the beat"
+/// fell back to following the sound) and the song map.
+pub fn generate_with_note(env: &Envelope, p: &AutoParams) -> (Vec<(f64, f64)>, String, Option<SongMap>) {
+    match p.shape.as_str() {
+        "beats" => (generate_beats(env, p), String::new(), None),
+        "rhythm" => match crate::rhythm::generate(env, p) {
+            Some((pts, info)) if info.confident && pts.len() >= 2 => {
+                let map = SongMap {
+                    sections: info.sections.iter().map(|s| (s.0.to_string(), s.1, s.2)).collect(),
+                    tempos: info.tempos.clone(),
+                    recipe: info.recipe.clone(),
+                };
+                (pts, crate::rhythm::describe(&info), Some(map))
+            }
+            // no steady beat (talking, ambient sound …): follow the sound instead – and say so
+            _ => (generate_sound(env, p), "No steady beat found – this one follows the sound instead".into(), None),
+        },
+        _ => (generate_sound(env, p), String::new(), None),
+    }
+}
+
+/// "Follow the sound": the script line traces the loudness of the chosen frequency range.
+pub fn generate_sound(env: &Envelope, p: &AutoParams) -> Vec<(f64, f64)> {
+    let n = env.len();
+    if n < 10 {
+        return vec![];
+    }
+    let energy = if p.layers { env.layer_energy(p.layer_kick, p.layer_snare, p.layer_voice, n) } else { env.range_energy(p.freq_lo, p.freq_hi, n) };
+    let db: Vec<f64> = energy.into_iter().map(|e| 10.0 * (e + 1e-12).log10()).collect();
+    let global_max = db.iter().cloned().fold(f64::MIN, f64::max);
+    if global_max < -95.0 {
+        return vec![];
+    }
+    // 1. reference level: the loudest moment of the last/next 4 s, but never more than 12 dB below the
+    //    loudest moment of the whole video – quiet parts (hum, noise) aren't blown up into fake movement
+    let half = 200;
+    let mut reference = vec![0.0; n];
+    {
+        // sliding max (monotonic queue)
+        let mut q: std::collections::VecDeque<usize> = std::collections::VecDeque::new();
+        let mut j = 0;
+        for i in 0..n {
+            while j < n && j <= i + half {
+                while q.back().map(|&b| db[b] <= db[j]).unwrap_or(false) { q.pop_back(); }
+                q.push_back(j);
+                j += 1;
+            }
+            while q.front().map(|&f| f + half < i).unwrap_or(false) { q.pop_front(); }
+            reference[i] = db[*q.front().unwrap()].max(global_max - 12.0);
+        }
+    }
+    // 2. sensitivity = how far below the reference still counts (12 … 40 dB)
+    let range = 12.0 + 28.0 * p.sensitivity.clamp(0.0, 1.0);
+    let level: Vec<f64> = (0..n).map(|i| ((db[i] - (reference[i] - range)) / range).clamp(0.0, 1.0)).collect();
+    // 2b. the hits (0.26.2): how far the sound jumps above its own last 250 ms – a kick in a wall of loud, compressed
+    //     music still stands out. Loudness alone made such songs one big blob; now the hits punch through it.
+    let mut acc = 0.0;
+    let punch: Vec<f64> = (0..n).map(|i| {
+        let w = i.min(25);
+        let slow = if w == 0 { db[i] } else { acc / w as f64 };
+        acc += db[i];
+        if i >= 25 { acc -= db[i - 25]; }
+        ((db[i] - slow) / 9.0).clamp(0.0, 1.0)
+    }).collect();
+    let raw: Vec<f64> = (0..n).map(|i| (0.55 * level[i] + 0.8 * punch[i]).min(1.0)).collect();
+    // 3. fast attack, natural release: a boom rises at once and fades the way the sound fades
+    let mut v = vec![0.0; n];
+    let mut y = raw[0];
+    for i in 0..n {
+        let a = if raw[i] > y { 0.7 } else { 0.18 };
+        y += (raw[i] - y) * a;
+        v[i] = y;
+    }
+    // evenness: 0 = heights as loud as the sound, 1 = pushed up to nearly the same height
+    let ev = p.evenness.clamp(0.0, 1.0);
+    let gamma = 1.0 - 0.8 * ev;
+    let bottom = p.floor.clamp(0.0, 0.95) * 100.0;
+    let top = (p.depth.clamp(0.05, 1.0) * 100.0).max(bottom + 5.0);
+    let pts: Vec<(f64, f64)> = (0..n)
+        .map(|i| (i as f64 * 1000.0 / FPS, bottom + (top - bottom) * v[i].powf(gamma)))
+        .collect();
+    // 4. keep only the points that shape the line (Ramer–Douglas–Peucker); "movements" = detail
+    let eps = 12.0 - 10.0 * p.density.clamp(0.0, 1.0); // 12 … 2 position units
+    let mut keep = vec![false; n];
+    keep[0] = true;
+    keep[n - 1] = true;
+    rdp(&pts, 0, n - 1, eps, &mut keep);
+    let mut out: Vec<(f64, f64)> = vec![];
+    for (i, k) in keep.iter().enumerate() {
+        if *k {
+            let (t, y) = pts[i];
+            // at least 40 ms between points (toys can't follow faster anyway)
+            if out.last().map(|l: &(f64, f64)| t - l.0 < 40.0).unwrap_or(false) {
+                continue;
+            }
+            out.push((t, y.round().clamp(0.0, 100.0)));
+        }
+    }
+    // a line that (almost) never moves isn't a script – steady noise or silence
+    let lo = out.iter().map(|x| x.1).fold(f64::MAX, f64::min);
+    let hi = out.iter().map(|x| x.1).fold(f64::MIN, f64::max);
+    if hi - lo < 5.0 {
+        return vec![];
+    }
+    out
+}
+
+/// Ramer–Douglas–Peucker, iterative (long videos have hundreds of thousands of frames).
+fn rdp(pts: &[(f64, f64)], a: usize, b: usize, eps: f64, keep: &mut [bool]) {
+    let mut stack = vec![(a, b)];
+    while let Some((a, b)) = stack.pop() {
+        if b <= a + 1 {
+            continue;
+        }
+        let (x0, y0) = pts[a];
+        let (x1, y1) = pts[b];
+        let (mut best, mut idx) = (0.0, a);
+        for (i, &(x, y)) in pts.iter().enumerate().take(b).skip(a + 1) {
+            // vertical distance to the straight line a→b (time is the x axis)
+            let ly = y0 + (y1 - y0) * (x - x0) / (x1 - x0).max(1e-9);
+            let d = (y - ly).abs();
+            if d > best {
+                best = d;
+                idx = i;
+            }
+        }
+        if best > eps {
+            keep[idx] = true;
+            stack.push((a, idx));
+            stack.push((idx, b));
+        }
+    }
+}
+
+/// "Beats": one up-and-down movement per detected beat.
+pub fn generate_beats(env: &Envelope, p: &AutoParams) -> Vec<(f64, f64)> {
+    let n = env.len();
+    if n < 10 {
+        return vec![];
+    }
+    let log = |x: f64| (x + 1e-10).log10();
+    let lf: Vec<f64> = env.full[..n].iter().map(|&x| log(x as f64)).collect();
+    // the chosen frequency range (with measured bands); older data: the low end
+    let banded = env.bands.len() == BANDS.len();
+    let ll: Vec<f64> = env.range_energy(p.freq_lo, p.freq_hi, n).into_iter().map(log).collect();
+
+    // 1. onset strength: how sharply the energy in the chosen range rises
+    let mut onset = vec![0.0; n];
+    for i in 1..n {
+        let r = (ll[i] - ll[i - 1]).max(0.0);
+        onset[i] = if banded { r } else { 0.7 * r + 0.3 * (lf[i] - lf[i - 1]).max(0.0) };
+    }
+    let onset: Vec<f64> = (0..n).map(|i| (onset[i] + onset[i.saturating_sub(1)] + onset[(i + 1).min(n - 1)]) / 3.0).collect();
+
+    // 2. silence: more than ~30 dB below the loudest part
+    let loud = moving_mean(&lf, 15);
+    let max_loud = loud.iter().cloned().fold(f64::MIN, f64::max);
+    let quiet = |i: usize| loud[i] < max_loud - 3.0;
+
+    // 3. adaptive threshold: a beat must stand out from its surroundings (±0.6 s)
+    let mean = moving_mean(&onset, 60);
+    let k = 0.6 + (1.0 - p.sensitivity.clamp(0.0, 1.0)) * 2.4; // sensitive → low threshold
+    let min_gap = (75.0 - 60.0 * p.density.clamp(0.0, 1.0)) as usize; // 750 ms … 150 ms
+
+    let mut peaks: Vec<usize> = vec![];
+    for i in 1..n - 1 {
+        if quiet(i) || onset[i] <= mean[i] * k + 1e-4 || onset[i] < onset[i - 1] || onset[i] < onset[i + 1] {
+            continue;
+        }
+        match peaks.last() {
+            Some(&last) if i - last < min_gap => {
+                if onset[i] > onset[last] {
+                    *peaks.last_mut().unwrap() = i; // keep the stronger of two close beats
+                }
+            }
+            _ => peaks.push(i),
+        }
+    }
+    if peaks.is_empty() {
+        return vec![];
+    }
+
+    // 4. beats → movements: up to the top on each beat, back down halfway to the next one
+    let local_max = |i: usize| {
+        let a = i.saturating_sub(250);
+        let b = (i + 250).min(n);
+        onset[a..b].iter().cloned().fold(1e-9, f64::max)
+    };
+    let bottom = (p.floor.clamp(0.0, 0.95) * 100.0).round();
+    let top_max = (p.depth.clamp(0.05, 1.0) * 100.0).max(bottom + 5.0);
+    let ms = |i: usize| i as f64 * 1000.0 / FPS;
+
+    let mut actions: Vec<(f64, f64)> = vec![];
+    let first = ms(peaks[0]);
+    actions.push(((first - 200.0).max(0.0), bottom));
+    for (j, &i) in peaks.iter().enumerate() {
+        let s = (onset[i] / local_max(i)).clamp(0.0, 1.0);
+        let amp = p.evenness.clamp(0.0, 1.0) + (1.0 - p.evenness.clamp(0.0, 1.0)) * s;
+        let top = (bottom + (top_max - bottom) * amp).max(bottom + 5.0).min(100.0).round();
+        let t = ms(i);
+        actions.push((t, top));
+        let next = peaks.get(j + 1).map(|&x| ms(x));
+        let down = match next {
+            Some(nt) if nt - t <= 3000.0 => t + (nt - t) / 2.0,
+            _ => t + 400.0, // long gap or end: go back down and stay there
+        };
+        actions.push((down, bottom));
+    }
+    actions.sort_by(|a, b| a.0.total_cmp(&b.0));
+    actions.dedup_by(|a, b| (a.0 - b.0).abs() < 1.0);
+    actions
+}
+
+/// Write the funscript file. The settings go into its metadata, so tuning can continue later.
+pub fn write_funscript(path: &Path, title: &str, actions: &[(f64, f64)], params: &AutoParams) -> Result<()> {
+    let acts: Vec<serde_json::Value> = actions
+        .iter()
+        .map(|(t, p)| serde_json::json!({ "at": t.round() as i64, "pos": p.round() as i64 }))
+        .collect();
+    let json = serde_json::json!({
+        "version": "1.0",
+        "inverted": false,
+        "range": 100,
+        "metadata": {
+            "creator": "steamytoy auto-gen",
+            "title": title,
+            "description": "Generated from the video's audio by steamytoy.",
+            "steamytoy_auto": params,
+        },
+        "actions": acts,
+    });
+    let tmp = path.with_extension("funscript.tmp");
+    std::fs::write(&tmp, serde_json::to_string(&json)?)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+/// Settings stored in an auto-generated funscript (None for real scripts).
+pub fn read_params(path: &Path) -> Option<AutoParams> {
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    serde_json::from_value(v["metadata"]["steamytoy_auto"].clone()).ok()
+}
+
+/// The name added after the video name, e.g. "Clip steamytoy-auto-script.funscript".
+pub const DEFAULT_SUFFIX: &str = "steamytoy-auto-script";
+/// Names used by earlier versions – still recognised.
+const LEGACY_SUFFIXES: [&str; 1] = ["AUTO-GEN"];
+
+/// (current name, every name ever used) – set from the settings at start and on every change.
+static SUFFIXES: std::sync::RwLock<(String, Vec<String>)> = std::sync::RwLock::new((String::new(), Vec::new()));
+
+/// Characters Windows doesn't allow in file names are dropped; empty → the default.
+pub fn clean_suffix(s: &str) -> String {
+    let c: String = s.chars().filter(|c| !r#"<>:"/\|?*"#.contains(*c) && !c.is_control()).collect();
+    let c = c.trim().trim_end_matches('.').trim().to_string();
+    if c.is_empty() { DEFAULT_SUFFIX.into() } else { c }
+}
+
+/// Tests that touch the global name take turns.
+#[cfg(test)]
+pub static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub fn set_suffixes(current: &str, history: &[String]) {
+    let cur = clean_suffix(current);
+    let mut all: Vec<String> = vec![cur.clone(), DEFAULT_SUFFIX.into()];
+    all.extend(LEGACY_SUFFIXES.iter().map(|s| s.to_string()));
+    all.extend(history.iter().map(|h| clean_suffix(h)));
+    all.dedup();
+    *SUFFIXES.write().unwrap() = (cur, all);
+}
+
+pub fn suffix() -> String {
+    let g = SUFFIXES.read().unwrap();
+    if g.0.is_empty() { DEFAULT_SUFFIX.into() } else { g.0.clone() }
+}
+
+/// "Clip" → "Clip steamytoy-auto-script"
+pub fn script_name(video_name: &str) -> String {
+    format!("{video_name} {}", suffix())
+}
+
+/// "Clip", "stroke" → "Clip steamytoy-auto-script stroke" ("any" → without a word, the older name)
+pub fn script_name_for(video_name: &str, kind: &str) -> String {
+    match kind_word(kind) {
+        Some(w) => format!("{} {w}", script_name(video_name)),
+        None => script_name(video_name),
+    }
+}
+
+pub fn file_name_for(video_name: &str, kind: &str) -> String {
+    format!("{}.funscript", script_name_for(video_name, kind))
+}
+
+/// Fallback folder for steamyscripts that can't go next to the video / into Eagle.
+pub fn fallback_dir() -> PathBuf {
+    let d = crate::store::data_dir().join("auto-gen");
+    let _ = std::fs::create_dir_all(&d);
+    d
+}
+
+pub fn file_name(video_name: &str) -> String {
+    format!("{}.funscript", script_name(video_name))
+}
+
+/// Is there anything to feel in this audio at all? (silent tracks are common with animations)
+pub fn is_silent(env: &Envelope) -> bool {
+    env.full.iter().cloned().fold(0f32, f32::max) < 1e-7
+}
+
+/// "Clip steamytoy-auto-script" / "Clip AUTO-GEN" / "Clip <any name used before>" → ("Clip", true);
+/// "Clip" → ("Clip", false)
+pub fn base_name(script_stem: &str) -> (&str, bool) {
+    let (base, kind) = parse_name(script_stem);
+    (base, kind.is_some())
+}
+
+/// "Clip steamytoy-auto-script stroke" → ("Clip", Some("stroke")); "… vibe" → Some("vibrate");
+/// "Clip steamytoy-auto-script" → Some("any"); "Clip" → ("Clip", None)
+pub fn parse_name(script_stem: &str) -> (&str, Option<&'static str>) {
+    let lower = script_stem.to_lowercase();
+    for (word, kind) in [(" vibe", "vibrate"), (" stroke", "stroke")] {
+        if lower.ends_with(word) && script_stem.is_char_boundary(script_stem.len() - word.len()) {
+            let rest = &script_stem[..script_stem.len() - word.len()];
+            if let (base, true) = base_name_plain(rest) {
+                return (base, Some(kind));
+            }
+        }
+    }
+    match base_name_plain(script_stem) {
+        (base, true) => (base, Some("any")),
+        (base, false) => (base, None),
+    }
+}
+
+fn base_name_plain(script_stem: &str) -> (&str, bool) {
+    let lower = script_stem.to_lowercase();
+    let g = SUFFIXES.read().unwrap();
+    let fallback: Vec<String> = std::iter::once(DEFAULT_SUFFIX.to_string()).chain(LEGACY_SUFFIXES.iter().map(|s| s.to_string())).collect();
+    let list = if g.1.is_empty() { &fallback } else { &g.1 };
+    for suf in list {
+        let tail = format!(" {}", suf.to_lowercase());
+        if lower.len() > tail.len() && lower.ends_with(&tail) && script_stem.is_char_boundary(script_stem.len() - tail.len()) {
+            return (&script_stem[..script_stem.len() - tail.len()], true);
+        }
+    }
+    (script_stem, false)
+}
+
+
+// ------------------------------------------------------------ the sound analysis, kept on disk
+//
+// Reading a video's sound means reading the WHOLE video file once – slow and memory-hungry for big (4K)
+// videos. The result is tiny (the curves above, one value per 10 ms), so it's kept in the data folder:
+// tuning a steamyscript later never has to read that video again. The file name is a number made from
+// the video's path, size and date – a changed video is simply read again. No audio, no video names.
+
+/// Upper limit for all kept analyses together; the ones used longest ago go first.
+const CACHE_MAX_BYTES: u64 = 500 * 1024 * 1024;
+const MAGIC: &[u8; 6] = b"STSND1";
+
+pub fn cache_dir() -> PathBuf {
+    let d = crate::store::data_dir().join("sound-cache");
+    let _ = std::fs::create_dir_all(&d);
+    d
+}
+
+/// FNV-1a: a stable number for a text (the same in every steamytoy version).
+fn fnv(s: &str) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in s.bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+/// Where a video's analysis is kept (None if the video can't be looked at).
+pub fn cache_path(video: &Path) -> Option<PathBuf> {
+    let m = std::fs::metadata(video).ok()?;
+    let mtime = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    let id = fnv(&format!("{}|{}|{}", video.to_string_lossy().to_lowercase(), m.len(), mtime));
+    Some(cache_dir().join(format!("{id:016x}.snd")))
+}
+
+pub fn encode(env: &Envelope) -> Vec<u8> {
+    let n = env.len();
+    let banded = env.bands.len() == BANDS.len();
+    let has_low = env.low.len() >= n;
+    let mut out = Vec::with_capacity(12 + n * 4 * (1 + has_low as usize + if banded { BANDS.len() } else { 0 }));
+    out.extend_from_slice(MAGIC);
+    out.extend_from_slice(&(n as u32).to_le_bytes());
+    out.push(if banded { BANDS.len() as u8 } else { 0 });
+    out.push(has_low as u8);
+    let mut put = |v: &[f32]| for x in &v[..n] { out.extend_from_slice(&x.to_le_bytes()) };
+    put(&env.full);
+    if has_low { put(&env.low); }
+    if banded { for b in &env.bands { put(b); } }
+    out
+}
+
+pub fn decode(data: &[u8]) -> Option<Envelope> {
+    if data.len() < 12 || &data[..6] != MAGIC {
+        return None;
+    }
+    let n = u32::from_le_bytes(data[6..10].try_into().ok()?) as usize;
+    let nb = data[10] as usize;
+    let has_low = data[11] == 1;
+    if nb != 0 && nb != BANDS.len() {
+        return None;
+    }
+    let need = 12 + n * 4 * (1 + has_low as usize + nb);
+    if data.len() != need {
+        return None;
+    }
+    let mut at = 12;
+    let mut take = || {
+        let v: Vec<f32> = data[at..at + n * 4].chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+        at += n * 4;
+        v
+    };
+    let full = take();
+    let low = if has_low { take() } else { vec![] };
+    let bands = (0..nb).map(|_| take()).collect();
+    Some(Envelope { full, low, bands })
+}
+
+/// Keep a video's analysis (and make room if the kept ones grew too big).
+pub fn save_cache(video: &Path, env: &Envelope) {
+    let Some(p) = cache_path(video) else { return };
+    let tmp = p.with_extension("tmp");
+    if std::fs::write(&tmp, encode(env)).is_ok() {
+        let _ = std::fs::rename(&tmp, &p);
+    }
+    trim_cache(CACHE_MAX_BYTES);
+}
+
+/// A kept analysis of this video, if it's still the same file.
+pub fn load_cache(video: &Path) -> Option<Envelope> {
+    let p = cache_path(video)?;
+    let env = decode(&std::fs::read(&p).ok()?)?;
+    // used now: it moves to the back of the "drop first" line
+    if let Ok(f) = std::fs::File::options().write(true).open(&p) {
+        let _ = f.set_modified(std::time::SystemTime::now());
+    }
+    Some(env)
+}
+
+fn trim_cache(max: u64) {
+    let Ok(rd) = std::fs::read_dir(cache_dir()) else { return };
+    let mut files: Vec<(std::time::SystemTime, u64, PathBuf)> = rd.filter_map(|e| e.ok())
+        .filter_map(|e| { let m = e.metadata().ok()?; m.is_file().then(|| (m.modified().unwrap_or(std::time::UNIX_EPOCH), m.len(), e.path())) })
+        .collect();
+    let mut total: u64 = files.iter().map(|f| f.1).sum();
+    files.sort_by_key(|f| f.0);
+    for (_, len, p) in files {
+        if total <= max {
+            break;
+        }
+        if std::fs::remove_file(&p).is_ok() {
+            total = total.saturating_sub(len);
+        }
+    }
+}
+
+/// Average loudness per band (dB) – the little spectrum in the steamyscript panel.
+pub fn band_db(env: &Envelope) -> Vec<f64> {
+    env.bands.iter().map(|b| {
+        let mean = b.iter().map(|&x| x as f64).sum::<f64>() / (b.len().max(1) as f64);
+        10.0 * (mean + 1e-12).log10()
+    }).collect()
+}
+
+
+// ------------------------------------------------------------ steamyscript styles (your own, and shareable)
+//
+// A style is the steamyscript's settings under a name – "My hard drops". It can be applied to any video, set as
+// the default for new steamyscripts, and shared as ONE small file (name.steamystyle, JSON). The file holds only
+// the settings: no video names, no paths. Everything read from a file is checked and kept in range.
+
+/// The settings a style carries (the steamyscript's sliders and choices).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct StyleSettings {
+    pub shape: String,
+    pub sensitivity: f64,
+    pub density: f64,
+    pub depth: f64,
+    pub floor: f64,
+    pub evenness: f64,
+    pub freq_lo: f64,
+    pub freq_hi: f64,
+}
+impl Default for StyleSettings {
+    fn default() -> Self {
+        Self { shape: "rhythm".into(), sensitivity: 0.5, density: 0.5, depth: 1.0, floor: 0.0, evenness: 0.3, freq_lo: 20.0, freq_hi: 200.0 }
+    }
+}
+
+/// One style – in the settings, and as the shared file.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Style {
+    /// file format version (1)
+    pub steamytoy_style: u32,
+    pub name: String,
+    /// "vibrate" | "stroke" | "" (for both)
+    pub made_for: String,
+    pub settings: StyleSettings,
+    /// the steamyhelper look saved with the style (style, colours, size …) – optional, older styles have none
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub helper: Option<serde_json::Value>,
+    /// one version per toy kind ("vibrate" / "stroke") – a style can have both (since 0.16.6); `settings` stays the
+    /// version it was made with (`made_for`), so older steamytoy versions still read it
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub versions: std::collections::BTreeMap<String, StyleSettings>,
+}
+impl Default for Style {
+    fn default() -> Self {
+        Self { steamytoy_style: 1, name: String::new(), made_for: String::new(), settings: StyleSettings::default(), helper: None, versions: Default::default() }
+    }
+}
+
+/// The steamyhelper look from a style (maybe a file someone shared): only the known settings, each checked –
+/// a list of allowed words, a #rrggbb colour, a number kept in its range, or on / off. Everything else is dropped.
+pub fn clean_helper(v: &serde_json::Value) -> Option<serde_json::Value> {
+    let o = v.as_object()?;
+    let mut out = serde_json::Map::new();
+    const STYLES: &[&str] = &["ring", "glow", "dot", "edge", "beat", "glitch"];
+    // which helpers are on (several at once since 0.16.0)
+    if let Some(list) = o.get("styles").and_then(|x| x.as_array()) {
+        let mut on: Vec<serde_json::Value> = vec![];
+        for s in list.iter().filter_map(|x| x.as_str()) {
+            if STYLES.contains(&s) && !on.iter().any(|x| x == s) { on.push(s.into()); }
+        }
+        if !on.is_empty() { out.insert("styles".into(), serde_json::Value::Array(on)); }
+    }
+    let words: [(&str, &[&str]); 8] = [
+        ("style", STYLES), ("trail", &["off", "short", "long"]),
+        ("flashMode", &["off", "ring", "big", "screen"]), ("handles", &["hover", "always", "hidden"]),
+        ("blend", &["normal", "screen", "bright"]), ("outline", &["none", "dark", "light"]), ("beatLayout", &["rail", "lane", "converge"]),
+        ("glitchStyle", &["lens", "side", "steamy", "wave", "shaky"]),
+    ];
+    for (k, allowed) in words {
+        if let Some(s) = o.get(k).and_then(|x| x.as_str()) {
+            if allowed.contains(&s) { out.insert(k.into(), s.into()); }
+        }
+    }
+    for k in ["low", "high"] {
+        if let Some(s) = o.get(k).and_then(|x| x.as_str()) {
+            if s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit()) { out.insert(k.into(), s.to_lowercase().into()); }
+        }
+    }
+    let numbers: [(&str, f64, f64); 12] = [
+        ("size", 0.4, 5.0), ("opacity", 0.15, 1.0), ("thick", 1.0, 10.0), ("soft", 0.0, 1.0), ("stretch", 0.0, 2.0),
+        ("pulse", 0.0, 3.0), ("boost", 0.5, 3.0), ("spot", 0.0, 0.8), ("edge", 0.0, 1.0), ("beatGlow", 0.0, 1.0),
+        ("glitch", 0.0, 1.0), ("edges", 0.0, 1.0),
+    ];
+    for (k, lo, hi) in numbers {
+        if let Some(x) = o.get(k).and_then(|x| x.as_f64()) {
+            if x.is_finite() { out.insert(k.into(), serde_json::json!(x.clamp(lo, hi))); }
+        }
+    }
+    // colours per helper (since 0.17.1): spot / edge / beat → low, high (#rrggbb), follow
+    if let Some(cs) = o.get("cols").and_then(|x| x.as_object()) {
+        let mut out_c = serde_json::Map::new();
+        for g in ["spot", "edge", "beat"] {
+            let Some(c) = cs.get(g).and_then(|x| x.as_object()) else { continue };
+            let mut one = serde_json::Map::new();
+            for k in ["low", "high"] {
+                if let Some(s) = c.get(k).and_then(|x| x.as_str()) {
+                    if s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|ch| ch.is_ascii_hexdigit()) { one.insert(k.into(), s.to_lowercase().into()); }
+                }
+            }
+            if let Some(b) = c.get("follow").and_then(|x| x.as_bool()) { one.insert("follow".into(), b.into()); }
+            if !one.is_empty() { out_c.insert(g.into(), serde_json::Value::Object(one)); }
+        }
+        if !out_c.is_empty() { out.insert("cols".into(), serde_json::Value::Object(out_c)); }
+    }
+    for k in ["follow", "line", "edgeFlash", "beatParts", "glitchTear", "shown"] {
+        if let Some(b) = o.get(k).and_then(|x| x.as_bool()) { out.insert(k.into(), b.into()); }
+    }
+    (!out.is_empty()).then_some(serde_json::Value::Object(out))
+}
+
+/// Biggest style file read (a real one is about 300 bytes).
+pub const STYLE_FILE_MAX: u64 = 64 * 1024;
+
+impl Style {
+    /// Everything in range, a usable name, a known movement – whatever a file contained.
+    pub fn cleaned(mut self) -> Self {
+        Self::clean_settings(&mut self.settings);
+        // versions: only for the two toy kinds, each checked like the settings
+        self.versions.retain(|k, _| k == "vibrate" || k == "stroke");
+        for v in self.versions.values_mut() { Self::clean_settings(v); }
+        if !["vibrate", "stroke"].contains(&self.made_for.as_str()) {
+            self.made_for.clear();
+        }
+        // a name: printable, no path characters, at most 60 characters
+        let name: String = self.name.chars().filter(|c| !c.is_control() && !r#"<>:"/\|?*"#.contains(*c)).take(60).collect();
+        self.name = if name.trim().is_empty() { "Shared style".into() } else { name.trim().to_string() };
+        self.helper = self.helper.as_ref().and_then(clean_helper);
+        self.steamytoy_style = 1;
+        self
+    }
+
+    /// One version's settings, each kept in its range (they may come from a file someone shared).
+    fn clean_settings(s: &mut StyleSettings) {
+        let unit = |x: f64, d: f64| if x.is_finite() { x.clamp(0.0, 1.0) } else { d };
+        let def = StyleSettings::default();
+        if !["rhythm", "sound", "beats"].contains(&s.shape.as_str()) {
+            s.shape = def.shape.clone();
+        }
+        s.sensitivity = unit(s.sensitivity, def.sensitivity);
+        s.density = unit(s.density, def.density);
+        s.depth = unit(s.depth, def.depth).max(0.05);
+        s.floor = unit(s.floor, def.floor).min(0.95);
+        if s.depth < s.floor + 0.05 {
+            s.depth = (s.floor + 0.05).min(1.0);
+        }
+        s.evenness = unit(s.evenness, def.evenness);
+        s.freq_lo = if s.freq_lo.is_finite() { s.freq_lo.clamp(20.0, 3200.0) } else { def.freq_lo };
+        s.freq_hi = if s.freq_hi.is_finite() { s.freq_hi.clamp(s.freq_lo * 1.25, 4000.0) } else { def.freq_hi.max(s.freq_lo * 1.25) };
+    }
+
+    /// Read a shared style file (checked).
+    pub fn read_file(path: &Path) -> Result<Self> {
+        let meta = std::fs::metadata(path)?;
+        if meta.len() > STYLE_FILE_MAX {
+            anyhow::bail!("That file is too big to be a steamytoy style.");
+        }
+        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path)?)
+            .map_err(|_| anyhow::anyhow!("That file isn't a steamytoy style."))?;
+        if v.get("steamytoy_style").and_then(|x| x.as_u64()).is_none() {
+            anyhow::bail!("That file isn't a steamytoy style.");
+        }
+        let st: Style = serde_json::from_value(v).map_err(|_| anyhow::anyhow!("That style file is damaged."))?;
+        Ok(st.cleaned())
+    }
+
+    pub fn write_file(&self, path: &Path) -> Result<()> {
+        std::fs::write(path, serde_json::to_string_pretty(&self.clone().cleaned())?)?;
+        Ok(())
+    }
+
+    /// "My hard drops.steamystyle"
+    pub fn file_name(&self) -> String {
+        format!("{}.steamystyle", self.clone().cleaned().name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn style_files() {
+        let dir = std::env::temp_dir().join(format!("steamytoy-style-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // round trip
+        let mine = Style { name: "My hard drops".into(), made_for: "vibrate".into(),
+            settings: StyleSettings { density: 0.3, evenness: 0.8, freq_lo: 30.0, freq_hi: 120.0, ..Default::default() }, ..Default::default() };
+        let p = dir.join(mine.file_name());
+        assert!(p.to_string_lossy().ends_with("My hard drops.steamystyle"));
+        mine.write_file(&p).unwrap();
+        assert_eq!(Style::read_file(&p).unwrap(), mine.clone().cleaned());
+        // a tampered file: values out of range, unknown movement, a name with path characters
+        std::fs::write(&p, r#"{"steamytoy_style":1,"name":"..\\evil/name<>","made_for":"rocket","settings":{"shape":"explode","depth":7,"floor":-3,"density":"x","freq_lo":1,"freq_hi":99999}}"#).unwrap();
+        let t = Style::read_file(&p);
+        assert!(t.is_err(), "a wrong type is refused: {t:?}");
+        std::fs::write(&p, r#"{"steamytoy_style":1,"name":"..\\evil/name<>","made_for":"rocket","settings":{"shape":"explode","depth":7,"floor":-3,"freq_lo":1,"freq_hi":99999}}"#).unwrap();
+        let t = Style::read_file(&p).unwrap();
+        assert_eq!(t.settings.shape, "rhythm");
+        assert!(t.settings.depth <= 1.0 && t.settings.floor >= 0.0);
+        assert!(t.settings.freq_lo >= 20.0 && t.settings.freq_hi <= 4000.0);
+        assert_eq!(t.made_for, "");
+        assert!(!t.name.contains('/') && !t.name.contains('\\') && !t.name.contains('<'), "{}", t.name);
+        // not a style at all
+        std::fs::write(&p, r#"{"actions":[]}"#).unwrap();
+        assert!(Style::read_file(&p).is_err());
+        std::fs::write(&p, "nonsense").unwrap();
+        assert!(Style::read_file(&p).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sound_analysis_round_trip() {
+        let env = bass_and_hats();
+        let back = decode(&encode(&env)).expect("decodes");
+        assert_eq!(back.full, env.full[..env.len()].to_vec());
+        assert_eq!(back.bands.len(), BANDS.len());
+        assert_eq!(back.bands[6], env.bands[6][..env.len()].to_vec());
+        // older analysis without bands
+        let old = beats();
+        let b = decode(&encode(&old)).unwrap();
+        assert!(b.bands.is_empty() && b.low.len() == old.full.len());
+        // damaged files are refused, not misread
+        let mut bad = encode(&env);
+        bad.truncate(bad.len() - 3);
+        assert!(decode(&bad).is_none());
+        assert!(decode(b"nonsense").is_none());
+        // the spectrum: bass loudest band here
+        let db = band_db(&env);
+        assert_eq!(db.len(), 7);
+        assert!(db[0] > db[3]);
+        assert_eq!(fnv("a"), fnv("a"));
+        assert_ne!(fnv("a"), fnv("b"));
+    }
+
+    /// 20 s of quiet noise with a thump every 500 ms (120 bpm)
+    fn beats() -> Envelope {
+        let n = 2000;
+        let mut full = vec![1e-4f32; n];
+        let mut low = vec![1e-5f32; n];
+        for i in 0..n {
+            let noise = ((i * 7919) % 13) as f32 * 1e-6;
+            full[i] += noise;
+            low[i] += noise;
+            if i % 50 == 0 && i > 0 {
+                for k in 0..4 {
+                    if i + k < n {
+                        full[i + k] = 0.05;
+                        low[i + k] = 0.04 / (k as f32 + 1.0);
+                    }
+                }
+            }
+        }
+        Envelope { full, low, bands: vec![] }
+    }
+
+    #[test]
+    fn finds_the_beats() {
+        let a = generate(&beats(), &AutoParams { shape: "beats".into(), ..Default::default() });
+        let tops: Vec<f64> = a.iter().filter(|x| x.1 > 50.0).map(|x| x.0).collect();
+        assert!((35..=40).contains(&tops.len()), "expected ~39 beats, got {}", tops.len());
+        // they sit on the thumps (multiples of 500 ms, ±30 ms)
+        assert!(tops.iter().all(|t| { let r = t % 500.0; r < 30.0 || r > 470.0 }), "{tops:?}");
+    }
+
+    #[test]
+    fn density_limits_movements_and_floor_lifts_the_bottom() {
+        let few = generate(&beats(), &AutoParams { density: 0.0, shape: "beats".into(), ..Default::default() });
+        let tops = few.iter().filter(|x| x.1 > 50.0).count();
+        assert!(tops <= 28, "density 0 allows at most one move per 750 ms, got {tops}");
+        let lifted = generate(&beats(), &AutoParams { floor: 0.3, shape: "beats".into(), ..Default::default() });
+        assert!(lifted.iter().all(|x| x.1 >= 30.0));
+    }
+
+    #[test]
+    fn silence_gives_nothing() {
+        let quiet = Envelope { full: vec![1e-6; 1000], low: vec![1e-7; 1000], bands: vec![] };
+        assert!(generate(&quiet, &AutoParams::default()).is_empty());
+    }
+
+    /// bass thump every 500 ms (band 20–60 Hz), hi-hat every 250 ms (band 2–4 kHz), offset by 120 ms
+    fn bass_and_hats() -> Envelope {
+        let n = 2000;
+        let mut bands = vec![vec![1e-6f32; n]; BANDS.len()];
+        for i in 0..n {
+            if i % 50 == 0 && i > 0 {
+                for k in 0..4 { if i + k < n { bands[0][i + k] = 0.05 / (k as f32 + 1.0); } }
+            }
+            if (i + 12) % 25 == 0 {
+                for k in 0..2 { if i + k < n { bands[6][i + k] = 0.02; } }
+            }
+        }
+        let full: Vec<f32> = (0..n).map(|i| bands.iter().map(|b| b[i]).sum()).collect();
+        Envelope { full, low: vec![], bands }
+    }
+
+    #[test]
+    fn frequency_range_picks_bass_or_hats() {
+        let env = bass_and_hats();
+        let tops = |p: &AutoParams| -> Vec<f64> { generate(&env, p).iter().filter(|x| x.1 > 50.0).map(|x| x.0).collect() };
+        // bass only: the 500 ms thumps
+        let bass = tops(&AutoParams { freq_lo: 20.0, freq_hi: 150.0, shape: "beats".into(), ..Default::default() });
+        assert!((35..=40).contains(&bass.len()), "bass: {}", bass.len());
+        assert!(bass.iter().all(|t| { let r = t % 500.0; r < 30.0 || r > 470.0 }), "bass beats off the thumps: {bass:?}");
+        // highs only: the hi-hats (more, and not on the bass grid)
+        let hats = tops(&AutoParams { freq_lo: 1500.0, freq_hi: 4000.0, density: 1.0, shape: "beats".into(), ..Default::default() });
+        assert!(hats.len() > 60, "hats: {}", hats.len());
+        assert!(hats.iter().filter(|t| { let r = *t % 500.0; r < 30.0 || r > 470.0 }).count() < hats.len() / 4);
+    }
+
+    /// one bass boom every 2 s with a long soft tail (exponential decay over ~1 s); hi-hats only in the
+    /// second half, in the high band
+    fn booms() -> Envelope {
+        let n = 2000;
+        let mut bands = vec![vec![1e-9f32; n]; BANDS.len()];
+        for i in 0..n {
+            let since = i % 200;
+            bands[0][i] += 0.05 * (-(since as f32) / 30.0).exp();
+            if i >= 1000 && i % 25 < 2 { bands[6][i] += 0.05; }
+        }
+        let full: Vec<f32> = (0..n).map(|i| bands.iter().map(|b| b[i]).sum()).collect();
+        Envelope { full, low: vec![], bands }
+    }
+
+    #[test]
+    fn sound_shape_follows_a_boom() {
+        let a = generate(&booms(), &AutoParams { freq_lo: 20.0, freq_hi: 150.0, density: 0.8, ..Default::default() });
+        // inside one boom (2.0 s … 4.0 s): a fast rise to the top, then a slow fall over several points
+        let seg: Vec<&(f64, f64)> = a.iter().filter(|x| x.0 >= 1990.0 && x.0 < 3990.0).collect();
+        let (pi, peak) = seg.iter().enumerate().max_by(|x, y| x.1 .1.total_cmp(&y.1 .1)).map(|(i, p)| (i, **p)).unwrap();
+        assert!(peak.1 > 80.0, "peak {peak:?}");
+        let first_top = seg.iter().find(|x| x.1 >= peak.1 - 1.0).unwrap();
+        assert!(first_top.0 - 2000.0 < 80.0, "rise is fast: the top is reached at {}", first_top.0);
+        let fall: Vec<&&(f64, f64)> = seg.iter().skip(pi).collect();
+        assert!(fall.len() >= 3, "the soft tail needs several points, got {fall:?}");
+        assert!(fall.windows(2).all(|w| w[1].1 <= w[0].1 + 1.0), "the tail only goes down: {fall:?}");
+        let fall_ms = fall.iter().find(|x| x.1 < 15.0).map(|x| x.0 - peak.0).unwrap_or(2000.0);
+        assert!(fall_ms > 300.0, "fall must be slow like the sound, took {fall_ms} ms");
+    }
+
+    #[test]
+    fn sound_shape_bass_ignores_hats() {
+        // with only the bass range, the hi-hats in the second half must not add movement
+        let p = AutoParams { freq_lo: 20.0, freq_hi: 150.0, density: 0.8, ..Default::default() };
+        let a = generate(&booms(), &p);
+        let first = a.iter().filter(|x| x.0 >= 2000.0 && x.0 < 10000.0).count();
+        let second = a.iter().filter(|x| x.0 >= 10000.0 && x.0 < 18000.0).count();
+        assert!((second as i64 - first as i64).abs() <= 3, "bass-only: {first} points before the hats, {second} with them");
+        // the highs range does see the hats
+        let hats = generate(&booms(), &AutoParams { freq_lo: 1500.0, freq_hi: 4000.0, density: 0.8, ..Default::default() });
+        assert!(hats.iter().filter(|x| x.0 < 9500.0).count() <= 2, "no hats in the first half");
+        assert!(hats.iter().filter(|x| x.0 >= 10000.0).count() > 40, "hats in the second half");
+    }
+
+    #[test]
+    fn names() {
+        let _turn = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // default name, old name, and a custom one – all recognised; a renamed one keeps working
+        set_suffixes("my vibes", &["older name".to_string()]);
+        assert_eq!(script_name("Clip"), "Clip my vibes");
+        assert_eq!(base_name("Clip my vibes"), ("Clip", true));
+        assert_eq!(base_name("Clip steamytoy-auto-script"), ("Clip", true));
+        assert_eq!(base_name("Clip AUTO-GEN"), ("Clip", true));
+        assert_eq!(base_name("Clip auto-gen"), ("Clip", true));
+        assert_eq!(base_name("Clip older name"), ("Clip", true));
+        assert_eq!(base_name("Clip"), ("Clip", false));
+        // the two versions: for vibrators and for strokers
+        assert_eq!(script_name_for("Clip", "vibrate"), "Clip my vibes vibe");
+        assert_eq!(script_name_for("Clip", "stroke"), "Clip my vibes stroke");
+        assert_eq!(script_name_for("Clip", "any"), "Clip my vibes");
+        assert_eq!(parse_name("Clip my vibes vibe"), ("Clip", Some("vibrate")));
+        assert_eq!(parse_name("Clip steamytoy-auto-script stroke"), ("Clip", Some("stroke")));
+        assert_eq!(parse_name("Clip my vibes"), ("Clip", Some("any")));
+        assert_eq!(parse_name("Clip stroke"), ("Clip stroke", None)); // a real script that happens to end in "stroke"
+        assert_eq!(base_name("Clip my vibes stroke"), ("Clip", true));
+        let v = |k: &str| (k.to_string(), format!("{k}.funscript"));
+        assert_eq!(pick_version(&[v("vibrate"), v("stroke")], "stroke").unwrap().0, "stroke");
+        assert_eq!(pick_version(&[v("vibrate"), v("any")], "stroke").unwrap().0, "any");
+        assert_eq!(pick_version(&[v("vibrate")], "stroke").unwrap().0, "vibrate");
+        assert!(pick_version(&[], "stroke").is_none());
+        assert_eq!(clean_suffix(r#"  a/b:c?  "#), "abc");
+        assert_eq!(clean_suffix("   "), DEFAULT_SUFFIX);
+        set_suffixes(DEFAULT_SUFFIX, &[]);
+    }
+}
+
+#[cfg(test)]
+mod fill_tests {
+    #[test]
+    fn fills_only_the_long_silent_parts() {
+        let real = vec![(0.0, 0.0), (500.0, 100.0), (1000.0, 0.0), (20_000.0, 100.0), (20_500.0, 0.0)];
+        let made: Vec<(f64, f64)> = (0..60).map(|k| (k as f64 * 500.0, if k % 2 == 0 { 100.0 } else { 0.0 })).collect();
+        let (out, gaps) = super::fill_gaps(&real, &made, 10_000.0, 30_000.0, false);
+        assert_eq!(gaps, vec![(1.0, 20.0)], "only the 19 s gap (the last 9.5 s are too short)");
+        // inside the gap: generated moves, softer; 0.7 s of room at both ends
+        assert!(out.iter().any(|p| p.0 > 1700.0 && p.0 < 19_300.0 && p.1 == 75.0));
+        assert!(!out.iter().any(|p| (p.0 > 1000.0 && p.0 < 1700.0) || (p.0 > 19_300.0 && p.0 < 20_000.0)));
+        // the real moves are untouched
+        for r in &real { assert!(out.contains(r)); }
+        assert!(out.windows(2).all(|w| w[0].0 < w[1].0));
+    }
+}
+
+#[cfg(test)]
+mod style_helper_tests {
+    #[test]
+    fn a_shared_steamyhelper_look_is_checked() {
+        let v = serde_json::json!({
+            "style": "beat", "beatLayout": "converge", "low": "#7B2CFF", "high": "javascript:alert(1)",
+            "size": 99.0, "opacity": 0.5, "beatGlow": -3, "follow": true, "evil": "<script>", "blend": "multiply",
+            "styles": ["edge", "glitch", "edge", "<img>", 3], "glitch": 7, "shown": true,
+            "cols": {"edge": {"low": "#FFFFFF", "high": "red", "follow": false}, "evil": {"low": "#000000"}}
+        });
+        let c = super::clean_helper(&v).unwrap();
+        assert_eq!(c["style"], "beat");
+        assert_eq!(c["beatLayout"], "converge");
+        assert_eq!(c["low"], "#7b2cff");
+        assert!(c.get("high").is_none(), "not a colour: dropped");
+        assert_eq!(c["size"], 5.0);
+        assert_eq!(c["beatGlow"], 0.0);
+        assert_eq!(c["follow"], true);
+        assert!(c.get("evil").is_none() && c.get("blend").is_none());
+        assert_eq!(c["styles"], serde_json::json!(["edge", "glitch"]), "known helpers only, each once");
+        assert_eq!(c["glitch"], 1.0);
+        assert_eq!(c["shown"], true);
+        assert_eq!(c["cols"], serde_json::json!({"edge": {"low": "#ffffff", "follow": false}}), "colours per helper, checked");
+        // versions: only vibrate / stroke, each checked
+        let st: super::Style = serde_json::from_str(r#"{"name":"two","made_for":"vibrate","settings":{"shape":"sound"},
+            "versions":{"vibrate":{"shape":"sound","depth":0.9},"stroke":{"shape":"rhythm","depth":7},"evil":{"shape":"x"}}}"#).unwrap();
+        let st = st.cleaned();
+        assert_eq!(st.versions.len(), 2);
+        assert_eq!(st.versions["stroke"].depth, 1.0);
+        assert_eq!(st.versions["vibrate"].shape, "sound");
+        // an older style file without a steamyhelper part stays without one
+        let st: super::Style = serde_json::from_str(r#"{"steamytoy_style":1,"name":"steamy","made_for":"vibrate","settings":{"shape":"sound"}}"#).unwrap();
+        assert!(st.cleaned().helper.is_none());
+    }
+}

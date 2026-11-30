@@ -1,0 +1,22 @@
+// "What's new" – the short, friendly list shown in the app (the full list is CHANGELOG.md).
+// Newest first. notify: true = a big update: the window opens once after updating to it.
+// Small updates (notify: false) only get a short note and are listed here quietly.
+// ADDING A VERSION: put it on top – same version number as tauri.conf.json.
+// Texts with an apostrophe (it's) go in "double quotes". build.ps1 checks this file and stops if it's broken.
+const WHATS_NEW = [
+    { v: '0.28.7', date: '2026-11-30', notify: true, items: [
+        "The first public alpha – thanks for trying steamytoy.",
+        "steamyscripts: a script written from a video's music – tempo, build-ups and drops, a version for vibrators and one for strokers. No AI, nothing uploaded.",
+        "steamybeat's sidebars are cards you can fold, the steamyhelper has a tab per helper.",
+        "steamyscripts your way: a mixer for the song's parts, how drops come in, fills, accents, a big finale and more.",
+        "steamyfun is now 04 steamybeat – steamyscripts work best with PMVs and other music videos.",
+        "One click, like a person scripted it: the song's phrases, a quiet beat before every drop, punchy hits, the video's cuts felt on the beat.",
+        "Close call (C) calms the toy down for a while; N jumps to the next drop; Home goes back to the start.",
+        "steamyhelper moves on the video like the toy – a beat bar, a glitch effect and more, several at once.",
+        "A short setup for every new toy: its limits (try each one on the toy), then the timing.",
+        "Your library with Eagle support, steamyvibe patterns and Sound mode, limits and timing per toy.",
+        "New: steamyedit (experimental) – write and fix funscripts yourself: fill a picked part with a pattern or a steamyscript, or record live with the mouse. Back up your scripts first.",
+        "A timing check puts a funscript on the music's beat; steamylib can check your scripts; a gamepad works as a remote (Start stops everything).",
+        "Settings → Privacy & data shows everything steamytoy keeps.",
+    ] },
+];

@@ -1,0 +1,1665 @@
+//! The output engine: turns steamyvibe patterns, triggers and funscripts into toy commands.
+//! Runs one loop every 10 ms. Every output passes the safety caps of the active toy.
+
+use crate::store::{Pattern, SettingsStore, VideoSettings};
+use crate::toy::{Kind, ToyManager};
+use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter};
+
+/// A stroker's full speed, in position units (0..100) per second. Speed limit 1.0 = this.
+pub const FULL_STROKE_SPEED: f64 = 650.0;
+/// Script speed (units per second) that maps to full vibration.
+const FULL_VIBE_SPEED: f64 = 350.0;
+/// Vibrators: at most one level change per this time. Lovense toys get their commands over Bluetooth without an
+/// answer and without any pause between them; at 20 per second (the old 50 ms) a busy script queued commands up
+/// and the toy ran seconds behind – it kept vibrating into quiet parts ("bad brakes") until a pause drained it.
+const VIBE_GAP: Duration = Duration::from_millis(110);
+/// …so a rise can go out up to one gap late. The script is read this far ahead, so on average a hit lands on time.
+const VIBE_LOOKAHEAD_MS: f64 = 55.0;
+/// Levels are sent in 20 steps (5 %) – what Lovense toys have. Changes inside a step aren't sent at all.
+const VIBE_STEPS: f64 = 20.0;
+/// A hit stays on at least this long – a vibrator motor needs a moment to spin up; shorter hits weren't felt.
+const VIBE_MIN_ON: Duration = Duration::from_millis(190);
+/// A peak that had to wait for the gap still goes out this late at most – later it no longer belongs to its moment.
+const VIBE_PEAK_KEEP: Duration = Duration::from_millis(260);
+
+/// Should a vibration level go out now? `last` / `next` are already in steps. Off always goes out at once
+/// (that's the brake); other changes wait for the gap.
+fn vibe_should_send(last: f64, next: f64, since_last: Option<Duration>) -> bool {
+    if next == last { return false; }
+    next == 0.0 || since_last.map(|d| d >= VIBE_GAP).unwrap_or(true)
+}
+/// What to send now instead of `q` (0.27.1): a short hit between two sends used to get lost – its rise had to wait for
+/// the gap, and by then the line was back at 0 (= what was sent last, so nothing went out). Now the peak waits and goes
+/// out as soon as it may (at most VIBE_PEAK_KEEP late), and a hit stays on at least VIBE_MIN_ON. Stop is unaffected
+/// (stop_all sends 0 directly).
+fn vibe_target(o: &mut Out, q: f64, since: Option<Duration>, now: Instant) -> f64 {
+    let gap_ok = since.map(|d| d >= VIBE_GAP).unwrap_or(true);
+    if o.peak_at.map(|t| now.duration_since(t) > VIBE_PEAK_KEEP).unwrap_or(false) { o.peak = 0.0; o.peak_at = None; }
+    if q > o.last_vibe && !gap_ok && q > o.peak { o.peak = q; o.peak_at = Some(now); }
+    let mut want = q;
+    if gap_ok && o.peak > q.max(o.last_vibe) { want = o.peak; }
+    if want >= o.peak && gap_ok { o.peak = 0.0; o.peak_at = None; }
+    // a hit stays on long enough to be felt
+    if want < o.last_vibe && o.last_vibe > 0.0 && o.on_since.map(|t| now.duration_since(t) < VIBE_MIN_ON).unwrap_or(false) { want = o.last_vibe; }
+    want
+}
+
+/// Strokers (steamyvibe): the next move is sent this long before the current one ends, so it is
+/// already on the toy when the current move finishes. Waiting until the end left the stroker
+/// standing still for the Bluetooth round trip before every move – it felt bumpy.
+const STROKE_LEAD_MS: f64 = 70.0;
+
+/// When a stroke move of `dur` ms sent now may be followed by the next one.
+fn stroke_handover(now: Instant, dur: f64) -> Instant {
+    now + Duration::from_millis((dur - STROKE_LEAD_MS).max(dur * 0.5) as u64)
+}
+
+/// Remember a stroke move that was just sent: where it goes, when it really ends, and from when the
+/// next one may follow early (only useful if that one keeps going the same way – see `must_wait`).
+fn note_move(o: &mut Out, now: Instant, target: f64, dur: f64) {
+    o.stroke_dir = (target - o.stroke_pos).signum();
+    o.stroke_pos = target;
+    o.stroke_end = Some(now + Duration::from_millis(dur as u64));
+    o.stroke_busy_until = Some(stroke_handover(now, dur));
+}
+
+/// A move that turns back (or holds) must wait until the current one has really arrived –
+/// sending it early made the toy turn before the top / bottom (strokes stopped at half height).
+fn must_wait(o: &Out, now: Instant, target: f64) -> bool {
+    let dir = (target - o.stroke_pos).signum();
+    let turning = dir == 0.0 || dir != o.stroke_dir;
+    turning && o.stroke_end.map(|e| e > now).unwrap_or(false)
+}
+
+// ---------------------------------------------------------------- funscript
+
+#[derive(Deserialize)]
+struct RawAction {
+    at: f64,
+    pos: f64,
+}
+#[derive(Deserialize)]
+struct RawScript {
+    actions: Vec<RawAction>,
+    #[serde(default)]
+    inverted: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Funscript {
+    /// (time ms, position 0..100), sorted
+    pub actions: Vec<(f64, f64)>,
+    /// Stretches where the line stays (almost) level, as (start ms, end ms). Used to keep a
+    /// vibrator quiet during long holds (e.g. a minute at 100 %).
+    pub holds: Vec<(f64, f64)>,
+}
+
+impl Funscript {
+    pub fn load(path: &str) -> anyhow::Result<Self> {
+        let raw: RawScript = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+        let mut actions: Vec<(f64, f64)> = raw
+            .actions
+            .into_iter()
+            .map(|a| (a.at, if raw.inverted { 100.0 - a.pos } else { a.pos }.clamp(0.0, 100.0)))
+            .collect();
+        actions.sort_by(|a, b| a.0.total_cmp(&b.0));
+        actions.dedup_by(|a, b| a.0 == b.0);
+        if actions.is_empty() {
+            anyhow::bail!("the funscript has no actions");
+        }
+        Ok(Self::from_actions(actions))
+    }
+
+    pub fn from_actions(actions: Vec<(f64, f64)>) -> Self {
+        // a hold = consecutive actions that stay within ±3 of where the stretch started
+        let mut holds = vec![];
+        let mut i = 0;
+        while i < actions.len() {
+            let (t0, p0) = actions[i];
+            let mut j = i;
+            while j + 1 < actions.len() && (actions[j + 1].1 - p0).abs() <= 3.0 {
+                j += 1;
+            }
+            let t1 = actions[j].0;
+            if t1 - t0 >= 1000.0 {
+                holds.push((t0, t1));
+            }
+            // the last point of a stretch is also where the next movement starts
+            i = if j > i { j } else { i + 1 };
+        }
+        Self { actions, holds }
+    }
+
+    /// Is t inside a level stretch that lasts at least `min_ms`?
+    pub fn in_hold(&self, t: f64, min_ms: f64) -> bool {
+        let k = self.holds.partition_point(|h| h.0 <= t);
+        k > 0 && {
+            let (a, b) = self.holds[k - 1];
+            t < b && b - a >= min_ms
+        }
+    }
+
+    pub fn duration_ms(&self) -> f64 {
+        self.actions.last().map(|a| a.0).unwrap_or(0.0)
+    }
+
+    /// Index i with actions[i].at <= t < actions[i+1].at
+    pub fn segment(&self, t: f64) -> Option<usize> {
+        if self.actions.len() < 2 || t < self.actions[0].0 || t >= self.duration_ms() {
+            return None;
+        }
+        let i = self.actions.partition_point(|a| a.0 <= t);
+        Some(i.saturating_sub(1))
+    }
+
+    pub fn pos_at(&self, t: f64) -> f64 {
+        match self.segment(t) {
+            Some(i) => {
+                let (t0, p0) = self.actions[i];
+                let (t1, p1) = self.actions[i + 1];
+                p0 + (p1 - p0) * ((t - t0) / (t1 - t0).max(1.0))
+            }
+            None if t < self.actions[0].0 => self.actions[0].1,
+            None => self.actions.last().unwrap().1,
+        }
+    }
+
+    /// Units per second in the segment at t (0 in pauses / outside the script)
+    pub fn speed_at(&self, t: f64) -> f64 {
+        match self.segment(t) {
+            Some(i) => {
+                let (t0, p0) = self.actions[i];
+                let (t1, p1) = self.actions[i + 1];
+                let dt = (t1 - t0).max(1.0);
+                if dt > 4000.0 { 0.0 } else { (p1 - p0).abs() / dt * 1000.0 }
+            }
+            None => 0.0,
+        }
+    }
+
+    /// steamylib's intensity: the average speed (units per second) while the script moves –
+    /// pauses longer than 4 s don't count, so a long intro doesn't make a wild script look calm.
+    pub fn average_speed(&self) -> f64 {
+        let (mut dist, mut time) = (0.0, 0.0);
+        for w in self.actions.windows(2) {
+            let dt = w[1].0 - w[0].0;
+            if dt <= 0.0 || dt > 4000.0 { continue; }
+            dist += (w[1].1 - w[0].1).abs();
+            time += dt;
+        }
+        if time <= 0.0 { 0.0 } else { dist / time * 1000.0 }
+    }
+
+    /// The tile strip: the speed along the video in `steps` pieces, one hex digit each (0 … f)
+    pub fn strip(&self, steps: usize, total_ms: f64) -> String {
+        self.heatmap(steps, total_ms).iter()
+            .map(|v| char::from_digit(((v.clamp(0.0, 1.0)) * 15.0).round() as u32, 16).unwrap_or('0'))
+            .collect()
+    }
+
+    /// Speed per pixel column for the heatmap, 0..1
+    pub fn heatmap(&self, columns: usize, total_ms: f64) -> Vec<f32> {
+        let total = total_ms.max(self.duration_ms()).max(1.0);
+        (0..columns)
+            .map(|c| {
+                let a = total * c as f64 / columns as f64;
+                let b = total * (c + 1) as f64 / columns as f64;
+                let mut best: f64 = 0.0;
+                let mut t = a;
+                while t < b {
+                    best = best.max(self.speed_at(t));
+                    t += 50.0;
+                }
+                (best / 500.0).min(1.0) as f32
+            })
+            .collect()
+    }
+}
+
+// ---------------------------------------------------------------- state
+
+#[derive(Clone)]
+struct Manual {
+    /// trigger id, or "ui"
+    source: String,
+    pattern: Pattern,
+    /// 0..1, None = follow the live intensity setting
+    level: Option<f64>,
+    started: Instant,
+}
+
+struct Player {
+    script: Funscript,
+    /// what a stroker follows: the script without tiny wiggles (see `stroker_points`), with the Stroke shape
+    shaped: Funscript,
+    playing: bool,
+    media_ms: f64,
+    synced_at: Instant,
+    rate: f64,
+    params: VideoSettings,
+    last_seg: Option<usize>,
+    smoothed: f64,
+    /// "close call": the toy calms down for a while, then comes back in
+    calm: Option<Calm>,
+    /// "The speed": this script's top speed (units/s) – with speed_fit it's full strength
+    speed_ref: f64,
+    /// the script's own lowest … highest point (5th … 95th percentile) – "Use the full range" stretches it
+    range: (f64, f64),
+}
+
+/// A close call: a fast drop to almost nothing, a hold, then a slow ramp back in.
+#[derive(Clone, Copy)]
+struct Calm {
+    start: Instant,
+    hold: f64,
+    ramp: f64,
+}
+
+impl Calm {
+    /// 1 = full, the floor while it holds (seconds since the start; None = over)
+    fn factor(&self, floor: f64) -> Option<f64> {
+        let e = self.start.elapsed().as_secs_f64();
+        if e < 0.3 {
+            Some(1.0 - (e / 0.3) * (1.0 - floor))
+        } else if e < self.hold {
+            Some(floor)
+        } else if e < self.hold + self.ramp {
+            Some(floor + (1.0 - floor) * ((e - self.hold) / self.ramp).powf(1.5))
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Default)]
+struct Out {
+    last_vibe: f64,
+    last_send: Option<Instant>,
+    /// 0.27.1: a peak that came between two sends (it waits for the gap instead of getting lost), and since when
+    peak: f64,
+    peak_at: Option<Instant>,
+    /// when the level last went up – it stays on at least VIBE_MIN_ON
+    on_since: Option<Instant>,
+    stroke_pos: f64,
+    stroke_busy_until: Option<Instant>,
+    stroke_up: bool,
+    last_emit: Option<Instant>,
+    rng: u64,
+    rand_step: i64,
+    rand_val: f64,
+    /// stroker pattern playback: index of the last step sent (-1 = none yet)
+    pat_idx: i64,
+    /// audio mode: last beat the stroker reacted to
+    audio_beat: u64,
+    /// audio mode: smoothed loudness for the stroke length (no jumpy long/short strokes)
+    audio_len: f64,
+    /// stroker: when the current move really ends, and its direction (+1 up, -1 down, 0 hold)
+    stroke_end: Option<Instant>,
+    stroke_dir: f64,
+}
+
+#[derive(Serialize, Clone)]
+pub struct OutputEvent {
+    /// 0..1 – vibration strength, or stroke position
+    pub v: f64,
+    pub kind: String,
+    pub source: String,
+}
+
+pub struct Engine {
+    app: AppHandle,
+    toys: Arc<ToyManager>,
+    settings: Arc<SettingsStore>,
+    manual: Mutex<Option<Manual>>,
+    pulse_until: Mutex<Option<(Instant, f64)>>,
+    player: Mutex<Option<Player>>,
+    out: Mutex<Out>,
+    esc_at: Mutex<Option<Instant>>,
+    calib: Mutex<Option<Calib>>,
+    /// steamyedit records live: the toy follows the mouse, not the script (until this moment)
+    live_until: Mutex<Option<Instant>>,
+    /// audio-reactive mode (listens to the PC or the microphone)
+    pub audio: Arc<crate::audio::Audio>,
+    /// watchdog: tick counter + what the loop is doing right now
+    ticks: std::sync::atomic::AtomicU64,
+    phase: std::sync::atomic::AtomicU8,
+}
+
+const PHASES: [&str; 7] = ["idle", "sync test", "script (vibrate)", "script (stroke)", "pattern", "pattern (stroke)", "sound"];
+
+/// Sync test: a steady beat. The window flashes and clicks on each beat (event "calib-beat"),
+/// the toy gets its command "toy timing" ms before/after – the user shifts the timing until both match.
+struct Calib {
+    start: Instant,
+    period_ms: f64,
+    next_beat: u64,
+    next_stroke: u64,
+}
+
+impl Engine {
+    pub fn new(app: AppHandle, toys: Arc<ToyManager>, settings: Arc<SettingsStore>) -> Arc<Self> {
+        Arc::new(Self {
+            audio: crate::audio::Audio::new(app.clone()),
+            app,
+            toys,
+            settings,
+            manual: Mutex::new(None),
+            pulse_until: Mutex::new(None),
+            player: Mutex::new(None),
+            out: Mutex::new(Out { rng: 0x9E3779B97F4A7C15, rand_step: -1, pat_idx: -1, ..Default::default() }),
+            esc_at: Mutex::new(None),
+            calib: Mutex::new(None),
+            live_until: Mutex::new(None),
+            ticks: std::sync::atomic::AtomicU64::new(0),
+            phase: std::sync::atomic::AtomicU8::new(0),
+        })
+    }
+
+    pub fn start(self: &Arc<Self>) {
+        // Watchdog on its own thread: if the loop stops ticking for 2 s, say where it is stuck.
+        let w = self.clone();
+        std::thread::spawn(move || {
+            use std::sync::atomic::Ordering::Relaxed;
+            let mut last = 0u64;
+            let mut stuck_since: Option<Instant> = None;
+            loop {
+                std::thread::sleep(Duration::from_millis(500));
+                let now = w.ticks.load(Relaxed);
+                if now == last {
+                    let since = *stuck_since.get_or_insert_with(Instant::now);
+                    if since.elapsed() >= Duration::from_secs(2) && since.elapsed() < Duration::from_millis(2500) {
+                        let ph = PHASES.get(w.phase.load(Relaxed) as usize).copied().unwrap_or("?");
+                        w.toys.log("warn", format!("Engine stalled for 2 s (while: {ph}) – please send me a screenshot of this log"));
+                    }
+                } else {
+                    if let Some(s) = stuck_since.take() {
+                        if s.elapsed() >= Duration::from_secs(2) {
+                            w.toys.log("", format!("Engine running again after {:.1} s", s.elapsed().as_secs_f64()));
+                        }
+                    }
+                    last = now;
+                }
+            }
+        });
+        let me = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let mut iv = tokio::time::interval(Duration::from_millis(10));
+            iv.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                iv.tick().await;
+                me.tick();
+            }
+        });
+    }
+
+    // ------------------------------------------------------------ controls
+
+    /// Pattern by name for the active toy's type (vibrator: bars, stroker: points).
+    fn pattern(&self, name: &str) -> Pattern {
+        let stroke = self.toys.active_kind() == Some(Kind::Stroke);
+        let s = self.settings.data.read();
+        s.patterns.iter().find(|p| p.name == name && p.is_stroke() == stroke)
+            .or_else(|| s.patterns.iter().find(|p| p.is_stroke() == stroke))
+            .or_else(|| s.patterns.first())
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub fn vibe_start(&self, source: &str, pattern: &str, level: Option<f64>) {
+        *self.manual.lock() = Some(Manual { source: source.into(), pattern: self.pattern(pattern), level, started: Instant::now() });
+        {
+            let mut o = self.out.lock();
+            o.pat_idx = -1;
+            o.stroke_busy_until = None; // start right away, not after a leftover move
+            o.stroke_end = None;
+            o.stroke_dir = 0.0;
+        }
+        self.emit_vibe();
+    }
+
+    pub fn vibe_stop(&self, source: Option<&str>) {
+        let mut m = self.manual.lock();
+        if source.is_none() || m.as_ref().map(|x| x.source.as_str()) == source {
+            *m = None;
+        }
+        drop(m);
+        self.emit_vibe();
+    }
+
+    pub fn vibe_running(&self) -> Option<String> {
+        self.manual.lock().as_ref().map(|m| m.source.clone())
+    }
+
+    /// Pattern edited in the UI while it plays: pick up the new steps.
+    pub fn refresh_pattern(&self) {
+        let mut m = self.manual.lock();
+        if let Some(x) = m.as_mut() {
+            x.pattern = self.pattern(&x.pattern.name.clone());
+        }
+    }
+
+    fn emit_vibe(&self) {
+        let _ = self.app.emit("vibe", self.vibe_running());
+    }
+
+    pub fn calib_start(&self, bpm: u32) {
+        let period_ms = 60_000.0 / bpm.clamp(30, 180) as f64;
+        *self.manual.lock() = None;
+        if let Some(p) = self.player.lock().as_mut() {
+            p.playing = false;
+        }
+        // first beat a moment later, so even a large negative timing has room
+        *self.calib.lock() = Some(Calib { start: Instant::now() + Duration::from_millis(800), period_ms, next_beat: 0, next_stroke: 0 });
+        self.out.lock().stroke_busy_until = None;
+        self.emit_vibe();
+    }
+
+    pub fn calib_stop(&self) {
+        if self.calib.lock().take().is_some() {
+            self.toys.vibrate(0.0);
+            self.out.lock().last_vibe = -1.0; // the next tick sends 0 again, even if a tick running right now overwrote it
+        }
+    }
+
+    fn tick_calib(&self, kind: Kind, now: Instant) -> bool {
+        let mut g = self.calib.lock();
+        let Some(c) = g.as_mut() else { return false };
+        let lat = self.toys.active_settings().latency_ms as f64;
+        let ms_since = |t: Instant| -> f64 {
+            if now >= t { now.duration_since(t).as_secs_f64() * 1000.0 } else { -(t.duration_since(now).as_secs_f64() * 1000.0) }
+        };
+        let el = ms_since(c.start); // ms since beat 0 (negative before it)
+        // 1. the beat itself, for the window (flash + click)
+        if el >= c.next_beat as f64 * c.period_ms {
+            let _ = self.app.emit("calib-beat", c.next_beat);
+            c.next_beat += 1;
+        }
+        match kind {
+            Kind::Vibrate => {
+                // a short pulse that starts at beat + timing
+                let phase = (el - lat).rem_euclid(c.period_ms);
+                let on = el - lat >= 0.0 && phase < 130.0;
+                let cap = self.toys.active_settings().max_vibe;
+                drop(g);
+                self.send_vibe(if on { 0.75f64.min(cap) } else { 0.0 }, "calib", now);
+            }
+            Kind::Stroke => {
+                // arrive at the top / bottom exactly on beat + timing: start the move one period earlier
+                let k = c.next_stroke;
+                let send_at = k as f64 * c.period_ms + lat - c.period_ms;
+                if el >= send_at {
+                    c.next_stroke += 1;
+                    let t = self.toys.active_settings();
+                    let target = if k % 2 == 0 { t.stroke_max } else { t.stroke_min };
+                    let dur = (c.period_ms - (el - send_at)).max(60.0);
+                    drop(g);
+                    self.toys.stroke(target / 100.0, dur as u32);
+                    self.out.lock().stroke_pos = target;
+                    self.emit_output(target / 100.0, "stroke", "calib", now);
+                }
+            }
+        }
+        true
+    }
+
+    pub fn stop_all(&self) {
+        *self.calib.lock() = None;
+        self.audio.stop();
+        *self.manual.lock() = None;
+        *self.pulse_until.lock() = None;
+        if let Some(p) = self.player.lock().as_mut() {
+            p.playing = false;
+        }
+        {
+            let mut o = self.out.lock();
+            o.last_vibe = -1.0; // the next tick sends 0 again, even if a tick running right now overwrote it
+            o.stroke_busy_until = None;
+        }
+        self.toys.vibrate(0.0);
+        let toys = self.toys.clone();
+        tauri::async_runtime::spawn(async move { toys.stop_outputs().await });
+        let _ = self.app.emit("stopped", ());
+        self.emit_vibe();
+    }
+
+    /// Something stopped on its own (e.g. sound mode off): toy quiet, stroker stays where it is.
+    pub fn stop_outputs_soft(&self) {
+        self.out.lock().last_vibe = -1.0; // the next tick sends 0 again, even if a tick running right now overwrote it
+        self.toys.vibrate(0.0);
+    }
+
+    /// The active toy disappeared: nothing may keep running when it comes back.
+    pub fn on_toy_lost(&self) {
+        *self.manual.lock() = None;
+        self.audio.stop();
+        *self.pulse_until.lock() = None;
+        // the video gets paused by the window too; the script must not run on its own
+        if let Some(p) = self.player.lock().as_mut() {
+            p.playing = false;
+            p.last_seg = None;
+        }
+        self.emit_vibe();
+    }
+
+    // ------------------------------------------------------------ keys (global hooks)
+
+    pub fn on_key(&self, combo: &str, main: &str, down: bool) {
+        if down {
+            let stop_keys = self.settings.data.read().stop_keys.clone();
+            if stop_keys.iter().any(|k| k == combo) {
+                self.stop_all();
+                return;
+            }
+            if main == "Esc" && stop_keys.iter().any(|k| k == "Esc Esc") {
+                let mut e = self.esc_at.lock();
+                if e.map(|t| t.elapsed() < Duration::from_millis(450)).unwrap_or(false) {
+                    *e = None;
+                    drop(e);
+                    self.stop_all();
+                    return;
+                }
+                *e = Some(Instant::now());
+            }
+        }
+        let triggers = self.settings.data.read().triggers.clone();
+        for t in triggers.iter() {
+            let t_main = t.key.rsplit('+').next().unwrap_or("");
+            let hit = if down { t.key == combo } else { t_main == main };
+            if !hit {
+                continue;
+            }
+            let level = if t.level > 0 { Some(t.level as f64 / 100.0) } else { None };
+            let pat = if self.toys.active_kind() == Some(Kind::Stroke) { t.stroke_pattern.clone() } else { t.pattern.clone() };
+            match (t.action.as_str(), down) {
+                ("hold", true) => self.vibe_start(&t.id, &pat, level),
+                ("hold", false) => self.vibe_stop(Some(&t.id)),
+                ("toggle", true) => {
+                    if self.vibe_running().as_deref() == Some(&t.id) {
+                        self.vibe_stop(Some(&t.id));
+                    } else {
+                        self.vibe_start(&t.id, &pat, level);
+                    }
+                }
+                ("pulse", true) => {
+                    let lv = level.unwrap_or(self.settings.data.read().vibe.intensity as f64 / 100.0);
+                    *self.pulse_until.lock() = Some((Instant::now() + Duration::from_millis(450), lv));
+                }
+                ("up", true) | ("down", true) => {
+                    let d: i32 = if t.action == "up" { 10 } else { -10 };
+                    self.settings.update(|s| s.vibe.intensity = (s.vibe.intensity as i32 + d).clamp(0, 100) as u8);
+                    let _ = self.app.emit("intensity", self.settings.data.read().vibe.intensity);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ player
+
+    pub fn player_load(&self, script: Funscript, params: VideoSettings) {
+        let shaped = stroke_script(&script, &params);
+        let speed_ref = top_speed(&script);
+        let range = pos_range(&script);
+        *self.player.lock() = Some(Player {
+            speed_ref,
+            range,
+            script,
+            shaped,
+            playing: false,
+            media_ms: 0.0,
+            synced_at: Instant::now(),
+            rate: 1.0,
+            params,
+            last_seg: None,
+            smoothed: 0.0,
+            calm: None,
+        });
+    }
+
+    /// Close call: calm down for `hold` s, then ramp back in over `ramp` s. Pressed again while it holds:
+    /// come back in right away (the ramp starts now). Returns the seconds left until it's back to full (0 = none).
+    pub fn player_calm(&self, hold: f64, ramp: f64) -> f64 {
+        let mut g = self.player.lock();
+        let Some(p) = g.as_mut() else { return 0.0 };
+        let now = Instant::now();
+        let left = match p.calm {
+            Some(c) if c.factor(0.0).is_some() && c.start.elapsed().as_secs_f64() < c.hold => {
+                // already calm: come back in now
+                let r = c.ramp.min(ramp).max(1.0);
+                p.calm = Some(Calm { start: now - Duration::from_secs_f64(0.3), hold: 0.3, ramp: r });
+                r
+            }
+            _ => {
+                p.calm = Some(Calm { start: now, hold: hold.clamp(2.0, 120.0), ramp: ramp.clamp(1.0, 60.0) });
+                hold.clamp(2.0, 120.0) + ramp.clamp(1.0, 60.0)
+            }
+        };
+        p.last_seg = None;
+        left
+    }
+
+    /// New script for the open video (steamyscript tuning) – playback position and state stay.
+    pub fn player_set_script(&self, script: Funscript) {
+        if let Some(p) = self.player.lock().as_mut() {
+            p.shaped = stroke_script(&script, &p.params);
+            p.speed_ref = top_speed(&script);
+            p.range = pos_range(&script);
+            p.script = script;
+            p.last_seg = None;
+        }
+    }
+
+    pub fn player_loaded(&self) -> bool {
+        self.player.lock().is_some()
+    }
+
+    pub fn player_close(&self) {
+        *self.player.lock() = None;
+        self.toys.vibrate(0.0);
+    }
+
+    pub fn player_params(&self, params: VideoSettings) {
+        if let Some(p) = self.player.lock().as_mut() {
+            if p.params.stroke_shape != params.stroke_shape || p.params.fill_range != params.fill_range || p.params.min_move != params.min_move {
+                p.shaped = stroke_script(&p.script, &params);
+            }
+            p.params = params;
+            p.last_seg = None;
+        }
+    }
+
+    pub fn player_sync(&self, playing: bool, media_ms: f64, rate: f64) {
+        let mut seek_to: Option<f64> = None;
+        let ts = self.toys.active_settings();
+        {
+            let mut g = self.player.lock();
+            let Some(p) = g.as_mut() else { return };
+            let predicted = p.media_ms + if p.playing { p.synced_at.elapsed().as_secs_f64() * 1000.0 * p.rate } else { 0.0 };
+            if (predicted - media_ms).abs() > 250.0 || playing != p.playing {
+                p.last_seg = None;
+                if playing {
+                    seek_to = Some(media_ms - p.params.offset_ms as f64 - ts.latency_ms as f64);
+                }
+            }
+            p.playing = playing;
+            p.media_ms = media_ms;
+            p.synced_at = Instant::now();
+            p.rate = rate.max(0.1);
+        }
+        if !playing && self.settings.data.read().playback.stop_on_pause {
+            self.out.lock().last_vibe = -1.0; // force a send of 0 on next tick
+        }
+        // After a seek or on play: glide the stroker to where the script is now.
+        if let (Some(t), Some(Kind::Stroke)) = (seek_to, self.toys.active_kind()) {
+            let pos = self.player.lock().as_ref().map(|p| Self::map_pos(&ts, p.script.pos_at(t), &p.params)).unwrap_or(50.0);
+            self.toys.stroke(pos / 100.0, 350);
+            let mut o = self.out.lock();
+            o.stroke_pos = pos;
+            o.stroke_busy_until = Some(Instant::now() + Duration::from_millis(300));
+        }
+    }
+
+    fn map_pos(t: &crate::store::ToySettings, p: f64, params: &VideoSettings) -> f64 {
+        // Toy feel's range lives inside the toy's safety range (Settings → Toys) – never outside it
+        let (smin, smax) = (t.stroke_min.min(t.stroke_max), t.stroke_max.max(t.stroke_min));
+        let lo = params.stroke_min.unwrap_or(smin).clamp(smin, smax);
+        let hi = params.stroke_max.unwrap_or(smax).clamp(smin, smax).max(lo);
+        let p = if params.invert { 100.0 - p } else { p };
+        lo + (hi - lo) * p / 100.0
+    }
+
+    // ------------------------------------------------------------ the loop
+
+    fn set_phase(&self, i: u8) {
+        self.phase.store(i, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn tick(&self) {
+        self.ticks.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.set_phase(0);
+        let Some(kind) = self.toys.active_kind() else {
+            let mut o = self.out.lock();
+            o.last_vibe = 0.0;
+            o.stroke_busy_until = None;
+            return;
+        };
+        let now = Instant::now();
+
+        // 0. The sync test owns the toy while it runs.
+        self.set_phase(1);
+        if self.tick_calib(kind, now) {
+            return;
+        }
+        // steamyedit records live: the toy follows the mouse (edit_live) – nothing else sends meanwhile
+        if self.live_until.lock().map(|u| u > now).unwrap_or(false) {
+            return;
+        }
+
+        // 1. A playing script owns the toy – also while sound mode still listens (before 0.16.3 sound mode won:
+        //    a stroker followed the video's beats to the ends of its range instead of the script's line).
+        let script_active = self.player.lock().as_ref().map(|p| p.playing).unwrap_or(false);
+        if script_active {
+            match kind {
+                Kind::Vibrate => { self.set_phase(2); self.tick_script_vibe(now) }
+                Kind::Stroke => { self.set_phase(3); self.tick_script_stroke(now) }
+            }
+            return;
+        }
+
+        // 2. Sound mode: the toy follows what you hear.
+        let live = self.audio.live();
+        if live.running {
+            self.set_phase(6);
+            self.tick_audio(kind, live, now);
+            return;
+        }
+
+        // 2. Pulse, then a running pattern, else idle.
+        let pulse = {
+            let mut p = self.pulse_until.lock();
+            match *p {
+                Some((until, lv)) if until > now => Some(lv),
+                Some(_) => {
+                    *p = None;
+                    None
+                }
+                None => None,
+            }
+        };
+        let manual = self.manual.lock().clone();
+        if pulse.is_none() && kind == Kind::Stroke {
+            if let Some(m) = manual.as_ref().filter(|m| m.pattern.is_stroke() || m.pattern.steps.len() > 1 || m.pattern.name == "Random") {
+                self.set_phase(5);
+                self.tick_pattern_position(m, now);
+                return;
+            }
+        }
+        let value = if let Some(lv) = pulse {
+            Some((lv, "pulse".to_string()))
+        } else if let Some(m) = &manual {
+            self.manual_value(m, now).map(|v| (v, m.source.clone()))
+        } else {
+            None
+        };
+
+        self.set_phase(4);
+        match kind {
+            Kind::Vibrate => {
+                let (v, src) = value.unwrap_or((0.0, String::new()));
+                let cap = self.toys.active_settings().max_vibe;
+                self.send_vibe(v.min(cap).max(0.0), &src, now);
+            }
+            Kind::Stroke => match value {
+                Some((v, src)) if v > 0.02 => { self.set_phase(5); self.tick_pattern_stroke(v, &src, now) }
+                _ => {
+                    // read first, then emit: emit_output locks `out` itself (holding it here deadlocked the engine)
+                    let pos = self.out.lock().stroke_pos;
+                    self.emit_output(pos / 100.0, "stroke", "", now)
+                }
+            },
+        }
+    }
+
+    /// Sound mode. Vibrator: strength = how loud the chosen range is. Stroker: one stroke per beat,
+    /// alternating up/down, as long as the time between beats (louder = longer strokes).
+    fn tick_audio(&self, kind: Kind, live: crate::audio::Live, now: Instant) {
+        let t = self.toys.active_settings();
+        match kind {
+            Kind::Vibrate => self.send_vibe(live.level.min(t.max_vibe).max(0.0), "sound", now),
+            Kind::Stroke => {
+                let mut o = self.out.lock();
+                if live.beat_seq == o.audio_beat || o.stroke_end.map(|u| u > now + Duration::from_millis(15)).unwrap_or(false) {
+                    let p = o.stroke_pos;
+                    if live.beat_seq < o.audio_beat {
+                        o.audio_beat = live.beat_seq; // restarted
+                    }
+                    drop(o);
+                    self.emit_output(p / 100.0, "stroke", "sound", now);
+                    return;
+                }
+                o.audio_beat = live.beat_seq;
+                o.stroke_up = !o.stroke_up;
+                // stroke length follows the loudness, but smoothed over a few beats
+                o.audio_len = if o.audio_len == 0.0 { live.level } else { o.audio_len * 0.6 + live.level * 0.4 };
+                let mid = (t.stroke_min + t.stroke_max) / 2.0;
+                let half = (t.stroke_max - t.stroke_min) / 2.0 * (0.5 + 0.5 * o.audio_len.clamp(0.0, 1.0));
+                let target = if o.stroke_up { mid + half } else { mid - half };
+                let dist = (target - o.stroke_pos).abs();
+                // the whole time to the next beat: one continuous up / down, no pause at the ends
+                let dur = live.beat_interval.clamp(150.0, 1400.0)
+                    .max(dist / (t.speed_limit.max(0.05) * FULL_STROKE_SPEED) * 1000.0);
+                note_move(&mut o, now, target, dur);
+                drop(o);
+                self.toys.stroke(target / 100.0, dur as u32);
+                self.emit_output(target / 100.0, "stroke", "sound", now);
+            }
+        }
+    }
+
+    /// 0..1 for a manual pattern at this moment (None = finished)
+    /// Stroker: the pattern is the movement, played like a tiny funscript. The bars are boiled down to
+    /// their turning points and corners (few long, smooth moves instead of a jump every step), and a
+    /// move is never cut off: the next one starts when the current one is done.
+    fn tick_pattern_position(&self, m: &Manual, now: Instant) {
+        let (intensity, tempo, smooth, ramp_ms, session_min) = {
+            let s = self.settings.data.read();
+            (s.vibe.intensity as f64 / 100.0, s.vibe.stroke_tempo as f64 / 100.0, s.vibe.stroke_smooth, s.vibe.ramp_ms, s.vibe.session_min)
+        };
+        let t = self.toys.active_settings();
+        let stroke_pat = m.pattern.is_stroke();
+        let level = m.level.unwrap_or(if stroke_pat { tempo } else { intensity }).clamp(0.0, 1.0);
+        let factor = 0.25 + 0.75 * level; // tempo: 100 % = as drawn, 0 % = 4× slower
+        let step = (m.pattern.step_ms.max(20) as f64 / factor).max(40.0);
+        let el = now.duration_since(m.started).as_secs_f64() * 1000.0;
+        if session_min > 0 && m.source == "ui" && el >= session_min as f64 * 60_000.0 {
+            self.vibe_stop(Some("ui"));
+            return;
+        }
+        let random = m.pattern.name == "Random" && (stroke_pat || m.pattern.steps.len() <= 1);
+        let keys = if random {
+            vec![]
+        } else if stroke_pat {
+            let pts: Vec<(f64, f64)> = m.pattern.points.iter().map(|p| (p[0] / factor, p[1].clamp(0.0, 100.0))).collect();
+            ease_points(&pts, smooth)
+        } else {
+            pattern_keypoints(&m.pattern.steps, step, m.pattern.looped)
+        };
+        if !random && keys.len() < 2 {
+            return;
+        }
+        let loop_ms = if random { 700.0 / factor } else { keys.last().map(|k| k.0).unwrap_or(step).max(1.0) };
+        if !m.pattern.looped && !random && el >= loop_ms {
+            self.vibe_stop(Some(&m.source));
+            return;
+        }
+
+        let mut o = self.out.lock();
+        if o.stroke_busy_until.map(|u| u > now).unwrap_or(false) {
+            let p = o.stroke_pos;
+            drop(o);
+            self.emit_output(p / 100.0, "stroke", &m.source, now);
+            return;
+        }
+        // next target: the next key point after "now" in the (looping) pattern
+        let (val, arrive_in) = if random {
+            o.rng ^= o.rng << 13;
+            o.rng ^= o.rng >> 7;
+            o.rng ^= o.rng << 17;
+            // random position, random move time (0.3 … 0.9 s at full tempo)
+            let r2 = (o.rng >> 20) % 600;
+            ((o.rng % 1000) as f64 / 10.0, (300.0 + r2 as f64) / factor)
+        } else {
+            let cyc = if m.pattern.looped { (el / loop_ms).floor() } else { 0.0 };
+            let tin = el - cyc * loop_ms;
+            // look past the lead time: the move being finished right now is not "next"
+            match keys.iter().find(|k| k.0 > tin + STROKE_LEAD_MS + 1.0) {
+                Some(k) => (k.1, k.0 - tin),
+                // past the last point of this cycle: head for the second point of the next one
+                // (the first point equals the last – the loop closes on it)
+                None => {
+                    let k = keys.get(1).copied().unwrap_or(keys[0]);
+                    (k.1, loop_ms - tin + k.0)
+                }
+            }
+        };
+        let mid = (t.stroke_min + t.stroke_max) / 2.0;
+        let ramp = if ramp_ms > 0 { (el / ramp_ms as f64).min(1.0) } else { 1.0 };
+        let full = t.stroke_min + (t.stroke_max - t.stroke_min) * val / 100.0;
+        let target = mid + (full - mid) * ramp;
+        let dist = (target - o.stroke_pos).abs();
+        if must_wait(&o, now, target) {
+            let p = o.stroke_pos;
+            drop(o);
+            self.emit_output(p / 100.0, "stroke", &m.source, now);
+            return;
+        }
+        let dur = arrive_in.max(60.0).max(dist / (t.speed_limit.max(0.05) * FULL_STROKE_SPEED) * 1000.0);
+        note_move(&mut o, now, target, dur);
+        drop(o);
+        self.toys.stroke(target / 100.0, dur as u32);
+        self.emit_output(target / 100.0, "stroke", &m.source, now);
+    }
+
+    fn manual_value(&self, m: &Manual, now: Instant) -> Option<f64> {
+        let (intensity, ramp_ms, session_min) = {
+            let s = self.settings.data.read();
+            (s.vibe.intensity as f64 / 100.0, s.vibe.ramp_ms, s.vibe.session_min)
+        };
+        let level = m.level.unwrap_or(intensity);
+        let el = now.duration_since(m.started).as_millis() as i64;
+        let step_ms = m.pattern.step_ms.max(20) as i64;
+        let steps = &m.pattern.steps;
+        if steps.is_empty() {
+            return None;
+        }
+        let idx = el / step_ms;
+        let raw = if m.pattern.name == "Random" {
+            let mut o = self.out.lock();
+            if o.rand_step != idx {
+                o.rng ^= o.rng << 13;
+                o.rng ^= o.rng >> 7;
+                o.rng ^= o.rng << 17;
+                o.rand_val = 0.15 + (o.rng % 1000) as f64 / 1000.0 * 0.85;
+                o.rand_step = idx;
+            }
+            o.rand_val
+        } else if !m.pattern.looped && idx as usize >= steps.len() {
+            self.vibe_stop(Some(&m.source));
+            return None;
+        } else {
+            steps[idx as usize % steps.len()] as f64 / 100.0
+        };
+        let ramp = if ramp_ms > 0 { (el as f64 / ramp_ms as f64).min(1.0) } else { 1.0 };
+        let mut fade = 1.0;
+        if session_min > 0 && m.source == "ui" {
+            let end = session_min as i64 * 60_000;
+            if el >= end + 5000 {
+                self.vibe_stop(Some("ui"));
+                return None;
+            }
+            if el > end {
+                fade = 1.0 - (el - end) as f64 / 5000.0;
+            }
+        }
+        Some(raw * level * ramp * fade)
+    }
+
+    /// steamyedit records live: `pos` 0..100 (script units) goes to the toy at once – a stroker within its range and
+    /// speed limit (the gate in toy.rs), a vibrator within its maximum. The script stays quiet for 0.4 s after the last one.
+    pub fn live(&self, pos: f64) {
+        let now = Instant::now();
+        *self.live_until.lock() = Some(now + Duration::from_millis(400));
+        let ts = self.toys.active_settings();
+        let params = self.player.lock().as_ref().map(|p| p.params.clone()).unwrap_or_default();
+        match self.toys.active_kind() {
+            Some(Kind::Stroke) => {
+                let target = Self::map_pos(&ts, pos.clamp(0.0, 100.0), &params);
+                self.out.lock().stroke_pos = target;
+                self.toys.stroke(target / 100.0, 90);
+            }
+            Some(Kind::Vibrate) => self.send_vibe((pos / 100.0).clamp(0.0, 1.0).min(ts.max_vibe), "live", now),
+            None => {}
+        }
+    }
+
+    fn send_vibe(&self, v: f64, src: &str, now: Instant) {
+        let mut o = self.out.lock();
+        let q = (v.clamp(0.0, 1.0) * VIBE_STEPS).round() / VIBE_STEPS;
+        let since = o.last_send.map(|t| now.duration_since(t));
+        let want = vibe_target(&mut o, q, since, now);
+        if vibe_should_send(o.last_vibe, want, since) {
+            if want > o.last_vibe { o.on_since = Some(now); }
+            o.last_vibe = want;
+            o.last_send = Some(now);
+            drop(o);
+            self.toys.vibrate(want);
+        } else {
+            drop(o);
+        }
+        self.emit_output(v, "vibrate", src, now);
+    }
+
+    fn tick_pattern_stroke(&self, v: f64, src: &str, now: Instant) {
+        let t = self.toys.active_settings();
+        let mut o = self.out.lock();
+        if o.stroke_busy_until.map(|u| u > now).unwrap_or(false) {
+            let p = o.stroke_pos;
+            drop(o);
+            self.emit_output(p / 100.0, "stroke", src, now);
+            return;
+        }
+        let target = if o.stroke_up { t.stroke_max } else { t.stroke_min };
+        o.stroke_up = !o.stroke_up;
+        let dist = (target - o.stroke_pos).abs().max(1.0);
+        // speed from the level: slow (1.6 s per half stroke) … fast, capped by the speed limit
+        let mut dur = 1600.0 - (1600.0 - 180.0) * v;
+        let min_dur = dist / (t.speed_limit.max(0.05) * FULL_STROKE_SPEED) * 1000.0;
+        dur = dur.max(min_dur);
+        note_move(&mut o, now, target, dur);
+        o.stroke_busy_until = o.stroke_end; // up, down, up …: every move turns, so no early handover
+        drop(o);
+        self.toys.stroke(target / 100.0, dur as u32);
+        self.emit_output(target / 100.0, "stroke", src, now);
+    }
+
+    /// Where in the script the toy should be now: video time minus (video offset + toy timing).
+    /// Negative values make the toy act earlier.
+    fn script_time(p: &Player, toy_latency_ms: i32) -> f64 {
+        let media = p.media_ms + p.synced_at.elapsed().as_secs_f64() * 1000.0 * p.rate;
+        media - p.params.offset_ms as f64 - toy_latency_ms as f64
+    }
+
+    fn tick_script_vibe(&self, now: Instant) {
+        let ts = self.toys.active_settings();
+        let (cap, lat) = (ts.max_vibe, ts.latency_ms);
+        let v = {
+            let mut g = self.player.lock();
+            let Some(p) = g.as_mut() else { return };
+            let t = Self::script_time(p, lat) + VIBE_LOOKAHEAD_MS;
+            let first = p.script.actions[0].0;
+            let last = p.script.duration_ms();
+            let raw = if t < first || t > last {
+                0.0
+            } else if p.params.skip_holds && p.script.in_hold(t, p.params.hold_secs.max(0.5) * 1000.0) {
+                // long level stretch (e.g. a minute at 100 %): stay quiet
+                0.0
+            } else {
+                let full = if p.params.speed_fit { p.speed_ref } else { FULL_VIBE_SPEED };
+                let speed = (p.script.speed_at(t) / full).min(1.0);
+                // "line": the vibration strength follows the height of the script line ("Use the full range": the
+                // script's own lowest … highest point is 0 … 100 %)
+                let mut pos = p.script.pos_at(t);
+                if p.params.fill_range { pos = fill(pos, p.range); }
+                let pos = pos / 100.0;
+                let line = if p.params.invert { 1.0 - pos } else { pos };
+                match p.params.follow.as_str() { "speed" => speed, "both" => line.max(speed), _ => line }
+            };
+            let moving = raw > 0.0 || (t >= first && t <= last && !(p.params.skip_holds && p.script.in_hold(t, p.params.hold_secs.max(0.5) * 1000.0)));
+            // Quiet below: low parts of the line are off, not a low hum (low steps already feel strong)
+            let raw = quiet_cut(raw, p.params.quiet_below);
+            let curved = match p.params.curve.as_str() {
+                "soft" => raw.powf(1.6),
+                "punchy" => raw.powf(0.55),
+                _ => raw,
+            };
+            let mut target = curved * p.params.strength;
+            // Pulse when strong: above ~55 % the vibration throbs about 4 times a second
+            if p.params.pulse > 0.0 && target > 0.55 {
+                let ph = (t / 1000.0 * std::f64::consts::TAU * 4.0).sin();
+                target *= 1.0 - p.params.pulse.clamp(0.0, 1.0) * 0.45 * (0.5 + 0.5 * ph);
+            }
+            // Always a little: while the script moves, never below this
+            if moving && p.params.base_level > 0.0 { target = target.max(p.params.base_level.clamp(0.0, 0.3)); }
+            // close call: down to a whisper, then back in
+            if let Some(c) = p.calm {
+                match c.factor(0.06) {
+                    Some(f) => target *= f,
+                    None => p.calm = None,
+                }
+            }
+            // smoothing: 0 = none, 1 = very smooth (per 10 ms tick)
+            let alpha = 1.0 - p.params.smoothing.clamp(0.0, 0.97);
+            let mut a = alpha.powf(1.5).max(0.02);
+            // "The speed": a move is short – rise at once (or a fast move never reaches its height), fade smoothly
+            if p.params.follow == "speed" && target > p.smoothed { a = (a * 6.0).min(1.0); }
+            p.smoothed += (target - p.smoothed) * a;
+            p.smoothed
+        };
+        self.send_vibe(v.min(cap).max(0.0), "script", now);
+    }
+
+    fn tick_script_stroke(&self, now: Instant) {
+        let ts = self.toys.active_settings();
+        let (speed_cap, lat) = (ts.speed_limit, ts.latency_ms);
+        let cmd = {
+            let mut g = self.player.lock();
+            let Some(p) = g.as_mut() else { return };
+            let t = Self::script_time(p, lat);
+            // the stroker's version of the script: tiny wiggles out, the Stroke shape in
+            let s = &p.shaped;
+            let Some(i) = s.segment(t) else { return };
+            let (t1, p1) = s.actions[i + 1];
+            // close call: the strokes shrink towards the top (and wait there), then grow back
+            let calm = match p.calm.map(|c| c.factor(0.0)) {
+                Some(Some(f)) => Some(f),
+                Some(None) => { p.calm = None; None }
+                None => None,
+            };
+            if p.last_seg == Some(i) {
+                None
+            } else {
+                p.last_seg = Some(i);
+                let mut target = Self::map_pos(&ts, p1, &p.params);
+                if let Some(f) = calm {
+                    let top = Self::map_pos(&ts, 100.0, &p.params);
+                    target = top - (top - target) * f;
+                }
+                let dur = ((t1 - t) / p.rate).max(20.0);
+                let limit = p.params.speed_limit.unwrap_or(speed_cap).min(speed_cap).max(0.05);
+                Some((target, dur, limit))
+            }
+        };
+        if let Some((target, dur, limit)) = cmd {
+            let mut o = self.out.lock();
+            let dist = (target - o.stroke_pos).abs();
+            let min_dur = dist / (limit * FULL_STROKE_SPEED) * 1000.0;
+            let dur = dur.max(min_dur);
+            o.stroke_pos = target;
+            drop(o);
+            self.toys.stroke(target / 100.0, dur as u32);
+            self.emit_output(target / 100.0, "stroke", "script", now);
+        }
+    }
+
+    fn emit_output(&self, v: f64, kind: &str, src: &str, now: Instant) {
+        let mut o = self.out.lock();
+        if o.last_emit.map(|t| now.duration_since(t) < Duration::from_millis(60)).unwrap_or(false) {
+            return;
+        }
+        o.last_emit = Some(now);
+        drop(o);
+        let _ = self.app.emit("output", OutputEvent { v, kind: kind.into(), source: src.into() });
+    }
+}
+
+/// Pattern bars → the points that shape the movement: turning points and corners only.
+/// Each bar is a point in time (step ms apart); a looped pattern closes back to its first bar.
+/// Straight runs and tiny wiggles (< 6 % of the range) are dropped, and points closer than 120 ms merge.
+pub fn pattern_keypoints(steps: &[u8], step_ms: f64, looped: bool) -> Vec<(f64, f64)> {
+    if steps.is_empty() {
+        return vec![(0.0, 50.0), (step_ms, 50.0)];
+    }
+    let mut pts: Vec<(f64, f64)> = steps.iter().enumerate().map(|(i, &v)| (i as f64 * step_ms, v as f64)).collect();
+    if looped || steps.len() == 1 {
+        pts.push((steps.len() as f64 * step_ms, steps[0] as f64));
+    }
+    let n = pts.len();
+    let mut keep = vec![false; n];
+    keep[0] = true;
+    keep[n - 1] = true;
+    // turning points always stay
+    for i in 1..n - 1 {
+        let (d1, d2) = (pts[i].1 - pts[i - 1].1, pts[i + 1].1 - pts[i].1);
+        if d1 * d2 < 0.0 || (d1 != 0.0 && d2 == 0.0) || (d1 == 0.0 && d2 != 0.0) {
+            keep[i] = true;
+        }
+    }
+    // plus corners that matter (Ramer–Douglas–Peucker between the kept points)
+    let kept: Vec<usize> = (0..n).filter(|&i| keep[i]).collect();
+    for w in kept.windows(2) {
+        rdp_points(&pts, w[0], w[1], 6.0, &mut keep);
+    }
+    let mut out: Vec<(f64, f64)> = vec![];
+    for i in 0..n {
+        if !keep[i] { continue; }
+        if let Some(l) = out.last_mut() {
+            if pts[i].0 - l.0 < 120.0 && i != n - 1 {
+                // too close: keep the more extreme of the two
+                if (pts[i].1 - 50.0).abs() > (l.1 - 50.0).abs() { *l = (l.0, pts[i].1); }
+                continue;
+            }
+        }
+        out.push(pts[i]);
+    }
+    // drop tiny wiggles between neighbours
+    let mut cleaned: Vec<(f64, f64)> = vec![];
+    for (i, p) in out.iter().enumerate() {
+        if i > 0 && i + 1 < out.len() {
+            let (a, c) = (cleaned.last().map(|x: &(f64, f64)| x.1).unwrap_or(out[i - 1].1), out[i + 1].1);
+            if (p.1 - a).abs() < 6.0 && (c - p.1).abs() < 6.0 { continue; }
+        }
+        cleaned.push(*p);
+    }
+    cleaned
+}
+
+/// Vibrators, "Quiet below": anything under `q` (0..0.5 of the line) is off. Above it the level is kept as it
+/// is, so a dent under the threshold turns into a real pause and everything else feels the same.
+pub fn quiet_cut(raw: f64, q: f64) -> f64 {
+    if q > 0.0 && raw < q.min(0.5) { 0.0 } else { raw }
+}
+
+/// Stroke shape (steamyfun, strokers): how far along a stroke the toy is after fraction `f` of its time.
+/// "round" = soft at both ends (cosine); "peak" = builds up into the top and eases out into the bottom –
+/// a sharp tip with curved sides. `up` = this stroke goes towards the top (higher script value).
+pub fn shape_ease(shape: &str, up: bool, f: f64) -> f64 {
+    let f = f.clamp(0.0, 1.0);
+    match shape {
+        "round" => (1.0 - (std::f64::consts::PI * f).cos()) / 2.0,
+        "peak" => if up { f * f } else { 1.0 - (1.0 - f) * (1.0 - f) },
+        _ => f,
+    }
+}
+
+/// Shape the strokes of a script: every stroke of at least 400 ms (and 5 units) gets 2–4 in-between
+/// points on the chosen curve. Pieces stay ≥ 200 ms long – each one is a Bluetooth command, and shorter
+/// pieces made strokes bumpy (0.4.6). Shorter strokes stay straight: they're over too fast to feel a shape.
+pub fn shape_points(acts: &[(f64, f64)], shape: &str) -> Vec<(f64, f64)> {
+    if !(shape == "round" || shape == "peak") || acts.len() < 2 {
+        return acts.to_vec();
+    }
+    let mut out = vec![acts[0]];
+    for w in acts.windows(2) {
+        let ((t0, p0), (t1, p1)) = (w[0], w[1]);
+        let d = t1 - t0;
+        if d >= 400.0 && (p1 - p0).abs() >= 5.0 {
+            let n = ((d / 200.0).floor() as usize).clamp(2, 4);
+            for k in 1..n {
+                let f = k as f64 / n as f64;
+                out.push((t0 + d * f, p0 + (p1 - p0) * shape_ease(shape, p1 > p0, f)));
+            }
+        }
+        out.push((t1, p1));
+    }
+    out
+}
+
+/// "The speed" fitted to the script: the speed of its fast moves (the 90th percentile of its moves of 3+ units,
+/// pauses over 4 s out) – those are full strength. At least 60 units/s, so a very calm script isn't blown up.
+pub fn top_speed(s: &Funscript) -> f64 {
+    let mut v: Vec<f64> = s.actions.windows(2).filter_map(|w| {
+        let (dt, d) = (w[1].0 - w[0].0, (w[1].1 - w[0].1).abs());
+        (dt > 0.0 && dt <= 4000.0 && d >= 3.0).then(|| d / dt.max(1.0) * 1000.0)
+    }).collect();
+    if v.is_empty() { return FULL_VIBE_SPEED; }
+    v.sort_by(|a, b| a.total_cmp(b));
+    v[((v.len() - 1) as f64 * 0.9).round() as usize].max(60.0)
+}
+
+/// What a stroker follows: the script without tiny wiggles, then shaped (Stroke shape round / peak).
+/// "Use the full range": p inside the script's own range (lo, hi) → 0 … 100. A script that already uses (almost) all of
+/// it, or hardly moves, stays as it is.
+pub fn fill(p: f64, (lo, hi): (f64, f64)) -> f64 {
+    if hi - lo < 10.0 || (lo <= 2.0 && hi >= 98.0) { return p; }
+    ((p - lo) / (hi - lo) * 100.0).clamp(0.0, 100.0)
+}
+/// The script's lowest … highest point, without the odd outlier (5th … 95th percentile of its points).
+pub fn pos_range(s: &Funscript) -> (f64, f64) {
+    let mut v: Vec<f64> = s.actions.iter().map(|a| a.1).collect();
+    if v.len() < 4 { return (0.0, 100.0); }
+    v.sort_by(|a, b| a.total_cmp(b));
+    let q = |f: f64| v[((v.len() - 1) as f64 * f).round() as usize];
+    (q(0.05), q(0.95))
+}
+
+fn stroke_script(script: &Funscript, params: &VideoSettings) -> Funscript {
+    let shape = params.stroke_shape.as_str();
+    let range = pos_range(script);
+    let src: Vec<(f64, f64)> = if params.fill_range { script.actions.iter().map(|&(t, p)| (t, fill(p, range))).collect() } else { script.actions.clone() };
+    let thin = stroker_points_with(&src, params.min_move.clamp(2.0, 30.0));
+    if shape == "round" || shape == "peak" {
+        Funscript::from_actions(shape_points(&thin, shape))
+    } else {
+        Funscript::from_actions(thin)
+    }
+}
+
+/// Strokers: a script as a stroker can follow it safely. Lines that follow a sound, or busy hand-made parts, wiggle
+/// up and down by a few percent every few dozen ms – every wiggle turned the toy around at full force (it shook and
+/// slammed). Only real turns stay (the line has to go back at least 6 % – hysteresis like a zig-zag), plus the
+/// corners along the way (where the line bends more than 5 %, e.g. the start and end of a hold), and points closer
+/// than 50 ms merge. Normal scripts (clear strokes) come through unchanged.
+/// `turn`: how far the line has to go back to count as a turn ("Ignore small moves", 6 by default; corners scale along).
+pub fn stroker_points_with(pts: &[(f64, f64)], turn: f64) -> Vec<(f64, f64)> {
+    #[allow(non_snake_case)]
+    let TURN = turn;
+    #[allow(non_snake_case)]
+    let CORNER: f64 = (turn - 1.0).max(5.0);
+    const GAP: f64 = 50.0;
+    let n = pts.len();
+    if n < 3 { return pts.to_vec(); }
+    // 1. the real turns
+    let mut turn = vec![false; n];
+    turn[0] = true;
+    turn[n - 1] = true;
+    let (mut ext, mut dir) = (0usize, 0.0f64);
+    for i in 1..n {
+        let v = pts[i].1;
+        if dir == 0.0 {
+            if (v - pts[0].1).abs() >= TURN { dir = (v - pts[0].1).signum(); ext = i; }
+        } else if dir > 0.0 {
+            if v >= pts[ext].1 { ext = i; } else if pts[ext].1 - v >= TURN { turn[ext] = true; dir = -1.0; ext = i; }
+        } else if v <= pts[ext].1 { ext = i; } else if v - pts[ext].1 >= TURN { turn[ext] = true; dir = 1.0; ext = i; }
+    }
+    if dir != 0.0 { turn[ext] = true; }
+    // a hold at a turn: keep both of its ends (the zig-zag keeps the last point of a flat top)
+    for i in 1..n - 1 {
+        if turn[i] && pts[i - 1].1 == pts[i].1 {
+            let mut j = i;
+            while j > 0 && pts[j - 1].1 == pts[i].1 { j -= 1; }
+            turn[j] = true;
+        }
+    }
+    // 2. corners between the turns
+    let mut keep = turn.clone();
+    let idx: Vec<usize> = (0..n).filter(|&i| turn[i]).collect();
+    for w in idx.windows(2) {
+        rdp_points(pts, w[0], w[1], CORNER, &mut keep);
+    }
+    // 3. points closer than GAP merge – a turn wins over a corner
+    let mut out: Vec<(f64, f64, bool)> = vec![];
+    for i in 0..n {
+        if !keep[i] { continue; }
+        if let Some(l) = out.last_mut() {
+            if pts[i].0 - l.0 < GAP {
+                if i == n - 1 || (turn[i] && !l.2) { *l = (pts[i].0.max(l.0), pts[i].1, turn[i]); }
+                continue;
+            }
+        }
+        out.push((pts[i].0, pts[i].1, turn[i]));
+    }
+    out.into_iter().map(|(t, p, _)| (t, p)).collect()
+}
+
+#[cfg(test)]
+mod stroker_tests {
+    use super::*;
+    #[test]
+    fn tiny_wiggles_are_dropped_real_strokes_stay() {
+        // clear strokes: unchanged
+        let clear = vec![(0.0, 10.0), (400.0, 90.0), (800.0, 10.0), (1200.0, 90.0), (1600.0, 10.0)];
+        assert_eq!(stroker_points_with(&clear, 6.0), clear);
+        // a line that follows a sound: a slow fall with ±2 wiggles every 30 ms, and a sharp rise every 600 ms
+        let mut busy = vec![];
+        let mut t = 0.0;
+        for k in 0..6 {
+            let start = k as f64 * 600.0;
+            busy.push((start, 25.0));
+            busy.push((start + 40.0, 45.0));
+            t = start + 70.0;
+            let mut j = 0;
+            while t < start + 600.0 - 1.0 {
+                let base = 45.0 - (t - start - 40.0) / 560.0 * 20.0;
+                busy.push((t, base + if j % 2 == 0 { 2.0 } else { -2.0 }));
+                t += 30.0; j += 1;
+            }
+        }
+        busy.push((t, 25.0));
+        let thin = stroker_points_with(&busy, 6.0);
+        assert!(thin.len() * 3 < busy.len(), "{} of {} points left", thin.len(), busy.len());
+        // no turn back smaller than 6 %
+        for w in thin.windows(3) {
+            let (a, b, c) = (w[0].1, w[1].1, w[2].1);
+            if (b - a).signum() != (c - b).signum() && (b - a) != 0.0 && (c - b) != 0.0 {
+                assert!((b - a).abs() >= 3.0 && (c - b).abs() >= 3.0, "a wiggle stayed: {a} {b} {c}");
+            }
+        }
+        // the peaks are still there
+        for k in 0..6 { assert!(thin.iter().any(|p| (p.0 - (k as f64 * 600.0 + 40.0)).abs() < 60.0 && p.1 >= 44.0), "peak {k}"); }
+        // no two points closer than 50 ms
+        assert!(thin.windows(2).all(|w| w[1].0 - w[0].0 >= 50.0));
+    }
+    #[test]
+    fn holds_keep_both_ends() {
+        let pts = vec![(0.0, 10.0), (500.0, 90.0), (2500.0, 90.0), (3000.0, 10.0)];
+        assert_eq!(stroker_points_with(&pts, 6.0), pts);
+    }
+}
+
+/// Smoothness: each move between two points gets eased ends (slow out of a turn, slow into the next)
+/// by adding in-between points on a cosine curve. 0 = straight lines, 1 = fully eased.
+/// Short moves (< 240 ms) stay as they are – the toy can't follow finer steps.
+pub fn ease_points(pts: &[(f64, f64)], smooth: f64) -> Vec<(f64, f64)> {
+    let s = smooth.clamp(0.0, 1.0);
+    let mut sorted: Vec<(f64, f64)> = pts.to_vec();
+    sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
+    if s < 0.01 || sorted.len() < 2 {
+        return sorted;
+    }
+    let mut out = vec![sorted[0]];
+    for w in sorted.windows(2) {
+        let ((t0, p0), (t1, p1)) = (w[0], w[1]);
+        let d = t1 - t0;
+        if d >= 400.0 && (p1 - p0).abs() >= 5.0 {
+            // pieces of at least ~200 ms: each one is a Bluetooth command, more pieces = more seams
+            let n = ((d / 200.0).floor() as usize).clamp(2, 4);
+            for k in 1..n {
+                let f = k as f64 / n as f64;
+                let e = (1.0 - s) * f + s * (1.0 - (std::f64::consts::PI * f).cos()) / 2.0;
+                out.push((t0 + d * f, p0 + (p1 - p0) * e));
+            }
+        }
+        out.push((t1, p1));
+    }
+    out
+}
+
+#[cfg(test)]
+mod smooth_tests {
+    use super::*;
+    #[test]
+    fn vibration_commands_are_few_but_off_is_instant() {
+        let ms = |x| Some(Duration::from_millis(x));
+        assert!(!vibe_should_send(0.5, 0.5, ms(500)), "same step: nothing to send");
+        assert!(!vibe_should_send(0.5, 0.55, ms(50)), "too soon after the last one");
+        assert!(vibe_should_send(0.5, 0.55, ms(120)));
+        assert!(vibe_should_send(0.5, 0.0, ms(10)), "off goes out at once");
+        assert!(vibe_should_send(-1.0, 0.0, ms(10)), "forced send after a pause");
+        assert!(vibe_should_send(0.0, 0.3, None));
+    }
+
+    #[test]
+    fn quiet_below_turns_low_parts_off() {
+        assert_eq!(quiet_cut(0.13, 0.2), 0.0);
+        assert_eq!(quiet_cut(0.25, 0.2), 0.25);
+        assert_eq!(quiet_cut(0.13, 0.0), 0.13);
+    }
+
+    #[test]
+    fn stroke_shapes() {
+        let up = [(0.0, 0.0), (800.0, 100.0)];
+        let down = [(0.0, 100.0), (800.0, 0.0)];
+        // straight leaves the script alone
+        assert_eq!(shape_points(&up, "straight"), up.to_vec());
+        // 800 ms = 4 pieces of 200 ms
+        let r = shape_points(&up, "round");
+        assert_eq!(r.len(), 5);
+        assert!(r.windows(2).all(|w| w[1].0 - w[0].0 >= 199.0));
+        assert!(r[1].1 < 25.0 && (r[2].1 - 50.0).abs() < 0.01 && r[3].1 > 75.0, "round: soft at both ends {r:?}");
+        // peak: slow out of the bottom, fast into the top …
+        let pu = shape_points(&up, "peak");
+        assert!(pu[1].1 < 10.0 && pu[3].1 < 75.0, "peak up {pu:?}");
+        // … fast away from the top, slow into the bottom
+        let pd = shape_points(&down, "peak");
+        assert!(pd[1].1 < 60.0 && pd[3].1 < 10.0, "peak down {pd:?}");
+        // short strokes stay straight
+        assert_eq!(shape_points(&[(0.0, 0.0), (300.0, 100.0)], "peak").len(), 2);
+        // ends are untouched
+        assert_eq!(*pu.last().unwrap(), (800.0, 100.0));
+    }
+
+    #[test]
+    fn eased_moves_use_few_long_pieces() {
+        // one 1.2 s stroke 0 -> 100 with full smoothing: at most 4 pieces, each >= 200 ms
+        let out = ease_points(&[(0.0, 0.0), (1200.0, 100.0)], 1.0);
+        assert!(out.len() - 1 <= 4, "{} pieces", out.len() - 1);
+        assert!(out.windows(2).all(|w| w[1].0 - w[0].0 >= 199.0));
+        // short moves are not split at all
+        assert_eq!(ease_points(&[(0.0, 0.0), (300.0, 100.0)], 1.0).len(), 2);
+    }
+    #[test]
+    fn turning_moves_wait_for_the_top() {
+        let now = Instant::now();
+        let mut o = Out::default();
+        o.stroke_pos = 0.0;
+        note_move(&mut o, now, 100.0, 300.0); // going up to the top, 300 ms
+        let early = now + Duration::from_millis(240);
+        assert!(must_wait(&o, early, 20.0), "turning down before the top must wait");
+        o.stroke_pos = 60.0; o.stroke_dir = 1.0; // mid-way up, next point higher: may go early
+        assert!(!must_wait(&o, early, 90.0));
+        assert!(!must_wait(&o, now + Duration::from_millis(301), 20.0), "after arriving it may turn");
+    }
+    #[test]
+    fn next_move_is_handed_over_early() {
+        let now = Instant::now();
+        assert_eq!(stroke_handover(now, 500.0) - now, Duration::from_millis(430));
+        assert_eq!(stroke_handover(now, 100.0) - now, Duration::from_millis(50)); // never before half
+    }
+}
+
+fn rdp_points(pts: &[(f64, f64)], a: usize, b: usize, eps: f64, keep: &mut [bool]) {
+    if b <= a + 1 { return; }
+    let (x0, y0) = pts[a];
+    let (x1, y1) = pts[b];
+    let (mut best, mut idx) = (0.0, a);
+    for i in a + 1..b {
+        let (x, y) = pts[i];
+        let ly = y0 + (y1 - y0) * (x - x0) / (x1 - x0).max(1e-9);
+        if (y - ly).abs() > best { best = (y - ly).abs(); idx = i; }
+    }
+    if best > eps {
+        keep[idx] = true;
+        rdp_points(pts, a, idx, eps, keep);
+        rdp_points(pts, idx, b, eps, keep);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn script() -> Funscript {
+        Funscript::from_actions(vec![(0.0, 0.0), (500.0, 100.0), (1000.0, 0.0), (6000.0, 0.0)])
+    }
+
+    #[test]
+    fn easing_adds_soft_ends() {
+        let pts = vec![(0.0, 0.0), (1200.0, 100.0)];
+        assert_eq!(ease_points(&pts, 0.0), pts, "no smoothing: unchanged");
+        let e = ease_points(&pts, 1.0);
+        assert!(e.len() > 3 && e.first() == Some(&(0.0, 0.0)) && e.last() == Some(&(1200.0, 100.0)));
+        // fully eased: slow at both ends – the first in-between point moved less than a straight line would
+        let (t1, p1) = e[1];
+        assert!(p1 < t1 / 1200.0 * 100.0, "slow start: {e:?}");
+        let (tn, pn) = e[e.len() - 2];
+        assert!(pn > tn / 1200.0 * 100.0, "slow end: {e:?}");
+        assert!(e.windows(2).all(|w| w[1].0 > w[0].0 && w[1].1 >= w[0].1));
+        // short moves stay untouched
+        assert_eq!(ease_points(&[(0.0, 0.0), (150.0, 100.0)], 1.0).len(), 2);
+    }
+
+    #[test]
+    fn builtin_stroke_patterns_are_valid() {
+        for p in crate::store::builtin_patterns().iter().filter(|p| p.is_stroke() && p.name != "Random") {
+            assert!(p.points.len() >= 3, "{}", p.name);
+            assert_eq!(p.points[0][0], 0.0, "{} starts at 0 ms", p.name);
+            assert!(p.points.windows(2).all(|w| w[1][0] > w[0][0]), "{}: times rise", p.name);
+            assert!(p.points.iter().all(|q| (0.0..=100.0).contains(&q[1])), "{}: positions 0..100", p.name);
+        }
+    }
+
+    #[test]
+    fn pattern_keypoints_are_few_and_smooth() {
+        // the built-in Wave: 16 bars → only a handful of points, peak and trough included
+        let wave: Vec<u8> = (0..16).map(|i| (50.0 + 50.0 * ((i as f64) / 16.0 * std::f64::consts::TAU).sin()).round() as u8).collect();
+        let k = pattern_keypoints(&wave, 125.0, true);
+        assert!(k.len() <= 9, "wave → {} points: {k:?}", k.len());
+        assert!(k.iter().any(|p| p.1 >= 99.0) && k.iter().any(|p| p.1 <= 1.0), "peak and trough kept: {k:?}");
+        assert!(k.windows(2).all(|w| w[1].0 - w[0].0 >= 120.0 - 1e-9 || w[1].0 == 2000.0), "no tiny moves: {k:?}");
+        assert_eq!(k.last().unwrap().0, 2000.0, "loop closes after 16 × 125 ms");
+        // a jagged hand-drawn pattern: neighbouring bars closer than 120 ms merge, wiggles < 6 % vanish
+        let jag = [50u8, 52, 49, 51, 90, 10, 88, 12, 50, 53];
+        let j = pattern_keypoints(&jag, 50.0, true);
+        assert!(j.windows(2).all(|w| w[1].0 - w[0].0 >= 120.0 - 1e-9 || w[1].0 == 500.0), "{j:?}");
+        assert!(j.len() < jag.len(), "{j:?}");
+        // a straight ramp keeps only its ends
+        let ramp: Vec<u8> = (0..10).map(|i| i * 10).collect();
+        assert_eq!(pattern_keypoints(&ramp, 100.0, false).len(), 2);
+    }
+
+    #[test]
+    fn long_holds_are_found() {
+        // up-down, then 100 % from 2 s to 62 s, then down
+        let s = Funscript::from_actions(vec![(0.0, 0.0), (500.0, 100.0), (1000.0, 0.0), (2000.0, 100.0),
+            (30000.0, 99.0), (62000.0, 100.0), (62500.0, 0.0)]);
+        assert!(!s.in_hold(700.0, 3000.0));
+        assert!(s.in_hold(10000.0, 3000.0));
+        assert!(s.in_hold(61000.0, 3000.0));
+        assert!(!s.in_hold(10000.0, 120_000.0)); // shorter than the threshold
+        assert!(!s.in_hold(62200.0, 3000.0));
+        // the 5 s pause at 0 in the basic script counts too
+        assert!(script().in_hold(3000.0, 3000.0));
+    }
+
+    #[test]
+    fn intensity_and_strip() {
+        // 0→100→0 every 500 ms = 200 units/s; a 10 s pause in the middle doesn't count
+        let mut a = vec![];
+        for k in 0..20 { a.push((k as f64 * 500.0, if k % 2 == 0 { 0.0 } else { 100.0 })); }
+        let last = a.last().unwrap().0;
+        for k in 0..20 { a.push((last + 10_000.0 + k as f64 * 500.0, if k % 2 == 0 { 100.0 } else { 0.0 })); }
+        let f = Funscript::from_actions(a);
+        assert!((f.average_speed() - 200.0).abs() < 1.0, "{}", f.average_speed());
+        let s = f.strip(12, f.duration_ms());
+        assert_eq!(s.len(), 12);
+        assert!(s.starts_with(|c: char| c != '0'));
+        assert!(s.contains('0'), "the pause shows as still: {s}");
+    }
+
+    #[test]
+    fn segments_and_positions() {
+        let s = script();
+        assert_eq!(s.segment(-1.0), None);
+        assert_eq!(s.segment(0.0), Some(0));
+        assert_eq!(s.segment(499.0), Some(0));
+        assert_eq!(s.segment(500.0), Some(1));
+        assert_eq!(s.segment(6000.0), None);
+        assert!((s.pos_at(250.0) - 50.0).abs() < 1e-9);
+        assert!((s.pos_at(750.0) - 50.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn speed_and_pauses() {
+        let s = script();
+        assert!((s.speed_at(100.0) - 200.0).abs() < 1e-9); // 100 units in 500 ms
+        assert_eq!(s.speed_at(2000.0), 0.0); // 5 s hold counts as a pause
+        let h = s.heatmap(10, 6000.0);
+        assert_eq!(h.len(), 10);
+        assert!(h[0] > 0.0 && h[9] == 0.0);
+    }
+}
+
+
+#[cfg(test)]
+mod speed_fit_tests {
+    #[test]
+    fn the_fast_moves_of_a_script_are_full_strength() {
+        // slow waves and a few fast hits: the fast hits set the scale, not the fixed 350 units/s
+        let mut a = vec![];
+        let mut t = 0.0;
+        for i in 0..40 { a.push((t, if i % 2 == 0 { 0.0 } else { 60.0 })); t += if i < 30 { 600.0 } else { 300.0 }; }
+        let s = super::Funscript::from_actions(a);
+        let top = super::top_speed(&s);
+        assert!((top - 200.0).abs() < 1.0, "top {top}");
+        let calm = super::Funscript::from_actions(vec![(0.0, 0.0), (5000.0, 10.0), (9000.0, 0.0)]);
+        assert_eq!(super::top_speed(&calm), 60.0);
+    }
+}
+
+#[cfg(test)]
+mod fill_tests {
+    #[test]
+    fn the_full_range_stretches_a_script_that_uses_only_part_of_it() {
+        let s = super::Funscript::from_actions((0..40).map(|i| (i as f64 * 300.0, if i % 2 == 0 { 30.0 } else { 70.0 })).collect());
+        let r = super::pos_range(&s);
+        assert_eq!(r, (30.0, 70.0));
+        assert_eq!(super::fill(30.0, r), 0.0);
+        assert_eq!(super::fill(70.0, r), 100.0);
+        assert_eq!(super::fill(50.0, r), 50.0);
+        // a script using all of it stays as it is
+        assert_eq!(super::fill(40.0, (0.0, 100.0)), 40.0);
+        // bigger "small moves": a 10-unit wiggle is left out
+        let w: Vec<(f64, f64)> = (0..20).map(|i| (i as f64 * 200.0, if i % 2 == 0 { 50.0 } else { 60.0 })).collect();
+        assert!(super::stroker_points_with(&w, 12.0).len() < super::stroker_points_with(&w, 6.0).len());
+    }
+}
+
+#[cfg(test)]
+mod vibe_peak_tests {
+    use super::*;
+    /// A 60 ms hit right after a send: before, nothing went out (the rise waited, then the line was 0 again).
+    #[test]
+    fn a_short_hit_is_never_lost_and_stays_on() {
+        let mut o = Out::default();
+        let t0 = Instant::now();
+        let ms = |x: u64| t0 + Duration::from_millis(x);
+        let mut sent: Vec<(u64, f64)> = vec![];
+        let mut step = |o: &mut Out, at: u64, q: f64| {
+            let since = o.last_send.map(|t| ms(at).duration_since(t));
+            let want = vibe_target(o, q, since, ms(at));
+            if vibe_should_send(o.last_vibe, want, since) { if want > o.last_vibe { o.on_since = Some(ms(at)); } o.last_vibe = want; o.last_send = Some(ms(at)); sent.push((at, want)); }
+        };
+        step(&mut o, 0, 0.3);                       // something was just sent
+        for at in (10..400).step_by(10) {            // a 60 ms hit at 20 … 80 ms, then nothing
+            let q = if (20..80).contains(&at) { 0.9 } else { 0.0 };
+            step(&mut o, at, q);
+        }
+        let hit = sent.iter().find(|x| x.1 >= 0.9).expect("the hit went out");
+        let off = sent.iter().find(|x| x.0 > hit.0 && x.1 == 0.0).expect("and off again");
+        assert!(off.0 - hit.0 >= 190, "it stayed on long enough: {sent:?}");
+    }
+}

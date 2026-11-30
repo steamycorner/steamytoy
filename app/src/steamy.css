@@ -1,0 +1,232 @@
+/* =====================================================================
+   steamy – the steamycorner design (steamy design guide)
+   Revised 2026-11-27: cleaner and darker. Black does the work; the logo's
+   magenta → violet is the one accent, used sparingly (the main action,
+   what's active, counts that matter, progress). No glitch effects, no
+   scanlines, no glows, no cut corners, no slanted type.
+   ===================================================================== */
+:root {
+    /* surfaces – nearly black, with a breath of violet */
+    --s-bg: #050407;
+    --s-surface: #0b0a0e;
+    --s-surface-2: #121016;
+    --s-surface-3: #1a1720;
+    --s-window: #0d0b11;
+    --s-card: rgba(255, 255, 255, .025);
+    --s-card-hover: rgba(255, 255, 255, .05);
+    --s-line: rgba(255, 255, 255, .08);
+    --s-line-soft: rgba(255, 255, 255, .05);
+    --s-line-strong: #2a2730;
+
+    /* text – neutral, so the accent stands out */
+    --s-fg: #ececf1;
+    --s-fg-2: #b4b2bd;
+    --s-muted: #7d7a87;
+    --s-dim: #53505b;
+
+    /* the accent – from the logo, used sparingly */
+    --s-magenta: #ff3df2;
+    --s-violet: #9b3bff;
+    --s-grad: linear-gradient(120deg, #ff3df2 0%, #9b3bff 100%);
+    --s-accent-soft: rgba(255, 61, 242, .12);
+    --s-label: #8f8b99;            /* labels are quiet – grey, not pink */
+
+    /* status */
+    --s-green: #5ee6a0;
+    --s-orange: #ffb347;
+    --s-error: #ff5c6c;
+    --s-blue: #8ab4ff;
+
+    /* tag types – a small dot, the name stays neutral */
+    --s-t-artist: #ff6b8a; --s-t-character: #5ee6a0; --s-t-copyright: #c58bff; --s-t-general: #8ab4ff; --s-t-meta: #ffb347;
+
+    --s-font: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+.s-page { margin: 0; min-height: 100vh; background: var(--s-bg); color: var(--s-fg); font: 13px/1.45 var(--s-font); }
+
+/* ---- Headings: bold, white, calm ---- */
+.s-title { font: 800 26px/1.15 var(--s-font); letter-spacing: -.3px; color: #fff; margin: 0; }
+.s-title-sm { font: 700 15px/1.2 var(--s-font); color: #fff; margin: 0; }
+
+/* ---- Labels ---- */
+.s-label { font: 700 11px/1 var(--s-font); text-transform: uppercase; letter-spacing: 1.2px; color: var(--s-label); }
+
+/* ---- Buttons ---- */
+.s-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    height: 34px; padding: 0 16px; border: 1px solid var(--s-line); border-radius: 0;
+    background: var(--s-surface-2); color: var(--s-fg); font: 600 13px var(--s-font); cursor: pointer;
+    transition: border-color .15s, color .15s, background-color .15s;
+}
+.s-btn:hover { border-color: rgba(255, 255, 255, .22); color: #fff; }
+.s-btn-primary { border: 0; background: var(--s-grad); color: #fff; font-weight: 700; }
+.s-btn-primary:hover { filter: brightness(1.08); }
+.s-btn-ghost { background: transparent; border-color: transparent; color: var(--s-fg-2); }
+.s-btn-ghost:hover { background: var(--s-card-hover); border-color: transparent; }
+.s-btn-icon { width: 34px; padding: 0; }
+:where(.s-btn, .s-input, .s-chip, button, a, select):focus-visible { outline: 2px solid var(--s-magenta); outline-offset: 2px; }
+
+/* ---- Inputs ---- */
+.s-input, .s-select {
+    height: 34px; width: 100%; padding: 0 12px; border: 1px solid var(--s-line-strong); border-radius: 0;
+    background: var(--s-bg); color: var(--s-fg); font: 13px var(--s-font);
+}
+.s-input:focus, .s-select:focus { outline: none; border-color: var(--s-magenta); }
+.s-input::placeholder { color: var(--s-dim); }
+
+/* ---- Cards & windows ---- */
+.s-card { background: var(--s-surface); border: 1px solid var(--s-line); }
+.s-window { background: var(--s-window); border: 1px solid var(--s-line); box-shadow: 0 24px 70px rgba(0, 0, 0, .8); }
+
+/* ---- Chips (tags): neutral, a coloured dot says the type ---- */
+.s-chip {
+    display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px;
+    border: 1px solid var(--s-line); background: rgba(5, 4, 7, .82); color: var(--s-fg);
+    font: 500 11.5px var(--s-font);
+}
+.s-chip::before { content: ''; width: 6px; height: 6px; background: var(--s-dot, var(--s-muted)); flex: none; }
+.s-chip:hover { border-color: rgba(255, 255, 255, .22); }
+.s-chip-artist { --s-dot: var(--s-t-artist); } .s-chip-character { --s-dot: var(--s-t-character); } .s-chip-copyright { --s-dot: var(--s-t-copyright); }
+.s-chip-general { --s-dot: var(--s-t-general); } .s-chip-meta { --s-dot: var(--s-t-meta); }
+.s-chip-x { opacity: .45; } .s-chip-ex { text-decoration: line-through; color: var(--s-muted); }
+
+/* ---- Switch: the accent fills only this small thing ---- */
+.s-switch { display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--s-fg-2); }
+.s-switch i { position: relative; width: 32px; height: 18px; background: var(--s-surface-3); border: 1px solid var(--s-line); flex: none; }
+.s-switch i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; background: var(--s-muted); transition: left .15s; }
+.s-switch.s-on i { background: var(--s-magenta); border-color: transparent; }
+.s-switch.s-on i::after { left: 16px; background: #fff; }
+.s-switch.s-on { color: var(--s-fg); }
+
+/* ---- Progress, new, counts, kbd, pills ---- */
+.s-progress { height: 3px; background: rgba(255, 255, 255, .08); }
+.s-progress > b { display: block; height: 100%; background: var(--s-grad); }
+.s-new { padding: 2px 6px; background: var(--s-magenta); color: #fff; font: 800 10px var(--s-font); letter-spacing: .6px; }
+.s-count { color: var(--s-magenta); font-weight: 700; }
+.s-kbd { display: inline-block; min-width: 20px; padding: 0 6px; border: 1px solid var(--s-line-strong); border-bottom-width: 2px; background: var(--s-surface-2); color: var(--s-fg); font: 700 11px/20px var(--s-font); text-align: center; }
+.s-pill { padding: 2px 8px; border: 1px solid var(--s-line); color: var(--s-fg-2); font: 600 10.5px var(--s-font); text-transform: uppercase; letter-spacing: .6px; }
+
+/* =====================================================================
+   (2026-11-28) Components for whole programs. Only steamy tokens: grey labels, magenta only for
+   what's active, hover = a lighter line, gradient only on primary + progress.
+   ===================================================================== */
+:root { --s-line-hover: rgba(255, 255, 255, .22); --s-overlay-bg: rgba(5, 4, 7, .78); }
+.s-btn:disabled { opacity: .45; cursor: default; }
+.s-btn svg { width: 16px; height: 16px; display: block; }
+
+/* ---- type helpers ---- */
+.s-sub { font-size: 12px; color: var(--s-muted); }
+.s-muted { color: var(--s-muted); }
+.s-big-num { font-size: 24px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+.s-big-num.s-count { color: var(--s-magenta); }      /* a count that matters */
+
+/* ---- rows and stat tiles ---- */
+.s-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--s-line-soft); }
+.s-row:first-child { border-top: none; }
+.s-stat { padding: 14px; background: var(--s-surface); border: 1px solid var(--s-line); }
+
+/* ---- windows: an overlay, a head, a body ---- */
+.s-overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: var(--s-overlay-bg); }
+.s-window-head { display: flex; align-items: center; gap: 12px; padding: 18px 20px 12px; }
+.s-window-head > .s-grow { flex: 1; min-width: 0; }
+.s-window-body { padding: 0 20px 16px; }
+
+/* ---- tabs (segmented): the active one gets the 2 px magenta line ---- */
+.s-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-bottom: 1px solid var(--s-line); }
+.s-seg button { height: 34px; padding: 0 10px; border: 0; background: transparent; color: var(--s-fg-2); font: 600 12.5px var(--s-font); cursor: pointer; box-shadow: inset 0 -2px 0 transparent; }
+.s-seg button:hover { color: #fff; }
+.s-seg button.s-on { color: #fff; box-shadow: inset 0 -2px 0 var(--s-magenta); }
+
+/* ---- status pills: the colour only together with its word ---- */
+.s-pill-green  { color: var(--s-green);  border-color: rgba(94, 230, 160, .4); }
+.s-pill-orange { color: var(--s-orange); border-color: rgba(255, 179, 71, .4); }
+.s-pill-red    { color: var(--s-error);  border-color: rgba(255, 92, 108, .4); }
+.s-pill-pink   { color: #fff; border-color: var(--s-magenta); }   /* active right now */
+
+/* ---- toast, empty state ---- */
+.s-toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 80; padding: 10px 16px; background: var(--s-window); border: 1px solid var(--s-line); border-left: 2px solid var(--s-magenta); color: var(--s-fg); box-shadow: 0 24px 70px rgba(0, 0, 0, .8); }
+.s-empty { color: var(--s-muted); text-align: center; }
+
+/* =====================================================================
+   (2026-11-28) Forms, sizes and banners.
+   ===================================================================== */
+/* ---- a form field: label, input, small hint ---- */
+.s-field { display: grid; gap: 6px; margin-bottom: 14px; }
+.s-field > span { font-size: 12px; font-weight: 600; color: var(--s-fg-2); }
+.s-field small { color: var(--s-muted); font-size: 11.5px; }
+.s-input-row { display: flex; gap: 8px; }
+.s-input:disabled { color: var(--s-muted); }
+
+/* ---- bigger controls (42 px) for a main screen ---- */
+.s-btn-lg { height: 42px; padding: 0 20px; font-size: 14px; }
+.s-input-lg { height: 42px; font-size: 14px; padding: 0 14px; }
+
+/* ---- danger: an error-coloured outline, white on hover - never a gradient ---- */
+.s-btn-danger { border-color: rgba(255, 92, 108, .45); color: var(--s-error); }
+.s-btn-danger:hover { border-color: var(--s-error); color: #fff; }
+
+/* ---- the switch driven by a real checkbox (the .s-on class works too) ---- */
+.s-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.s-switch input:checked + i { background: var(--s-magenta); border-color: transparent; }
+.s-switch input:checked + i::after { left: 16px; background: #fff; }
+.s-switch input:focus-visible + i { outline: 2px solid var(--s-magenta); outline-offset: 2px; }
+
+/* ---- progress without a known end ---- */
+.s-progress { overflow: hidden; }
+.s-progress-indeterminate > b { width: 35%; animation: s-indet 1.1s ease-in-out infinite; }
+@keyframes s-indet { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+
+/* ---- a window's button row ---- */
+.s-window-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 20px 16px; border-top: 1px solid var(--s-line-soft); }
+
+/* ---- a neutral icon tile (40 px) ---- */
+.s-icon-tile { flex: none; width: 40px; height: 40px; display: grid; place-items: center; background: var(--s-surface-2); border: 1px solid var(--s-line); color: #fff; }
+.s-icon-tile svg { width: 22px; height: 22px; }
+
+/* ---- banner: a neutral panel, the status colour only as the left line and on its word ---- */
+.s-banner { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 14px; background: var(--s-surface); border: 1px solid var(--s-line); border-left: 2px solid var(--s-orange); }
+.s-banner b { color: var(--s-orange); }
+.s-banner-red { border-left-color: var(--s-error); }
+.s-banner-red b { color: var(--s-error); }
+
+/* =====================================================================
+   (2026-11-29) Section cards – a sidebar or panel made of cards on the
+   darker ground, one colour accent per section (picked by the user as
+   variant C). The accent is only the 3 px inset edge and the card's
+   title: neutral (white), magenta or violet. Small print stays quiet
+   until it's needed.
+   ===================================================================== */
+.s-cards { background: var(--s-bg); padding: 10px; display: flex; flex-direction: column; gap: 12px; }
+.s-seccard { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--s-surface); border: 1px solid var(--s-line); box-shadow: inset 3px 0 0 rgba(255, 255, 255, .55); }
+.s-seccard > .s-label, .s-seccard > summary .s-label { color: #fff; }
+.s-seccard.s-acc-magenta { box-shadow: inset 3px 0 0 var(--s-magenta); }
+.s-seccard.s-acc-magenta > .s-label, .s-seccard.s-acc-magenta > summary .s-label { color: var(--s-magenta); }
+.s-seccard.s-acc-violet { box-shadow: inset 3px 0 0 var(--s-violet); }
+.s-seccard.s-acc-violet > .s-label, .s-seccard.s-acc-violet > summary .s-label { color: var(--s-violet); }
+/* ---- foldable card: <details class="s-seccard"> ---- */
+details.s-seccard > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 9px; user-select: none; }
+details.s-seccard > summary::-webkit-details-marker { display: none; }
+details.s-seccard > summary::before { content: ''; width: 6px; height: 6px; flex: none; border-right: 1.5px solid var(--s-muted); border-bottom: 1.5px solid var(--s-muted); transform: rotate(-45deg); transition: transform .15s; margin: 0 1px 0 2px; }
+details.s-seccard[open] > summary::before { transform: rotate(45deg); margin-top: -3px; }
+details.s-seccard > summary > .s-note { margin-left: auto; }
+.s-note { font-size: 11px; color: var(--s-muted); font-weight: 400; }
+/* ---- quiet small print in cards: a slider's end labels only while the mouse / focus is on it ---- */
+.s-slider .top { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--s-fg-2); }
+.s-slider .top b { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+.s-slider input[type=range] { width: 100%; accent-color: var(--s-magenta); }
+.s-cards .s-ends { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--s-dim); opacity: 0; max-height: 0; overflow: hidden; transition: opacity .15s, max-height .15s; }
+.s-cards .s-slider:hover .s-ends, .s-cards .s-slider:focus-within .s-ends { opacity: 1; max-height: 20px; }
+.s-cards .s-hint { font-size: 11px; color: var(--s-dim); }
+
+/* =====================================================================
+   (2026-11-30) Mode colour: amber. A program may tint a whole mode's view
+   with its own accent by swapping --s-magenta for that view
+   (e.g. [data-mode="amber"] { --s-magenta: var(--s-amber); }).
+   Amber sits close to the warning orange: in an amber view a warning
+   keeps its word and mark, and uses red where safety matters.
+   ===================================================================== */
+:root { --s-amber: #ffb547; }
+.s-seccard.s-acc-amber { box-shadow: inset 3px 0 0 var(--s-amber); }
+.s-seccard.s-acc-amber > .s-label, .s-seccard.s-acc-amber > summary .s-label { color: var(--s-amber); }
