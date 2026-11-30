@@ -1295,6 +1295,7 @@ async function resync(quiet) {
 function bindFun() {
     bindLibExtras();
     bindScriptScrub();
+    invoke('autogen_gen').then(g => { BEAT_GEN = g || 1; }).catch(() => {});   // which steamyscript engine this is
     $('#fun-side').onclick = toggleFunSide;
     $('#side-connect').onclick = () => show('connect');
     setFunSide(localStorage.getItem('st-funside') !== '0');
@@ -1383,6 +1384,20 @@ function renderLibrary() {
 const CAPSULE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9.5" y="4" width="5" height="16" rx="2.5" fill="currentColor"/><path d="M6.5 8.5c-1.2 2.2-1.2 4.8 0 7M17.5 8.5c1.2 2.2 1.2 4.8 0 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 /** Has a steamyscript – as its only script, or next to its own funscript. */
 const hasSteamy = r => !!r.auto || (r.autos || '').split(',').some(Boolean);
+// ---- 0.28.10: what a steamyscript is, at all times – the name says which app made it, the icon how:
+// bars = from the music (beat), hips = from the action (grind)
+const PRO_APP = () => !!document.querySelector('.pro-mark');
+/** a steamyscript file (or the one being made) → { pro, grind } */
+function scriptLook(path, engine) {
+    const n = (path || '').split(/[\\/]/).pop().toLowerCase();
+    return { pro: PRO_APP() && /(^| )steamyproscript( |\.)/.test(n), grind: engine === 'grind' || /(^| )grind( |\.)/.test(n) };
+}
+/** the word for a new one, in this app */
+const scriptWord = () => PRO_APP() ? 'steamyproscript' : 'steamyscript';
+/** the label: icon + name (steamy<b>pro</b>script in Pro) */
+function scriptBadge(look) {
+    return `<svg class="i sk-ic"><use href="#${look.grind ? 'i-grind' : 'i-beat'}"/></svg>${look.pro ? '<span class="sk-n">steamy<b>pro</b>script</span>' : '<span class="sk-n">steamyscript</span>'}`;
+}
 function scriptMark(r) {
     if (!r.script_path) return '<span class="mark none" title="No funscript yet – open it and steamytoy offers to make a steamyscript">No script</span>';
     if (r.auto) {
@@ -1394,9 +1409,10 @@ function scriptMark(r) {
         };
         const says = ['vibrate', 'stroke'].map(k => `${k === 'vibrate' ? 'Vibrators' : 'Strokers'}: ${have.includes(k) ? 'made' : old ? 'uses the older steamyscript' : 'not made yet'}`).join(' · ');
         const fits = have.includes(want) ? '' : ` – none for your ${want === 'stroke' ? 'stroker' : 'vibrator'} yet, open the video to make it`;
-        return `<span class="mark auto" title="steamyscript made by steamytoy from the video's sound. ${says}${fits}">${CAPSULE_SVG}steamyscript<span class="ak">${ic('vibrate')}${ic('stroke')}</span></span>`;
+        const lk = scriptLook((r.auto_paths || '').split('|')[0]);
+        return `<span class="mark auto${lk.grind ? ' grind' : ''}${lk.pro ? ' pro' : ''}" title="${lk.pro ? 'steamyproscript' : 'steamyscript'} – made ${lk.grind ? 'from the action' : 'from the music'}. ${says}${fits}">${scriptBadge(lk)}<span class="ak">${ic('vibrate')}${ic('stroke')}</span></span>`;
     }
-    if (hasSteamy(r)) return `<span class="mark real" title="Has its own funscript and a steamyscript – open it to choose which one plays">${icon('i-wave')}Funscript<span class="also">+ ${CAPSULE_SVG}steamyscript</span></span>`;
+    if (hasSteamy(r)) { const lk = scriptLook((r.auto_paths || '').split('|')[0]); return `<span class="mark real" title="Has its own funscript and a ${lk.pro ? 'steamyproscript' : 'steamyscript'} – open it to choose which one plays">${icon('i-wave')}Funscript<span class="also">+ ${scriptBadge(lk)}</span></span>`; }
     return `<span class="mark real" title="Has its own funscript">${icon('i-wave')}Funscript</span>`;
 }
 // Intensity as five little bars (+ the word): calm … wild
@@ -1418,7 +1434,7 @@ function tileHtml(r, resume) {
         const prog = r.duration > 0 && r.last_pos > 0 ? Math.min(100, r.last_pos / r.duration * 100) : 0;
         const tags = tagsOf(r);
         const meta = resume ? `Continue at ${fmt(r.last_pos)}` : r.plays ? r.plays + '× played' : 'new';
-        return `<button class="tile${r.hidden ? ' ishidden' : ''}" data-id="${r.id}"${resume ? ' data-resume="1"' : ''} ${S.censor?.on && S.censor?.names ? '' : `title="${esc(r.name)}"`}><div class="thumb">${r.thumb_path ? `<img loading="lazy" src="${fileSrc(r.thumb_path)}" alt="">` : ''}
+        return `<button class="tile${r.hidden ? ' ishidden' : ''}" data-id="${r.id}"${resume ? ' data-resume="1"' : ''} ${S.censor?.on && S.censor?.names ? '' : `title="${esc(r.name)}"`}><div class="thumb">${r.thumb_path ? `<img class="th-bg" loading="lazy" src="${fileSrc(r.thumb_path)}" alt=""><img class="th" loading="lazy" src="${fileSrc(r.thumb_path)}" alt="">` : ''}
             <span class="fav ${r.fav ? 'on' : ''}" role="button" aria-label="Favorite" title="${r.fav ? 'Remove from favorites' : 'Add to favorites'}">${icon('i-star')}</span>
             <span class="more" role="button" aria-label="More" title="Play next, queue, tags, hide">${icon('i-more')}</span>
             ${scriptMark(r)}
@@ -2054,7 +2070,7 @@ function renderKind() {
     // the first time on a video: what a steamyscript is
     const ask = !cur?.auto && !cur?.script;
     if (ask) {
-        $('#au-make-t').textContent = `Make a steamyscript ${KIND_FOR[wantedKind()] || ''}`;
+        $('#au-make-t').textContent = `Make a ${scriptWord()} ${KIND_FOR[wantedKind()] || ''}`;
         const txt = $('#au-ask > span'); if (txt) txt.innerHTML = 'steamytoy can write a <em>steamyscript</em> for it from the music: it finds the tempo, the build-ups, the breaks and the drops and turns them into moves – in a few seconds, saved next to the video. You can tune it while it plays.';
         const noai = $('#au-ask .au-noai'); if (noai) noai.textContent = 'No AI: plain sound analysis, done on your PC. Nothing is uploaded.';
     }
@@ -2206,7 +2222,7 @@ const AUTO_STYLES = {
 };
 const sameAuto = (a, b) => !!a && !!b && ['sensitivity', 'density', 'depth', 'floor', 'evenness'].every(k => Math.abs((a[k] ?? 0) - (b[k] ?? 0)) < .005)
     && Object.keys(AP_DEF).every(k => { const x = apGet(a, k), y = apGet(b, k); return typeof AP_DEF[k] === 'number' ? Math.abs(x - y) < .005 : x === y; })
-    && !!a.cuts_done === !!b.cuts_done
+    && !!a.cuts_done === !!b.cuts_done && (a.engine_gen || 0) === (b.engine_gen || 0)
     && Math.abs((a.freq_lo ?? 30) - (b.freq_lo ?? 30)) < 1 && Math.abs((a.freq_hi ?? 250) - (b.freq_hi ?? 250)) < 1 && (a.shape || 'sound') === (b.shape || 'sound');
 const autoStyle = p => Object.keys(AUTO_STYLES).find(k => sameAuto(p, AUTO_STYLES[k])) || (ownMatch(p) >= 0 ? 'own' : 'custom');
 // the frequency bands measured while reading the audio (same as BANDS in autoscript.rs)
@@ -2338,7 +2354,7 @@ function renderAuto() {
     const ask = !!cur && !on && !cur.script && !cur.error;
     $('#au-ask').classList.toggle('hidden', !ask);
     $('#au-status').classList.toggle('hidden', ask);
-    $('#au-make-t').textContent = `Make a steamyscript ${KIND_FOR[wantedKind()]}`;
+    $('#au-make-t').textContent = `Make a ${scriptWord()} ${KIND_FOR[wantedKind()]}`;
     // the steamyscript section: only for videos that don't have their own funscript
     const noStudio = !cur || (!!cur.script && !cur.auto);
     $('#fsec-auto').classList.toggle('hidden', noStudio);
@@ -2382,8 +2398,11 @@ function renderAuto() {
     setRange($('#au-dyn'), 100 - pc(p.evenness)); $('#au-dyn-v').textContent = (100 - pc(p.evenness)) + ' %';
     renderAP(p);
     renderHand(p);
+    renderOlder(p);
+    const nm = $('#au-name');
+    if (nm) { const lk = cur?.autoPath ? scriptLook(cur.autoPath, p?.engine) : { pro: PRO_APP(), grind: p?.engine === 'grind' || $('#v-fun')?.dataset.kind === 'grind' }; const h = scriptBadge(lk); if (nm.innerHTML !== h) nm.innerHTML = h; }
     renderKind();
-    $('#au-fname').textContent = `“video name ${autoSuffix()}${p.toy === 'stroke' ? ' stroke' : p.toy === 'vibrate' ? ' vibe' : ''}”`;
+    $('#au-fname').textContent = `“video name ${autoSuffix()} ${p.engine === 'grind' ? 'grind' : 'beat'}${p.toy === 'stroke' ? ' stroke' : p.toy === 'vibrate' ? ' vibe' : ''}”`;
     renderSongMap();
     drawAutoLine();
 }
@@ -2877,6 +2896,17 @@ let autoT = null;
 // ------------------------------------------------------------------ hand-made steamyscripts (0.26.3)
 // A steamyscript can carry "handmade" (who wrote it): its points weren't made from its settings. The card says so, and
 // anything that would rebuild it from the music asks first; a copy is kept, and Undo puts the hand-made points back.
+// ---- 0.28.9: a steamyscript from an older steamytoy says so – and offers to rebuild it (never by itself)
+let BEAT_GEN = 1;
+function renderOlder(p) {
+    let el = $('#au-older');
+    if (!el) { el = document.createElement('div'); el.className = 'au-older hidden'; el.id = 'au-older'; $('#au-ctrl')?.prepend(el); }
+    const old = !!p && !!cur?.autoPath && !p.handmade && !cur?.savedAuto?.handmade && Math.max(1, p.engine_gen || 0) < BEAT_GEN;
+    el.classList.toggle('hidden', !old);
+    if (!old) return;
+    el.innerHTML = `<span>Made with an older steamytoy – the newest makes better steamyscripts.</span><button class="s-btn" id="au-older-go">Rebuild it</button>`;
+    $('#au-older-go').onclick = () => { if (!cur?.auto) return; cur.auto.engine_gen = BEAT_GEN; autoTune(); toast('Rebuilt with the newest steamytoy – Undo brings the old one back', 4000); };
+}
 function renderHand(p) {
     let el = $('#au-hand');
     if (!el) { el = document.createElement('div'); el.className = 'au-hand hidden'; el.id = 'au-hand'; $('#au-ctrl')?.prepend(el); }
@@ -2965,8 +2995,8 @@ async function autoSave(first, quiet = false) {
             renderAuto(); renderScriptInfo();
             auFlow = null;
             if (quiet) auStatus('');   // (the header already says ✓ saved for this video)
-            else auStatus(`<span class="ok-t">●</span> <b class="big">${first ? '✓ steamyscript ready – it plays now' : '✓ Saved'}</b><span class="cz">${esc(r.path.split(/[\\/]/).pop())}</span> · ${esc(r.place)}`);
-            if (first) stageBusy('✓ steamyscript ready – it plays now', true);
+            else auStatus(`<span class="ok-t">●</span> <b class="big">${first ? `✓ ${scriptWord()} ready – it plays now` : '✓ Saved'}</b><span class="cz">${esc(r.path.split(/[\\/]/).pop())}</span> · ${esc(r.place)}`);
+            if (first) stageBusy(`✓ ${scriptWord()} ready – it plays now`, true);
             if (first) c.openAuto = { ...c.auto };
         }
         // the library learns about it – not after every little change
@@ -3150,6 +3180,27 @@ function bindAuto() {
         const v = $('#video'); if (v && isFinite(t)) { v.currentTime = Math.max(0, t); songMapPlayhead(); }
     };
     $('#au-undo').onclick = async () => { if (!P() || !cur.openAuto) return; if (await handUndo()) return; cur.auto = { ...cur.openAuto }; autoTune(); toast('Back to how this video was when you opened it'); };
+    // delete the video's steamyscript (asks first; never for good – Eagle's trash or steamytoy's folder)
+    $('#au-del').onclick = () => {
+        if (!cur?.autoPath) { toast("This steamyscript isn't saved yet – nothing to delete"); return; }
+        const dw = scriptLook(cur.autoPath).pro ? 'steamyproscript' : 'steamyscript'; $('#del-ask-h').textContent = `Delete this ${dw}?`;
+        const inEagle = /\.info[\\/][^\\/]+$/i.test(cur.autoPath);
+        $('#del-ask-t').innerHTML = `<b>${esc(cur.autoPath.split(/[\\/]/).pop())}</b> will be removed. ` + (inEagle
+            ? 'It goes to <b>Eagle’s trash</b> – restore it there if you change your mind (Eagle has to be open).'
+            : 'It moves to steamytoy’s <b>deleted steamyscripts</b> folder – you can get it back from there.');
+        $('#del-ask').classList.add('on');
+    };
+    $('#del-no').onclick = () => $('#del-ask').classList.remove('on');
+    $('#del-yes').onclick = async () => {
+        $('#del-ask').classList.remove('on');
+        const c = cur; if (!c?.autoPath) return;
+        try {
+            const where = await invoke('autogen_delete', { key: c.info.key, path: c.autoPath });
+            toast(where === 'eagle' ? 'Deleted – it’s in Eagle’s trash' : 'Deleted – it’s in steamytoy’s “deleted steamyscripts” folder', 4000);
+            await openVideo({ id: c.info.id });
+            loadLibrary().catch(() => {});
+        } catch (e) { fail(e); }
+    };
     $('#hand-yes').onclick = () => handAnswer(true);
     $('#hand-no').onclick = () => handAnswer(false);
     $('#au-reset').onclick = () => { if (!P()) return; cur.auto = { ...autoDefaults(cur.auto.toy) }; autoTune(); };
@@ -4964,7 +5015,7 @@ function closeWhatsNew() {
 }
 
 // ---- steamyscript file name
-const autoSuffix = () => (S?.library?.auto_suffix || '').trim() || 'steamytoy-auto-script';
+const autoSuffix = () => { const s = (S?.library?.auto_suffix || '').trim(); return !s || s.toLowerCase() === 'steamytoy-auto-script' ? scriptWord() : s; };
 const cleanSuffix = v => v.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '').trim().replace(/\.+$/, '').trim();
 // ------------------------------------------------------------------ steamyedit: where new scripts go (0.23.0)
 function renderEditDir() {
@@ -4994,8 +5045,8 @@ async function renderEagleDest() {
 function renderAutoName() {
     const el = $('#as-name');
     if (document.activeElement !== el) el.value = autoSuffix();
-    const v = cleanSuffix(el.value) || 'steamytoy-auto-script';
-    $('#as-prev').textContent = `My video ${v}.funscript`;
+    const v = cleanSuffix(el.value) || scriptWord();
+    $('#as-prev').textContent = `My video ${v} beat vibe.funscript`;
 }
 
 // ---- Eagle folders whose videos are all shown (picker)
@@ -5038,7 +5089,7 @@ function renderEagleTree() {
 function renderKindCounts() {
     const vis = lib.filter(r => !r.hidden), hid = lib.length - vis.length;
     const n = { real: vis.filter(r => r.script_path && !r.auto).length, auto: vis.filter(hasSteamy).length, none: vis.filter(r => !r.script_path).length, new: vis.filter(r => !r.plays).length };
-    const names = { '': `Everything (${vis.length})`, real: `With a funscript (${n.real})`, auto: `steamytoy steamyscript (${n.auto})`, none: `No script yet (${n.none})`, new: `Not played yet (${n.new})`, hidden: `Hidden (${hid})` };
+    const names = { '': `Everything (${vis.length})`, real: `With a funscript (${n.real})`, auto: `${PRO_APP() ? 'steamyscripts & steamyproscripts' : 'steamyscripts'} (${n.auto})`, none: `No script yet (${n.none})`, new: `Not played yet (${n.new})`, hidden: `Hidden (${hid})` };
     $$('#lib-kind option').forEach(o => { if (names[o.value] != null) o.textContent = names[o.value]; });
 }
 // Library filter: one entry per folder (only shown with two or more folders)
@@ -5177,7 +5228,7 @@ const Mock = {
             case 'edit_save': return { path: a.path, backup: 'C:/Users/you/AppData/Roaming/steamytoy/edit-backups/2026-11-29 – video.funscript' };
             case 'edit_save_as': return 'C:/Videos/video.funscript';
             case 'edit_save_to': return null;
-            case 'autogen_save': return { path: 'C:/Videos/Neon city ride steamytoy-auto-script.funscript', place: 'next to the video' };
+            case 'autogen_save': return { path: 'C:/Videos/Neon city ride steamyscript beat vibe.funscript', place: 'next to the video' };
             case 'autogen_tune': {
                 const pts = []; for (let t = 0; t < 168000; t += 410) pts.push([t, pts.length % 2 ? 26 : 82 + Math.random() * 18]);
                 return { silent: false, actions: pts.length, duration_ms: 168000, points: pts, note: this.songNote, map: this.songMap };

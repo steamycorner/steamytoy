@@ -14,6 +14,8 @@
 <svg width="0" height="0" style="position:absolute">
     <symbol id="i-bt" viewBox="0 0 24 24"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-beat" viewBox="0 0 24 24"><path d="M5 19V11M9.5 19V5M14 19V13M18.5 19V8"/></symbol>
+    <symbol id="i-grind" viewBox="0 0 24 24"><path d="M8 2.5c-3.8 4.8-3.8 14.2 0 19M16 2.5c3.8 4.8 3.8 14.2 0 19"/><path d="M10.5 12h3"/></symbol>
     <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0 2 3 2 3"/></symbol>
     <symbol id="i-stroke" viewBox="0 0 24 24"><path d="M12 2v20M8 6l4-4 4 4M8 18l4 4 4-4"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/></symbol>
@@ -283,7 +285,7 @@
                 <div class="search"><svg class="i"><use href="#i-search"/></svg><input class="s-input" id="lib-q" placeholder="Search videos"></div>
                 <select class="s-select" id="lib-sort"><option value="added">Recently added</option><option value="name">Name</option><option value="duration">Length</option><option value="plays">Most played</option><option value="last">Last played</option><option value="intensity">Intensity</option></select><button class="s-btn s-btn-icon sortdir" id="lib-dir" aria-label="Reverse the order"><span>↓</span></button>
                 <select class="s-select hidden" id="lib-src"><option value="">All folders</option></select>
-                <select class="s-select" id="lib-kind"><option value="">Everything</option><option value="real">With a funscript</option><option value="auto">steamytoy steamyscript</option><option value="none">No script yet</option><option value="new">Not played yet</option><option value="hidden">Hidden</option></select>
+                <select class="s-select" id="lib-kind"><option value="">Everything</option><option value="real">With a funscript</option><option value="auto">steamyscripts</option><option value="none">No script yet</option><option value="new">Not played yet</option><option value="hidden">Hidden</option></select>
                 <div class="popwrap"><button class="s-btn" id="lib-more" aria-haspopup="true"><svg class="i"><use href="#i-filter"/></svg><span>Filters</span><b class="badge hidden" id="lib-more-n"></b></button>
                     <div class="pop libfilters hidden" id="lib-filters"></div></div>
                 <div class="grow"></div>
@@ -534,7 +536,7 @@
                     </div>
                     <div class="b2-pane" data-b2p="timing" id="b2-timing"></div>
                     <section class="s-seccard s-acc-magenta studio-card" id="fsec-auto">
-                        <div class="studio-head"><span class="s-label s-brand">steamyscript</span><span class="au-state hidden" id="au-state"><i></i><span id="au-state-t">saved</span></span></div>
+                        <div class="studio-head"><span class="s-label s-brand" id="au-name">steamyscript</span><span class="au-state hidden" id="au-state"><i></i><span id="au-state-t">saved</span></span></div>
                         <div class="fsec-body">
                             <div class="au-ask hidden" id="au-ask">
                                 <b>This video has no script yet.</b>
@@ -665,10 +667,10 @@
                             </div>
 
                             <details class="au-adv">
-                                <summary>More · file name, reset</summary>
+                                <summary>More · file name, reset, delete</summary>
                                 <div class="stack" style="gap:8px;padding-top:10px">
-                                    <div class="hint">Saved as <b style="color:#fff" id="au-fname">“video name steamytoy-auto-script”</b> next to the video. Rename it in Settings → Library.</div>
-                                    <div class="row"><button class="s-btn s-btn-ghost" id="au-reset">Back to the default</button></div>
+                                    <div class="hint">Saved as <b style="color:#fff" id="au-fname">“video name steamyscript beat vibe”</b> next to the video. Rename it in Settings → Library.</div>
+                                    <div class="row"><button class="s-btn s-btn-ghost" id="au-reset">Back to the default</button><span class="grow"></span><button class="s-btn s-btn-ghost s-btn-danger" id="au-del">Delete this steamyscript</button></div>
                                 </div>
                             </details>
 
@@ -1035,6 +1037,16 @@
 </div>
 
 <!-- ===== a hand-made steamyscript: rebuild it? ===== -->
+<div class="modal" id="del-ask">
+    <div class="settings askbox s-window">
+        <div class="wel-body">
+            <span class="s-title-sm" id="del-ask-h">Delete this steamyscript?</span>
+            <div class="hint" id="del-ask-t"></div>
+            <div class="hint">The video and its own funscript stay. You can make a new steamyscript any time.</div>
+            <div class="row wel-foot"><button class="s-btn s-btn-ghost" id="del-no">Keep it</button><span class="grow"></span><button class="s-btn s-btn-danger" id="del-yes">Delete</button></div>
+        </div>
+    </div>
+</div>
 <div class="modal" id="hand-ask">
     <div class="settings askbox s-window">
         <div class="wel-body">

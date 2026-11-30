@@ -2,13 +2,28 @@
 
 Newest first.
 
+## 0.28.10 — 2026-11-30
+
+- **Clear names for steamyscripts** – every steamyscript in steamylib, in its card and on the Make button shows what it is, with an icon: **bars** = made from the music. New ones are saved as `Video steamyscript beat vibe.funscript` (who made it · how · for which toy); older names like `steamytoy-auto-script` keep working, and a name setting that still said the old default moves to the new one.
+
+## 0.28.9 — 2026-11-30
+
+- **Delete a steamyscript** – in its card under *More · file name, reset, delete*. It asks first and never deletes for good: a steamyscript in an Eagle library goes to Eagle's trash, any other to steamytoy's *deleted steamyscripts* folder. Your videos and real funscripts are never touched.
+- **No more old versions piling up** – making a new steamyscript for a video moves its older one (for the same kind of toy) to the trash, so only the newest stays.
+- **"Made with an older steamytoy"** – when a newer steamytoy makes better steamyscripts, older ones say so in their card with a *Rebuild it* button. Nothing changes by itself (Undo brings the old one back).
+
+## 0.28.8 — 2026-11-30
+
+- **Thumbnails show the whole picture** – a vertical video is no longer cut to fit its tile; a soft, blurred copy of the picture fills the space beside it. The hover preview shows the whole picture too.
+- The texts say it right: steamytoy works with around 180 Bluetooth toys that vibrate or stroke – tested with the Lovense Gush 2 and The Handy 2 Pro.
+
 ## 0.28.7 — 2026-11-30 · first public alpha
 
 The first version on GitHub. steamytoy was built and tested privately before that (versions 0.1 – 0.14, with the
 real Lovense Gush 2 and The Handy 2 Pro) – this is everything it does now.
 
 **Toys**
-- Lovense Gush 2 and The Handy 2 Pro over Bluetooth with the built-in engine (Buttplug) – no Intiface, no account, works offline.
+- Toys that vibrate or stroke – around 180 Bluetooth toys the built-in engine (Buttplug) knows, tested with the Lovense Gush 2 and The Handy 2 Pro – no Intiface, no account, works offline.
 - Finds a toy by itself within a one-minute search, reconnects after a drop, and has a help panel when nothing is found.
 - A first-time setup for every toy: its limits (with a try on the real toy each), then the toy timing. Limits and timing per toy, with a sync test; the parts of a bar a limit locks are marked, with the reason. **Stop**, the **Pause** key or **Esc twice** stop everything at once.
 - The Handy stops exactly where each move ends – it never runs on to the end of its stroke.

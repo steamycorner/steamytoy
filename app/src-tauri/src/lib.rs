@@ -807,7 +807,7 @@ struct AutoSaved {
 
 /// Save the steamyscript (first time: next to the video / into Eagle; later: overwrite it).
 #[tauri::command]
-async fn autogen_save(key: String, video_path: String, name: String, params: autoscript::AutoParams,
+async fn autogen_save(key: String, video_path: String, name: String, mut params: autoscript::AutoParams,
                       existing: Option<String>, app: AppHandle, st: State<'_, AppState>) -> R<AutoSaved> {
     let points = {
         let g = st.autogen.lock();
@@ -820,12 +820,41 @@ async fn autogen_save(key: String, video_path: String, name: String, params: aut
         return Err("No beats found – nothing to save.".into());
     }
     let auto_folder = st.settings.data.read().library.eagle_auto_folder.clone();
+    params.engine_gen = autoscript::BEAT_GEN;   // which engine made it
+    // the video's older steamyscripts of this kind (a new one made for it) – they go once the new one is saved
+    let kind = if params.toy == "stroke" { "stroke" } else { "vibrate" };
+    let older: Vec<String> = st.db.autos(&key).into_iter().filter(|(k, _)| k == kind).map(|(_, p)| p).collect();
     let (path, place) = library::save_auto(&video_path, &name, &points, &params, existing, &st.db, &auto_folder).await.map_err(err)?;
     let _ = app.asset_protocol_scope().allow_file(&path);
+    // only older versions, never the one just saved – to Eagle's trash / steamytoy's "deleted steamyscripts", never for good
+    for old in older.iter().filter(|o| !o.eq_ignore_ascii_case(&path)) {
+        match library::delete_auto(std::path::Path::new(old), &store::data_dir().join("deleted steamyscripts")).await {
+            Ok(w) => log::info!("[auto] older steamyscript removed ({w}): {old}"),
+            Err(e) => log::warn!("[auto] couldn't remove an older steamyscript {old}: {e}"),
+        }
+    }
     Ok(AutoSaved { path, place })
 }
 
+/// The steamyscript engine's version (a script made with a lower one is from an older steamytoy).
+#[tauri::command]
+fn autogen_gen() -> u32 { autoscript::BEAT_GEN
+}
+
 // ------------------------------------------------------------------ hand-made steamyscripts (0.26.3)
+
+/// Delete a video's steamyscript (the one at `path`) – to Eagle's trash or steamytoy's "deleted steamyscripts"
+/// folder, never for good – and forget it in the library. Returns "eagle" or where it went.
+#[tauri::command]
+async fn autogen_delete(key: String, path: String, st: State<'_, AppState>) -> R<String> {
+    let p = std::path::PathBuf::from(&path);
+    let known = st.db.autos(&key);
+    if !known.iter().any(|(_, x)| x.eq_ignore_ascii_case(&path)) && !library::is_auto_script(&p) { return Err("That isn't this video's steamyscript.".into()); }
+    let where_ = library::delete_auto(&p, &store::data_dir().join("deleted steamyscripts")).await?;
+    let rest: Vec<(String, String)> = known.into_iter().filter(|(_, x)| !x.eq_ignore_ascii_case(&path)).collect();
+    st.db.set_autos(&key, &rest).map_err(err)?;
+    Ok(where_)
+}
 
 /// Before a hand-made steamyscript is rebuilt from the music: a copy in steamytoy's folder (hand-made-backups), so
 /// it's never lost. Returns where.
@@ -846,7 +875,8 @@ async fn hand_backup(path: String) -> R<String> {
 async fn hand_restore(path: String, points: Vec<(f64, f64)>, params: autoscript::AutoParams, st: State<'_, AppState>) -> R<()> {
     let p = std::path::Path::new(&path);
     let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
-    if !p.exists() || !library::is_auto_script(p) || !name.contains("steamytoy-auto-script") { return Err("That isn't a steamyscript.".into()); }
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    if !p.exists() || !library::is_auto_script(p) || !autoscript::base_name(stem).1 { let _ = &name; return Err("That isn't a steamyscript.".into()); }
     let a = edit_clean(points)?;
     if a.len() < 2 { return Err("Nothing to put back.".into()); }
     let title = p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
@@ -1456,7 +1486,7 @@ pub fn run() {
             get_state, save_settings, toy_test, toy_disconnect, toy_switch, toy_rescan, toy_forget, stop_all,
             vibe_start, vibe_stop, capture_key, library_list, library_resync, library_orphans, eagle_status, eagle_folders, library_folders,
             save_thumb, set_duration, pick_folder, allow_file, open_video, attach_script, player_sync, player_params,
-            edit_grid, edit_preview, edit_save, edit_save_as, edit_save_to, toy_try_vibe, toy_try_stroke, library_check, read_sound, edit_auto, hand_backup, hand_restore, edit_live,
+            edit_grid, edit_preview, edit_save, edit_save_as, edit_save_to, toy_try_vibe, toy_try_stroke, library_check, read_sound, edit_auto, hand_backup, hand_restore, autogen_delete, autogen_gen, edit_live,
             player_close, calib_start, calib_stop, audio_start, audio_stop, audio_params, audio_devices, set_fav, set_tags, set_hidden, library_fill_stats, library_eagle_trees, autogen_build, autogen_tune, autogen_save, autogen_cached, autogen_map, script_choose, script_choice_set, player_calm, autogen_keep, fill_gaps, auto_switch, update_info, check_update, style_export, style_import, export_settings, import_settings, win_minimize, win_toggle_max, win_close, win_drag, win_fullscreen,
             privacy::data_info, privacy::data_clear, privacy::open_link, privacy::links
         ])

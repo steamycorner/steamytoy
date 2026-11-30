@@ -206,6 +206,9 @@ label.s-switch { user-select: none; }
 .tile { cursor: pointer; display: flex; flex-direction: column; gap: 7px; min-width: 0; background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; }
 .thumb { position: relative; aspect-ratio: 16 / 9; border: 1px solid var(--s-line); overflow: hidden; background: linear-gradient(150deg, #1d1a22, #0b0a0e); }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 0.28.8: the whole picture – a vertical video isn't cut to fit; a soft, blurred copy fills the space beside it */
+.thumb img.th { position: relative; object-fit: contain; z-index: 0; }
+.thumb img.th-bg { position: absolute; inset: -12%; width: 124%; height: 124%; object-fit: cover; filter: blur(16px) brightness(.5) saturate(1.1); }
 .thumb .dur { position: absolute; right: 6px; bottom: 6px; padding: 1px 5px; background: rgba(5,4,7,.85); font: 600 11px var(--s-font); color: var(--s-fg); }
 .thumb .bar2 { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--s-grad); }
 .tile:hover .thumb, .tile:focus-visible .thumb { border-color: var(--s-magenta); }
@@ -481,7 +484,7 @@ html, body { overscroll-behavior: none; }
 .libsec.favs .libhead svg { width: 13px; height: 13px; color: var(--s-magenta); fill: currentColor; }
 .libsec.rest .libhead { padding-top: 18px; border-top: 1px solid var(--s-line-soft); }
 /* hover preview */
-.thumb video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; z-index: 1; }
+.thumb video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: rgba(0,0,0,.55); z-index: 1; }
 .thumb .dur, .thumb .bar2 { z-index: 2; }
 
 /* settings: folders with all videos, Eagle folder picker */
@@ -744,6 +747,14 @@ html, body { overscroll-behavior: none; }
 .thumb .mark.real { background: #fff; color: #0b0a0e; }
 .thumb .mark.auto { background: rgba(5,4,7,.86); color: #fff; border: 1px solid var(--s-magenta); text-transform: none; letter-spacing: .02em; }   /* brand: lowercase */
 .thumb .mark.auto svg { color: var(--s-magenta); }
+/* 0.28.10: what a steamyscript is – bars = from the music, hips = from the action; steamy<b>pro</b>script in Pro */
+.mark.auto .sk-n, .mark .also .sk-n, #au-name .sk-n { white-space: nowrap; }
+.mark .sk-ic, #au-name .sk-ic { width: 13px; height: 13px; flex: none; }
+.mark.auto.grind { border-color: #ffb547 !important; } .mark.auto.grind .sk-ic, .mark .also .sk-ic.g { color: #ffb547 !important; }
+.mark.auto.pro { border: 1px solid transparent !important; background: linear-gradient(rgba(5,4,7,.9), rgba(5,4,7,.9)) padding-box, linear-gradient(90deg, #ffb547, #ff3df2) border-box !important; }
+.sk-n b { font-weight: inherit; background: linear-gradient(90deg, #ffb547, #ff3df2); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#au-name { display: inline-flex; align-items: center; gap: 6px; }
+#au-name .sk-ic { color: var(--s-magenta); } #v-fun[data-kind="grind"] #au-name .sk-ic { color: #ffb547; }
 /* steamyscript versions: for vibrators / for strokers (lit = saved) */
 .mark .ak { display: inline-flex; gap: 3px; margin-left: 2px; padding-left: 6px; border-left: 1px solid rgba(255,255,255,.18); }
 .mark .ak svg { width: 12px !important; height: 12px !important; color: rgba(255,255,255,.22) !important; }
@@ -1349,5 +1360,7 @@ html, body { overscroll-behavior: none; }
 .au-cuts b { color: #fff; }
 
 /* the PMV hint in steamybeat */
+.au-older { display: flex; align-items: center; gap: 8px; padding: 7px 9px; margin-bottom: 6px; border-left: 2px solid var(--s-cyan); background: rgba(57,243,255,.06); font-size: 11.5px; color: var(--s-fg-2); }
+.au-older span { flex: 1; } .au-older .s-btn { height: 26px; padding: 0 10px; font-size: 11.5px; }
 .gr-why { border-left: 2px solid var(--s-magenta); background: rgba(255,61,242,.06); padding: 6px 9px; font-size: 11.5px; color: var(--s-fg-2); margin-bottom: 6px; }
 .tab[data-view="fun"].on { color: #ffd0fb; }

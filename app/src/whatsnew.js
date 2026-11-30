@@ -4,6 +4,16 @@
 // ADDING A VERSION: put it on top – same version number as tauri.conf.json.
 // Texts with an apostrophe (it's) go in "double quotes". build.ps1 checks this file and stops if it's broken.
 const WHATS_NEW = [
+    { v: '0.28.10', date: '2026-11-30', notify: false, items: [
+        "steamyscripts show clearly what they are – with an icon: bars = made from the music.",
+    ] },
+    { v: '0.28.9', date: '2026-11-30', notify: false, items: [
+        "Delete a steamyscript – it goes to the trash, never for good.",
+        "Making a new steamyscript replaces the old one – no more old versions piling up.",
+    ] },
+    { v: '0.28.8', date: '2026-11-30', notify: false, items: [
+        "Thumbnails show the whole picture – vertical videos are no longer cut off.",
+    ] },
     { v: '0.28.7', date: '2026-11-30', notify: true, items: [
         "The first public alpha – thanks for trying steamytoy.",
         "steamyscripts: a script written from a video's music – tempo, build-ups and drops, a version for vibrators and one for strokers. No AI, nothing uploaded.",

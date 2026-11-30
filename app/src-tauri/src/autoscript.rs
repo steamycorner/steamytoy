@@ -172,6 +172,8 @@ pub struct AutoParams {
     pub cuts_done: bool,
     /// "auto": pick a recipe from what it heard (new steamyscripts); "" = use the settings as they are
     pub auto_recipe: String,
+    /// the steamyscript engine's version it was made with (BEAT_GEN; 0 = before there was one – counts as 1)
+    pub engine_gen: u32,
 }
 impl Default for AutoParams {
     fn default() -> Self {
@@ -180,7 +182,7 @@ impl Default for AutoParams {
                build_ramp: 0.5, drop_impact: "hit".into(), breaks: "auto".into(), progression: 0.0, rest_min: 0.0,
                accent: 0.0, push_ms: 0.0, fills: 0.0, variety: 0.0, hit_soft: 0.0, tail: 0.5, stroke_tilt: 0.0, short_fast: 0.0,
                layers: false, layer_kick: 1.0, layer_snare: 0.5, layer_voice: 0.0, handmade: String::new(),
-               phrasing: true, contrast: true, cuts: vec![], cut_accent: 0.6, cuts_done: false, auto_recipe: String::new() }
+               phrasing: true, contrast: true, cuts: vec![], cut_accent: 0.6, cuts_done: false, auto_recipe: String::new(), engine_gen: 0 }
     }
 }
 
@@ -216,6 +218,10 @@ fn moving_mean(v: &[f64], half: usize) -> Vec<f64> {
         })
         .collect()
 }
+
+/// The steamyscript engine's version. Raise it when steamybeat makes clearly better scripts – steamyscripts made with an
+/// older one then say so in their card and offer to rebuild (never automatically: they may be tuned by hand).
+pub const BEAT_GEN: u32 = 1;
 
 /// Turn the envelope into funscript actions (time ms, position 0..100).
 pub fn generate(env: &Envelope, p: &AutoParams) -> Vec<(f64, f64)> {
@@ -504,10 +510,17 @@ pub fn read_params(path: &Path) -> Option<AutoParams> {
     serde_json::from_value(v["metadata"]["steamytoy_auto"].clone()).ok()
 }
 
-/// The name added after the video name, e.g. "Clip steamytoy-auto-script.funscript".
-pub const DEFAULT_SUFFIX: &str = "steamytoy-auto-script";
-/// Names used by earlier versions – still recognised.
-const LEGACY_SUFFIXES: [&str; 1] = ["AUTO-GEN"];
+/// The name added after the video name (0.28.10): "Clip steamyscript beat vibe.funscript" – which app made it, then
+/// how (beat = from the music, grind = from the action), then for which toy.
+pub const DEFAULT_SUFFIX: &str = "steamyscript";
+/// Every other name a steamyscript can carry – still recognised (made by the other build, or by older versions).
+const LEGACY_SUFFIXES: [&str; 4] = ["steamyscript", "steamyproscript", "steamytoy-auto-script", "AUTO-GEN"];
+/// The name before 0.28.10 – a setting that still says it moves to the new one.
+pub const OLD_DEFAULT_SUFFIX: &str = "steamytoy-auto-script";
+
+/// How a steamyscript was made, as the word in its file name: "beat" (from the music) or "grind" (from the action).
+pub fn engine_word(p: &AutoParams) -> &'static str { engine_word_of(p) }
+fn engine_word_of(_p: &AutoParams) -> &'static str { "beat" }
 
 /// (current name, every name ever used) – set from the settings at start and on every change.
 static SUFFIXES: std::sync::RwLock<(String, Vec<String>)> = std::sync::RwLock::new((String::new(), Vec::new()));
@@ -542,16 +555,32 @@ pub fn script_name(video_name: &str) -> String {
     format!("{video_name} {}", suffix())
 }
 
-/// "Clip", "stroke" → "Clip steamytoy-auto-script stroke" ("any" → without a word, the older name)
-pub fn script_name_for(video_name: &str, kind: &str) -> String {
+/// A new steamyscript's name: "Clip", "beat", "stroke" → "Clip steamyscript beat stroke" ("any" → without the toy)
+pub fn script_name_new(video_name: &str, engine: &str, kind: &str) -> String {
     match kind_word(kind) {
-        Some(w) => format!("{} {w}", script_name(video_name)),
-        None => script_name(video_name),
+        Some(w) => format!("{} {engine} {w}", script_name(video_name)),
+        None => format!("{} {engine}", script_name(video_name)),
     }
 }
 
-pub fn file_name_for(video_name: &str, kind: &str) -> String {
-    format!("{}.funscript", script_name_for(video_name, kind))
+pub fn file_name_new(video_name: &str, engine: &str, kind: &str) -> String {
+    format!("{}.funscript", script_name_new(video_name, engine, kind))
+}
+
+/// Every file name a video's steamyscript of this kind can have – the current name first, then the other build's and
+/// the older ones, with and without "beat" / "grind" (for finding existing ones).
+pub fn file_names_for(video_name: &str, kind: &str) -> Vec<String> {
+    let g = SUFFIXES.read().unwrap();
+    let mut sufs: Vec<String> = if g.1.is_empty() { vec![suffix()] } else { g.1.clone() };
+    drop(g);
+    for l in LEGACY_SUFFIXES { if !sufs.iter().any(|s| s.eq_ignore_ascii_case(l)) { sufs.push(l.to_string()); } }
+    let kw = kind_word(kind).map(|w| format!(" {w}")).unwrap_or_default();
+    let mut out = vec![];
+    for s in &sufs { for e in ["beat", "grind", ""] {
+        let e = if e.is_empty() { String::new() } else { format!(" {e}") };
+        out.push(format!("{video_name} {s}{e}{kw}.funscript"));
+    } }
+    out
 }
 
 /// Fallback folder for steamyscripts that can't go next to the video / into Eagle.
@@ -584,15 +613,26 @@ pub fn parse_name(script_stem: &str) -> (&str, Option<&'static str>) {
     for (word, kind) in [(" vibe", "vibrate"), (" stroke", "stroke")] {
         if lower.ends_with(word) && script_stem.is_char_boundary(script_stem.len() - word.len()) {
             let rest = &script_stem[..script_stem.len() - word.len()];
-            if let (base, true) = base_name_plain(rest) {
+            if let (base, true) = base_name_engine(rest) {
                 return (base, Some(kind));
             }
         }
     }
-    match base_name_plain(script_stem) {
+    match base_name_engine(script_stem) {
         (base, true) => (base, Some("any")),
         (base, false) => (base, None),
     }
+}
+
+/// "Clip steamyscript beat" / "Clip steamyscript" → ("Clip", true) – the word for how it was made is optional
+fn base_name_engine(stem: &str) -> (&str, bool) {
+    let lower = stem.to_lowercase();
+    for w in [" beat", " grind"] {
+        if lower.ends_with(w) && stem.is_char_boundary(stem.len() - w.len()) {
+            if let (base, true) = base_name_plain(&stem[..stem.len() - w.len()]) { return (base, true); }
+        }
+    }
+    base_name_plain(stem)
 }
 
 fn base_name_plain(script_stem: &str) -> (&str, bool) {
@@ -1101,9 +1141,16 @@ mod tests {
         assert_eq!(base_name("Clip older name"), ("Clip", true));
         assert_eq!(base_name("Clip"), ("Clip", false));
         // the two versions: for vibrators and for strokers
-        assert_eq!(script_name_for("Clip", "vibrate"), "Clip my vibes vibe");
-        assert_eq!(script_name_for("Clip", "stroke"), "Clip my vibes stroke");
-        assert_eq!(script_name_for("Clip", "any"), "Clip my vibes");
+        assert_eq!(script_name_new("Clip", "beat", "vibrate"), "Clip my vibes beat vibe");
+        assert_eq!(script_name_new("Clip", "grind", "stroke"), "Clip my vibes grind stroke");
+        assert_eq!(script_name_new("Clip", "beat", "any"), "Clip my vibes beat");
+        // 0.28.10: who made it and how – all recognised, also the other build's and the older names
+        assert_eq!(parse_name("Clip steamyscript beat vibe"), ("Clip", Some("vibrate")));
+        assert_eq!(parse_name("Clip steamyproscript grind stroke"), ("Clip", Some("stroke")));
+        assert_eq!(parse_name("Clip steamyproscript beat"), ("Clip", Some("any")));
+        assert_eq!(parse_name("Beat it steamyscript beat vibe"), ("Beat it", Some("vibrate")));
+        assert!(file_names_for("Clip", "vibrate").contains(&"Clip steamytoy-auto-script vibe.funscript".to_string()));
+        assert!(file_names_for("Clip", "vibrate").contains(&"Clip steamyproscript grind vibe.funscript".to_string()));
         assert_eq!(parse_name("Clip my vibes vibe"), ("Clip", Some("vibrate")));
         assert_eq!(parse_name("Clip steamytoy-auto-script stroke"), ("Clip", Some("stroke")));
         assert_eq!(parse_name("Clip my vibes"), ("Clip", Some("any")));

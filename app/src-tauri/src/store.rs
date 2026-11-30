@@ -367,6 +367,12 @@ impl SettingsStore {
                 data.patterns.push(b);
             }
         }
+        // 0.28.10: the old default name moves to the new one (files with the old name keep being recognised)
+        if data.library.auto_suffix.trim().eq_ignore_ascii_case(crate::autoscript::OLD_DEFAULT_SUFFIX) {
+            let old = data.library.auto_suffix.clone();
+            if !data.library.auto_suffix_history.iter().any(|h| h.eq_ignore_ascii_case(&old)) { data.library.auto_suffix_history.push(old); }
+            data.library.auto_suffix = crate::autoscript::DEFAULT_SUFFIX.into();
+        }
         crate::autoscript::set_suffixes(&data.library.auto_suffix, &data.library.auto_suffix_history);
         let s = Self { path, data: RwLock::new(data), write_lock: Mutex::new(()) };
         let _ = s.save();
@@ -474,6 +480,8 @@ pub struct VideoRow {
     pub folders: String,
     /// the saved steamyscript versions, comma separated: "vibrate", "stroke", "any" (older, without a kind)
     pub autos: String,
+    /// their files, "|" separated (the name says who made it and how: "… steamyscript beat vibe")
+    pub auto_paths: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -556,7 +564,8 @@ impl Db {
             "SELECT v.id,v.key,v.source,v.eagle_id,v.name,v.video_path,v.script_path,v.thumb_path,v.duration,v.size,v.added,v.auto,
                     v.plays,v.last_played,v.last_pos, v.key IN (SELECT key FROM favorites),
                     COALESCE(m.tags,''), COALESCE(m.hidden,0), COALESCE(s.speed,-1), COALESCE(s.strip,''), COALESCE(f.folders,''),
-                    COALESCE((SELECT GROUP_CONCAT(kind) FROM auto_scripts a WHERE a.key=v.key), '')
+                    COALESCE((SELECT GROUP_CONCAT(kind) FROM auto_scripts a WHERE a.key=v.key), ''),
+                    COALESCE((SELECT GROUP_CONCAT(path, '|') FROM auto_scripts a WHERE a.key=v.key), '')
              FROM videos v LEFT JOIN video_meta m ON m.key=v.key LEFT JOIN script_stats s ON s.script_path=v.script_path AND v.script_path<>''
                   LEFT JOIN item_folders f ON f.key=v.key
              ORDER BY v.added DESC, v.name",
@@ -568,7 +577,7 @@ impl Db {
                 size: r.get(9)?, added: r.get(10)?, auto: r.get::<_, i64>(11)? != 0, plays: r.get(12)?,
                 last_played: r.get(13)?, last_pos: r.get(14)?, fav: r.get::<_, i64>(15)? != 0,
                 tags: r.get(16)?, hidden: r.get::<_, i64>(17)? != 0, speed: r.get(18)?, strip: r.get(19)?, folders: r.get(20)?,
-                autos: r.get(21)?,
+                autos: r.get(21)?, auto_paths: r.get(22)?,
             })
         })?;
         Ok(rows.filter_map(|r| r.ok()).collect())

@@ -15,7 +15,7 @@ Everything steamytoy can do, tab by tab. New here? Start with the [README](../RE
 
 ## 1 · Connect your Toy
 
-- Switch your **Gush 2** or **Handy 2 Pro** on. steamytoy finds it by itself (don't pair it in Windows' Bluetooth settings).
+- Switch your toy on – any Bluetooth toy that vibrates or strokes and that Buttplug knows (tested: the **Gush 2** and the **Handy 2 Pro**). steamytoy finds it by itself (don't pair it in Windows' Bluetooth settings).
 - **The first time a toy connects, a short setup** walks you through its limits – the Gush: *Max vibration* (with
   *Feel it*); the Handy: the *range* (*Go to the lowest / highest*, *Try the range*) and the *speed limit* (*Try it*) –
   and then the **toy timing** (the sync test, or later). The toy never goes past these limits, whatever plays. *Skip*
@@ -137,9 +137,10 @@ steamyvibe switches to the connected toy type.
 - **steamyscript:** a script steamytoy writes from a video's music. Open a video without a funscript and the left
   sidebar offers **Make a steamyscript** – nothing starts by itself. **It's not AI:** no machine learning, nothing
   uploaded – plain sound analysis on your PC (tempo, beat grid, the song's parts, see *On the beat*). steamytoy reads
-  the audio and saves **`Video name steamytoy-auto-script vibe.funscript`** or
-  **`… stroke.funscript`** (the name is up to you: Settings → Library → *steamyscript name*; older names like `AUTO-GEN`
-  stay recognised) next to the video. If that folder can't be written to, it goes to `%APPDATA%\steamytoy\auto-gen\`.
+  the audio and saves **`Video name steamyscript beat vibe.funscript`** or **`… stroke.funscript`** next to the video –
+  *steamyscript* (who made it), *beat* (how: from the music), *vibe* / *stroke* (for which toy). The name is up to you
+  (Settings → Library → *steamyscript name*); older names like `steamytoy-auto-script` or `AUTO-GEN` stay recognised.
+  In steamylib every steamyscript shows its label with an icon: **bars** = made from the music. If that folder can't be written to, it goes to `%APPDATA%\steamytoy\auto-gen\`.
   In an Eagle library, a steamyscript you move to Eagle's trash no longer counts (the video shows *No script* again);
   after a sync steamytoy says how many are in the trash – *Eagle → Trash → Restore*, then *Resync library*, brings them
   back. Saving never writes into a trashed file.
@@ -346,6 +347,13 @@ steamyvibe switches to the connected toy type.
   under it **the steamyscript** (recipes, What it heard, Style, How it moves, What it listens to, Song parts, Groove, Hit
   shape), with Undo at the bottom. A funscript that plays as made shows *Make it your own* there instead: make a
   steamyscript for it, or change how the funscript plays.
+- **Deleting a steamyscript:** in its card, *More · file name, reset, delete* → *Delete this steamyscript*. It asks
+  first and never deletes for good: one in an Eagle library goes to **Eagle's trash** (Eagle has to be open), any other
+  to steamytoy's **deleted steamyscripts** folder. The video and its real funscript are never touched.
+- **Only the newest version stays:** making a new steamyscript for a video moves its older one (for the same kind of
+  toy) to the trash once the new one is saved.
+- **"Made with an older steamytoy":** when a newer steamytoy makes clearly better steamyscripts, older ones show this
+  in their card with a *Rebuild it* button – nothing changes by itself, and **Undo** brings the old one back.
 - **Hand-made steamyscripts:** a steamyscript written by hand (its file says so) shows *✍ Hand-made* at the top of the
   card – the settings are only where it started from. Changing one would rebuild it from the music, so steamytoy asks
   first (*Keep the hand-made one* / *Rebuild it from the music*); if you rebuild, a copy goes to steamytoy's folder
@@ -464,6 +472,7 @@ there is **steamytoy Pro**. **It is not a paid version:** it's free, it just isn
   goes down on each thrust in and up on each pull out, a vibrator pulses with every thrust.
 - **AI view:** the *🧠 AI view* button on the video draws boxes around what the AI sees, live. In the script view a
   coloured strip shows where in the video it saw what.
+- Pro's scripts are called **steamyproscripts** – bars icon: made from the music, hips icon: made from the action.
 - Pro has its own settings and library (it runs next to steamytoy) and a *Pro* mark in the title bar.
 
 ## Safety and stopping

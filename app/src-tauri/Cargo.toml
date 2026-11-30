@@ -1,6 +1,6 @@
 [package]
 name = "steamytoy"
-version = "0.28.7"
+version = "0.28.10"
 license = "MIT"
 authors = ["steamycorner"]
 description = "steamytoy – toy control, vibes and funscript player"

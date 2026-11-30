@@ -253,9 +253,9 @@ fn pair_eagle(lib: &Path, items: &[EagleItem], db: &Db, scan_gen: i64, all_video
     for vs in videos.values() {
         for v in vs.iter() {
             for kind in crate::autoscript::KINDS {
-                let sp = fb.join(crate::autoscript::file_name_for(&v.name, kind));
                 let list = autos.entry(v.id.clone()).or_default();
-                if sp.exists() && !list.iter().any(|x| x.0 == kind) {
+                if list.iter().any(|x| x.0 == kind) { continue; }
+                if let Some(sp) = crate::autoscript::file_names_for(&v.name, kind).into_iter().map(|n| fb.join(n)).find(|p| p.exists()) {
                     list.push((kind.to_string(), sp.to_string_lossy().into_owned()));
                 }
             }
@@ -320,10 +320,10 @@ pub fn autos_for_file(video: &Path) -> Vec<(String, String)> {
     let Some(stem) = video.file_stem().and_then(|s| s.to_str()) else { return vec![] };
     let fb = crate::autoscript::fallback_dir();
     crate::autoscript::KINDS.iter().filter_map(|kind| {
-        let name = crate::autoscript::file_name_for(stem, kind);
-        let next = video.with_file_name(&name);
-        let p = if next.exists() { next } else { fb.join(&name) };
-        p.exists().then(|| (kind.to_string(), p.to_string_lossy().into_owned()))
+        let names = crate::autoscript::file_names_for(stem, kind);
+        let p = names.iter().map(|n| video.with_file_name(n)).find(|p| p.exists())
+            .or_else(|| names.iter().map(|n| fb.join(n)).find(|p| p.exists()))?;
+        Some((kind.to_string(), p.to_string_lossy().into_owned()))
     }).collect()
 }
 
@@ -381,6 +381,34 @@ fn scan_folder(dir: &Path, db: &Db, scan_gen: i64, all_videos: bool, progress: P
 
 /// Counted while Eagle libraries are read (one scan at a time).
 static TRASHED_AUTOS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Delete a steamyscript – never for good: one in an Eagle library goes to Eagle's trash (Eagle must be open), any
+/// other moves to steamytoy's "deleted steamyscripts" folder. Returns "eagle" or the new path. Refuses anything
+/// that isn't a steamyscript (a real funscript is never touched).
+pub async fn delete_auto(path: &Path, bin: &Path) -> std::result::Result<String, String> {
+    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
+    if !path.is_file() { return Err("That steamyscript isn't there anymore.".into()); }
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    if !is_auto_script(path) || !crate::autoscript::base_name(stem).1 { let _ = &name; return Err("That isn't a steamyscript – nothing was deleted.".into()); }
+    if let Some(dir) = path.parent().filter(|d| d.extension().is_some_and(|e| e == "info")) {
+        let id = dir.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+        let body = serde_json::json!({ "itemIds": [id] });
+        let ok = match client().post(format!("{EAGLE}/api/item/moveToTrash")).json(&body).send().await {
+            Ok(r) => r.json::<Value>().await.ok().and_then(|v| v["status"].as_str().map(|s| s == "success")).unwrap_or(false),
+            Err(_) => return Err("Open Eagle first – this steamyscript is in your Eagle library and goes to Eagle's trash.".into()),
+        };
+        return if ok { Ok("eagle".into()) } else { Err("Eagle didn't take it – nothing was deleted.".into()) };
+    }
+    std::fs::create_dir_all(bin).map_err(|e| e.to_string())?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let to = bin.join(format!("{stamp} {name}"));
+    if std::fs::rename(path, &to).is_err() {
+        // another drive (a NAS): copy, then remove
+        std::fs::copy(path, &to).map_err(|e| e.to_string())?;
+        std::fs::remove_file(path).map_err(|e| e.to_string())?;
+    }
+    Ok(to.to_string_lossy().into_owned())
+}
 
 /// Is this file inside an Eagle item that's in Eagle's trash?
 pub fn in_eagle_trash(path: &Path) -> bool {
@@ -526,7 +554,9 @@ pub async fn resolve(path: &str, db: &Db) -> VideoInfo {
                 info.script_path = Some(item_file(lib, &s).to_string_lossy().into_owned());
                 info.script_source = if crate::autoscript::base_name(&s.name).1 { "auto".into() } else { "library".into() };
             } else {
-                let fb = crate::autoscript::fallback_dir().join(crate::autoscript::file_name(&it.name));
+                let fbd = crate::autoscript::fallback_dir();
+                let fb = crate::autoscript::file_names_for(&it.name, "any").into_iter().map(|n| fbd.join(n)).find(|p| p.exists())
+                    .unwrap_or_else(|| fbd.join(crate::autoscript::file_name(&it.name)));
                 if fb.exists() {
                     info.script_path = Some(fb.to_string_lossy().into_owned());
                     info.script_source = "auto".into();
@@ -615,7 +645,8 @@ pub async fn save_auto(video_path: &str, name: &str, actions: &[(f64, f64)], par
     use crate::autoscript::{fallback_dir, write_funscript, parse_name};
     // the version this is: for vibrators or for strokers (an older one without a kind stays as it is)
     let kind: &str = if params.toy == "stroke" || params.toy == "vibrate" { &params.toy } else { "any" };
-    let file_name = |n: &str| crate::autoscript::file_name_for(n, kind);
+    let engine = crate::autoscript::engine_word(params);
+    let file_name = |n: &str| crate::autoscript::file_name_new(n, engine, kind);
     let video = Path::new(video_path);
     // 1. re-save (only the same version – the other one gets its own file)
     if let Some(ex) = existing.filter(|e| {
@@ -639,13 +670,13 @@ pub async fn save_auto(video_path: &str, name: &str, actions: &[(f64, f64)], par
         write_funscript(&tmp, &it.name, actions, params)?;
         let mut final_path = tmp.to_string_lossy().into_owned();
         let mut place = "steamytoy's auto-gen folder (Eagle is closed)".to_string();
-        let script_name = crate::autoscript::script_name_for(&it.name, kind);
+        let script_name = crate::autoscript::script_name_new(&it.name, engine, kind);
         // your steamyscript folder in Eagle (0.25.2) – "steamyscripts", made if it isn't there
         let folder = eagle_target_folder(lib, auto_folder, &["steamyscripts", "steamyscript"], Some("steamyscripts"), &it.folders).await;
         let body = serde_json::json!({
             "path": tmp.to_string_lossy(),
             "name": script_name,
-            "tags": ["steamytoy-auto-script"],
+            "tags": [crate::autoscript::suffix()],
             "annotation": "Generated from the video's audio by steamytoy",
             "folderId": folder.unwrap_or_default(),
         });
@@ -787,7 +818,7 @@ mod tests {
 
         let (path, place) = save_auto(&video.to_string_lossy(), "clip", &acts, &p, None, &db, "").await.unwrap();
         assert_eq!(place, "next to the video");
-        assert!(path.ends_with(&format!("clip {}.funscript", crate::autoscript::suffix())), "{path}");
+        assert!(path.ends_with(&format!("clip {} beat.funscript", crate::autoscript::suffix())), "{path}");
         assert_eq!(crate::autoscript::read_params(Path::new(&path)).unwrap().depth, 0.9);
         let (found, auto) = script_for_file(&video).unwrap();
         assert!(auto && found.to_string_lossy() == path);
