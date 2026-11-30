@@ -2,6 +2,23 @@
 
 Newest first.
 
+## 0.28.18 — 2026-11-30
+
+- **Your styles keep all their settings** – after a restart a saved style only had its basic settings left (tempo, strength, frequencies …); song parts, groove, hit shape and layers were lost. They're kept now (styles saved before keep what they still have). Putting a style on a video also keeps the cuts steamytoy already found.
+
+## 0.28.17 — 2026-11-30
+
+- **The script view shows where 100 % is** – a faint line at the top, and a dashed *your max* line when your Strength or the toy's max vibration keeps it lower (a hit at 100 % used to look like 60 % without saying why).
+- **Favoriting in steamylib no longer opens another video** – the tiles re-sort right after the click, and a click in that moment could open the video that slid into the place. And while a steamyscript is still being made, opening another video asks first (it stops the making).
+
+## 0.28.16 — 2026-11-30
+
+- **Deleting a steamyscript in steamylib keeps you in steamylib** – if that video was open in the player, it used to jump to the player page. Now the video quietly switches to its funscript (or no script) in the background, at the same spot.
+
+## 0.28.15 — 2026-11-30
+
+- **The sidebar no longer jumps** – moving the mouse over a slider used to unfold its labels and push everything below it down, so the next slider ran away from the mouse (very noticeable with the Kick / Snare / Voices layers). The labels keep their space now and only fade in.
+
 ## 0.28.14 — 2026-11-30
 
 - **Seamless loops** – with *Loop the whole video* (R) on, the toy goes straight from the end back into the start. It used to hang for a moment at the loop point (a gap at the end, a glide at the start), which broke the feel of short looping PMVs.

@@ -4,6 +4,19 @@
 // ADDING A VERSION: put it on top – same version number as tauri.conf.json.
 // Texts with an apostrophe (it's) go in "double quotes". build.ps1 checks this file and stops if it's broken.
 const WHATS_NEW = [
+    { v: '0.28.18', date: '2026-11-30', notify: false, items: [
+        "Your styles keep all their settings after a restart – song parts, groove, hit shape and layers too.",
+    ] },
+    { v: '0.28.17', date: '2026-11-30', notify: false, items: [
+        "The script view shows where 100 % is, and a dashed “your max” line when Strength or the toy's max keeps it lower.",
+        "Favoriting in steamylib no longer opens another video; opening one while a steamyscript is being made asks first.",
+    ] },
+    { v: '0.28.16', date: '2026-11-30', notify: false, items: [
+        "Deleting a steamyscript in steamylib (right-click) keeps you in steamylib – it no longer jumps to the player.",
+    ] },
+    { v: '0.28.15', date: '2026-11-30', notify: false, items: [
+        "The sidebar no longer jumps when the mouse moves over a slider – the sliders stay where they are.",
+    ] },
     { v: '0.28.14', date: '2026-11-30', notify: false, items: [
         "Seamless loops: with Loop the whole video on, the toy goes straight from the end into the start.",
     ] },

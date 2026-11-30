@@ -791,10 +791,15 @@ pub struct StyleSettings {
     pub evenness: f64,
     pub freq_lo: f64,
     pub freq_hi: f64,
+    /// everything else the panel saves with a style – song parts, groove, hit shape, layers … (0.28.18: they were
+    /// dropped here on every save, so a style came back after a restart with only the eight settings above). Checked
+    /// in `clean_settings`: short lower-case names, numbers in range, on / off, short words.
+    #[serde(flatten)]
+    pub extra: std::collections::BTreeMap<String, serde_json::Value>,
 }
 impl Default for StyleSettings {
     fn default() -> Self {
-        Self { shape: "rhythm".into(), sensitivity: 0.5, density: 0.5, depth: 1.0, floor: 0.0, evenness: 0.3, freq_lo: 20.0, freq_hi: 200.0 }
+        Self { shape: "rhythm".into(), sensitivity: 0.5, density: 0.5, depth: 1.0, floor: 0.0, evenness: 0.3, freq_lo: 20.0, freq_hi: 200.0, extra: Default::default() }
     }
 }
 
@@ -922,6 +927,19 @@ impl Style {
         s.evenness = unit(s.evenness, def.evenness);
         s.freq_lo = if s.freq_lo.is_finite() { s.freq_lo.clamp(20.0, 3200.0) } else { def.freq_lo };
         s.freq_hi = if s.freq_hi.is_finite() { s.freq_hi.clamp(s.freq_lo * 1.25, 4000.0) } else { def.freq_hi.max(s.freq_lo * 1.25) };
+        // the rest: a name of a–z, 0–9, _ (≤ 32), and a number (kept within ±10000), on / off or a short word – no more
+        // than 100 of them; anything else a file brought along is dropped
+        let word = |x: &str, n: usize| !x.is_empty() && x.len() <= n && x.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+        s.extra.retain(|k, v| word(k, 32) && match v {
+            serde_json::Value::Number(n) => n.as_f64().is_some_and(|x| x.is_finite()),
+            serde_json::Value::Bool(_) => true,
+            serde_json::Value::String(t) => word(t, 24),
+            _ => false,
+        });
+        for v in s.extra.values_mut() {
+            if let Some(x) = v.as_f64() { *v = serde_json::json!(x.clamp(-10000.0, 10000.0)); }
+        }
+        while s.extra.len() > 100 { let k = s.extra.keys().next_back().cloned().unwrap(); s.extra.remove(&k); }
     }
 
     /// Read a shared style file (checked).
@@ -953,6 +971,22 @@ impl Style {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_style_keeps_all_its_settings() {
+        // saved in the settings and read back (a restart): the song parts, groove and hit shape stay
+        let j = serde_json::json!({ "steamytoy_style": 1, "name": "Hard drops", "made_for": "vibrate",
+            "settings": { "shape": "rhythm", "sensitivity": 0.5, "density": 0.7, "depth": 1.0, "floor": 0.0, "evenness": 0.2, "freq_lo": 20.0, "freq_hi": 200.0,
+                "mix_drop": 1.4, "drop_impact": "slam", "accent": 0.6, "layers": true, "Bad Key": 3, "breaks": "<script>", "nested": { "a": 1 } } });
+        let s: Style = serde_json::from_value(j).unwrap();
+        let back: Style = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back.settings.extra.get("mix_drop").and_then(|v| v.as_f64()), Some(1.4));
+        assert_eq!(back.settings.extra.get("drop_impact").and_then(|v| v.as_str()), Some("slam"));
+        assert_eq!(back.settings.extra.get("layers").and_then(|v| v.as_bool()), Some(true));
+        // a shared file: the junk goes
+        let c = back.cleaned();
+        assert!(c.settings.extra.contains_key("accent") && !c.settings.extra.contains_key("Bad Key") && !c.settings.extra.contains_key("breaks") && !c.settings.extra.contains_key("nested"));
+    }
 
     #[test]
     fn style_files() {

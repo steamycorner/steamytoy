@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "steamytoy",
-  "version": "0.28.14",
+  "version": "0.28.18",
   "identifier": "com.steamycorner.steamytoy",
   "build": {
     "frontendDist": "../src"

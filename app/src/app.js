@@ -1364,7 +1364,7 @@ function renderLibrary() {
         + section(`${icon('i-star')}Favorites`, favs, 'favs') + section(favs.length || cw.length ? 'All videos' : '', rest, 'rest');
     $$('#grid .tile').forEach(t => {
         const row = () => lib.find(r => r.id === +t.dataset.id);
-        t.onclick = () => openVideo({ id: +t.dataset.id, resume: t.dataset.resume === '1' });
+        t.onclick = () => { if (performance.now() - libResortAt < 600) return; openVideo({ id: +t.dataset.id, resume: t.dataset.resume === '1' }); };
         t.querySelector('.fav').onclick = e => { e.stopPropagation(); toggleFav(row()); };
         t.querySelector('.more').onclick = e => { e.stopPropagation(); openTileMenu(row(), e.currentTarget); };
         t.addEventListener('contextmenu', e => { e.preventDefault(); openTileMenu(row(), t, e); });
@@ -1790,6 +1790,9 @@ function grabFrame(path, row) {
 }
 
 // favorites (kept in library.db, survive resyncs and restarts)
+// when a favorite re-sorts the library, the tiles move under the mouse – a click in that moment opened the video that
+// slid into the place (and stopped the steamyscript being made for the open one) (0.28.17)
+let libResortAt = 0;
 async function toggleFav(row) {
     const key = row?.key ?? cur?.info?.key;
     if (!key) return;
@@ -1798,6 +1801,7 @@ async function toggleFav(row) {
         await invoke('set_fav', { key, on });
         lib.filter(r => r.key === key).forEach(r => r.fav = on);
         if (cur?.info?.key === key) { cur.fav = on; $('#np-fav').classList.toggle('on', on); }
+        libResortAt = performance.now();
         renderLibrary();
     } catch (e) { fail(e); }
 }
@@ -1936,6 +1940,7 @@ async function confirmLeaveAuto() {
     if (typeof edConfirmLeave === 'function' && !(await edConfirmLeave())) return false;
     // the steamyscript saves itself: a change still waiting is saved right now, nothing to ask
     if (cur?.auto && cur.dirty && cur.autoPath) { await autoSave(false, true); return true; }
+    if (auFlow && cur?.auto) return askStopMaking();
     if (!cur?.auto || !cur.dirty) return true;
     return new Promise(resolve => {
         const box = $('#unsaved'), c = cur;
@@ -1982,7 +1987,7 @@ async function openVideo(arg) {
         $('#nowplaying').innerHTML = `<span class="dim">Now playing</span>&nbsp; ${esc(o.info.name)}`;
         $('#np-fav').classList.toggle('on', !!o.fav);
         renderScriptInfo(); renderFine();
-        show('fun');
+        if (!arg.stay) show('fun');   // (stay: reopened in the background – e.g. its steamyscript deleted in steamylib)
         if (o.error) toast(o.error, 5000);
         const row = lib.find(r => r.id === o.info.id); if (row) { row.plays++; }
         // steamyscript: an existing one can be tuned; no script at all → the sidebar asks (nothing starts by itself)
@@ -2188,6 +2193,9 @@ function bindAP(P) {
     $('#ap-layers').onclick = e => { e.preventDefault(); if (!P()) return; P().layers = !apGet(P(), 'layers'); autoTune(); };
 }
 const STYLE_KEYS = ['shape', 'sensitivity', 'density', 'depth', 'floor', 'evenness', 'freq_lo', 'freq_hi', ...Object.keys(AP_DEF)];
+/** what a video's steamyscript knows besides its settings (the cuts it found …) – kept when a style is put on it
+ *  (0.28.18: a style replaced everything, and the cuts had to be looked for again) */
+const analysisOf = p => Object.fromEntries(Object.entries(p || {}).filter(([k]) => !STYLE_KEYS.includes(k) && k !== 'handmade' && k !== 'auto_recipe'));
 const myStyles = () => (Array.isArray(S?.auto_styles) ? S.auto_styles : (S.auto_styles = []));
 const styleOf = p => Object.fromEntries(STYLE_KEYS.map(k => [k, p[k]]));
 const defaultStyleFor = toy => { const n = S?.auto_style_default?.[toy]; return n ? myStyles().find(s => s.name === n) : null; };
@@ -2326,6 +2334,29 @@ async function decodeInWindow(path, progress) {
 // what steamytoy is doing for the steamyscript: with a progress (prog 0…1) the big "busy" panel shows – with
 // the steps of the whole job (auFlow) ticked off – and a badge on the video; without, the result line
 let auFlow = null, stageBusyT = null;
+/** a steamyscript is being made for the open video and another one is about to open: ask – it stops the making
+ *  (0.28.17; the same window as "Save the changes?", with its own words) */
+function askStopMaking() {
+    return new Promise(resolve => {
+        const box = $('#unsaved'), c = cur, h = box.querySelector('.s-title-sm');
+        const old = [h.textContent, $('#uns-discard').textContent, $('#uns-cancel').textContent];
+        h.textContent = 'Stop making the steamyscript?';
+        $('#uns-t').textContent = `steamytoy is still making the steamyscript for “${c.info?.name || 'this video'}”. Opening another video stops it – you can make it again later.`;
+        $('#uns-discard').textContent = 'Stop it and open'; $('#uns-cancel').textContent = 'Keep making it';
+        $('#uns-save').classList.add('hidden');
+        box.classList.add('on');
+        const done = v => {
+            box.classList.remove('on'); document.removeEventListener('keydown', keys, true);
+            [h.textContent, $('#uns-discard').textContent, $('#uns-cancel').textContent] = old; $('#uns-save').classList.remove('hidden');
+            resolve(v);
+        };
+        const keys = e => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+        document.addEventListener('keydown', keys, true);
+        $('#uns-discard').onclick = () => done(true);
+        $('#uns-cancel').onclick = () => done(false);
+        $('#uns-cancel').focus();
+    });
+}
 const AU_STEPS = { read: 'Reading the sound', look: 'Watching the whole video', beat: 'Finding the beat and the parts', save: 'Saving it next to the video' };
 function auStatus(html, prog = null) {
     const busy = prog != null;
@@ -2676,7 +2707,7 @@ function renderOwnStyles() {
         const got = await pickVersion(s, autoKindNow()); if (!got) return;
         s = got.style;
         cur.autoBase = s.name;
-        cur.auto = { ...got.settings, toy: cur.auto.toy, bands: cur.auto.bands, edge: !!cur.auto.edge }; autoTune();
+        cur.auto = { ...analysisOf(cur.auto), ...AP_DEF, ...got.settings, toy: cur.auto.toy, bands: cur.auto.bands, edge: !!cur.auto.edge }; autoTune();
         applyStyleHelper(s);
     });
 }
@@ -2770,7 +2801,7 @@ async function importStyle(path = null) {
             const got = await pickVersion(st, autoKindNow());
             if (!got) { renderAuto(); toast(`Imported “${st.name}” – it's in your styles, not used for this video`, 5000); return; }
             applyStyleHelper(got.style); cur.autoBase = got.style.name;
-            cur.auto = { ...got.settings, toy: cur.auto.toy, bands: cur.auto.bands }; autoTune(); toast(`Imported “${st.name}” and used its ${KIND_WORD[autoKindNow()]} version for this video`);
+            cur.auto = { ...analysisOf(cur.auto), ...AP_DEF, ...got.settings, toy: cur.auto.toy, bands: cur.auto.bands }; autoTune(); toast(`Imported “${st.name}” and used its ${KIND_WORD[autoKindNow()]} version for this video`);
         } else { applyStyleHelper(st); }
         if (!cur?.auto) {
             renderAuto(); toast(`Imported “${st.name}” – it's in your styles (steamyscript panel)`, 5000);
@@ -3115,7 +3146,7 @@ function bindAuto() {
     const P = () => cur?.auto;
     $$('#au-styles button').forEach(b => b.onclick = () => {
         if (!P() || !AUTO_STYLES[b.dataset.s]) return;
-        cur.auto = { ...AUTO_STYLES[b.dataset.s], toy: cur.auto.toy || '', edge: !!cur.auto.edge }; autoTune();
+        cur.auto = { ...analysisOf(cur.auto), ...AP_DEF, ...AUTO_STYLES[b.dataset.s], toy: cur.auto.toy || '', edge: !!cur.auto.edge }; autoTune();
     });
     $$('#au-pre button').forEach(b => b.onclick = () => { if (!P()) return; P().freq_lo = +b.dataset.lo; P().freq_hi = +b.dataset.hi; autoTune(); });
     $$('#au-shape button').forEach(b => b.onclick = () => { if (!P()) return; P().shape = b.dataset.v; autoTune(); });
@@ -3213,7 +3244,8 @@ function bindAuto() {
             const where = await invoke('autogen_delete', { key: t.key, path: t.path });
             toast(where === 'eagle' ? 'Deleted – it’s in Eagle’s trash' : 'Deleted – it’s in steamytoy’s “deleted steamyscripts” folder', 4000);
             // the video is open with this steamyscript: open it again without it
-            if (cur?.info?.id === t.id && cur.autoPath && cur.autoPath.toLowerCase() === t.path.toLowerCase()) await openVideo({ id: t.id });
+            // (from steamylib's right-click menu: in the background, where it was – the page stays on steamylib)
+            if (cur?.info?.id === t.id && cur.autoPath && cur.autoPath.toLowerCase() === t.path.toLowerCase()) await openVideo({ id: t.id, at: video().currentTime || 0, stay: !$('#v-fun').classList.contains('on') });
             loadLibrary().catch(() => {});
         } catch (e) { fail(e); }
     };
@@ -4585,6 +4617,22 @@ function drawScriptView() {
             g.beginPath(); let pen = false;
             lv.forEach(([tt, l]) => { if (l < .005) { pen = false; return; } pen ? g.lineTo(X(tt), Y(l * 100)) : g.moveTo(X(tt), Y(l * 100)); pen = true; });
             g.strokeStyle = both ? '#b58cff' : spd ? '#39f3ff' : '#ff3df2'; g.lineWidth = 1.8 * dpr; g.stroke();
+        }
+        // 100 % and the most it really plays here (Strength × the toy's max vibration) – the area can't go higher, and a
+        // script hit at 100 % looked like 60 % without saying why (0.28.17)
+        {
+            const real = Math.min(tset().max_vibe ?? 1, cur.settings?.strength ?? .8);
+            g.font = `${9.5 * dpr}px Segoe UI, sans-serif`; g.textAlign = 'right';
+            const y100 = Math.round(Y(100)) + .5;
+            g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 1 * dpr; g.beginPath(); g.moveTo(0, y100); g.lineTo(w, y100); g.stroke();
+            g.fillStyle = 'rgba(255,255,255,.4)'; g.fillText('100 %', w - 6 * dpr, y100 + 11 * dpr);
+            if (real < .995) {
+                const y = Math.round(Y(real * 100)) + .5, st = cur.settings?.strength ?? .8, mx = tset().max_vibe ?? 1;
+                g.save(); g.setLineDash([2 * dpr, 4 * dpr]); g.strokeStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); g.restore();
+                g.fillStyle = 'rgba(255,255,255,.6)';
+                g.fillText(`your max ${Math.round(real * 100)} % · ${st <= mx ? `Strength ${Math.round(st * 100)} %` : `toy max ${Math.round(mx * 100)} %`}`, w - 6 * dpr, y - 4 * dpr);
+            }
+            g.textAlign = 'left';
         }
         // Quiet below: a dashed line where the toy switches off
         const qb = cur.settings?.quiet_below || 0;

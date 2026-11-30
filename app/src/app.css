@@ -236,8 +236,10 @@ label.s-switch { user-select: none; }
 .fun-left { border-right: 1px solid var(--s-line); overflow: auto; }
 .fun-left > .side-lock { padding: 14px; }
 /* quieter small print: a slider's end labels show while the mouse is on it; explanations smaller and dimmer */
-.fun-left .au-sl .au-ends { opacity: 0; max-height: 0; overflow: hidden; transition: opacity .15s, max-height .15s; }
-.fun-left .au-sl:hover .au-ends, .fun-left .au-sl:focus-within .au-ends { opacity: 1; max-height: 20px; }
+/* a slider's end labels keep their space and only fade in – unfolding them on hover pushed everything below down
+   and the sliders ran away from the mouse (0.28.15) */
+.fun-left .au-sl .au-ends { opacity: 0; transition: opacity .15s; }
+.fun-left .au-sl:hover .au-ends, .fun-left .au-sl:focus-within .au-ends { opacity: 1; }
 .fun-left .au-spec-help, .fun-left .au-h .q { font-size: 10.5px; color: var(--s-dim); opacity: .8; }
 .fun-left .field .top .note, .fun-left .hint { font-size: 11px; color: var(--s-dim); }
 .fun-left .au-step { padding-top: 20px; }
@@ -1315,8 +1317,8 @@ html, body { overscroll-behavior: none; }
 .b2-lockslot { margin: 10px 0 0; }
 #v-fun.notoy .b2-pane > section, #v-fun.notoy #fsec-auto { opacity: .3; pointer-events: none; user-select: none; }
 /* the left sidebar's card styles, for the same cards in the panel */
-.b2-pane .au-sl .au-ends { opacity: 0; max-height: 0; overflow: hidden; transition: opacity .15s, max-height .15s; }
-.b2-pane .au-sl:hover .au-ends, .fun-left .au-sl:focus-within .au-ends { opacity: 1; max-height: 20px; }
+.b2-pane .au-sl .au-ends { opacity: 0; transition: opacity .15s; }
+.b2-pane .au-sl:hover .au-ends, .b2-pane .au-sl:focus-within .au-ends { opacity: 1; }
 .b2-pane .au-spec-help, .fun-left .au-h .q { font-size: 10.5px; color: var(--s-dim); opacity: .8; }
 .b2-pane .field .top .note, .fun-left .hint { font-size: 11px; color: var(--s-dim); }
 .b2-pane .au-step { padding-top: 20px; }
