@@ -749,7 +749,7 @@ html, body { overscroll-behavior: none; }
 .thumb .mark.auto svg { color: var(--s-magenta); }
 /* 0.28.10: what a steamyscript is – bars = from the music, hips = from the action; steamy<b>pro</b>script in Pro */
 .mark.auto .sk-n, .mark .also .sk-n, #au-name .sk-n { white-space: nowrap; }
-.mark .sk-ic, #au-name .sk-ic { width: 13px; height: 13px; flex: none; }
+.mark .sk-ic, #au-name .sk-ic { width: 13px; height: 13px; flex: none; display: inline-flex; } .mark .sk-ic svg, #au-name .sk-ic svg { width: 13px; height: 13px; }
 .mark.auto.grind { border-color: #ffb547 !important; } .mark.auto.grind .sk-ic, .mark .also .sk-ic.g { color: #ffb547 !important; }
 .mark.auto.pro { border: 1px solid transparent !important; background: linear-gradient(rgba(5,4,7,.9), rgba(5,4,7,.9)) padding-box, linear-gradient(90deg, #ffb547, #ff3df2) border-box !important; }
 .sk-n b { font-weight: inherit; background: linear-gradient(90deg, #ffb547, #ff3df2); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -886,6 +886,9 @@ html, body { overscroll-behavior: none; }
 .tilemenu > button { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 10px; background: none; border: 0; color: var(--s-fg); font: 500 12.5px var(--s-font); text-align: left; cursor: pointer; }
 .tilemenu > button:hover { background: var(--s-card-hover); color: #fff; }
 .tilemenu > button svg { color: var(--s-fg-2); }
+.tilemenu .tm-sep { height: 1px; margin: 4px 6px; background: var(--s-line, rgba(255,255,255,.08)); }
+.tilemenu > button.tm-del:hover { color: #ff6b8b; } .tilemenu > button.tm-del:hover svg { color: #ff6b8b; }
+.tilemenu .tm-k { color: var(--s-fg-2); font-weight: 400; margin-left: 4px; }
 .tagedit { display: grid; gap: 8px; padding: 9px; width: 300px; }
 .tagedit .row { display: flex; }
 .queuebox { top: calc(100% + 6px); right: 0; width: 360px; padding: 12px; display: grid; gap: 10px; }

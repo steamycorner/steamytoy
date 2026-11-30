@@ -519,8 +519,6 @@ const LEGACY_SUFFIXES: [&str; 4] = ["steamyscript", "steamyproscript", "steamyto
 pub const OLD_DEFAULT_SUFFIX: &str = "steamytoy-auto-script";
 
 /// How a steamyscript was made, as the word in its file name: "beat" (from the music) or "grind" (from the action).
-pub fn engine_word(p: &AutoParams) -> &'static str { engine_word_of(p) }
-fn engine_word_of(_p: &AutoParams) -> &'static str { "beat" }
 
 /// (current name, every name ever used) – set from the settings at start and on every change.
 static SUFFIXES: std::sync::RwLock<(String, Vec<String>)> = std::sync::RwLock::new((String::new(), Vec::new()));
@@ -555,16 +553,17 @@ pub fn script_name(video_name: &str) -> String {
     format!("{video_name} {}", suffix())
 }
 
-/// A new steamyscript's name: "Clip", "beat", "stroke" → "Clip steamyscript beat stroke" ("any" → without the toy)
-pub fn script_name_new(video_name: &str, engine: &str, kind: &str) -> String {
+/// A new steamyscript's name: "Clip", "stroke" → "Clip steamyscript stroke" ("any" → without the toy). 0.28.13: no
+/// word for how it was made any more (one way per app) – "… beat / grind / gen …" from before stay recognised.
+pub fn script_name_new(video_name: &str, kind: &str) -> String {
     match kind_word(kind) {
-        Some(w) => format!("{} {engine} {w}", script_name(video_name)),
-        None => format!("{} {engine}", script_name(video_name)),
+        Some(w) => format!("{} {w}", script_name(video_name)),
+        None => script_name(video_name),
     }
 }
 
-pub fn file_name_new(video_name: &str, engine: &str, kind: &str) -> String {
-    format!("{}.funscript", script_name_new(video_name, engine, kind))
+pub fn file_name_new(video_name: &str, kind: &str) -> String {
+    format!("{}.funscript", script_name_new(video_name, kind))
 }
 
 /// Every file name a video's steamyscript of this kind can have – the current name first, then the other build's and
@@ -576,7 +575,7 @@ pub fn file_names_for(video_name: &str, kind: &str) -> Vec<String> {
     for l in LEGACY_SUFFIXES { if !sufs.iter().any(|s| s.eq_ignore_ascii_case(l)) { sufs.push(l.to_string()); } }
     let kw = kind_word(kind).map(|w| format!(" {w}")).unwrap_or_default();
     let mut out = vec![];
-    for s in &sufs { for e in ["beat", "grind", ""] {
+    for s in &sufs { for e in ["", "beat", "grind", "gen"] {
         let e = if e.is_empty() { String::new() } else { format!(" {e}") };
         out.push(format!("{video_name} {s}{e}{kw}.funscript"));
     } }
@@ -627,7 +626,7 @@ pub fn parse_name(script_stem: &str) -> (&str, Option<&'static str>) {
 /// "Clip steamyscript beat" / "Clip steamyscript" → ("Clip", true) – the word for how it was made is optional
 fn base_name_engine(stem: &str) -> (&str, bool) {
     let lower = stem.to_lowercase();
-    for w in [" beat", " grind"] {
+    for w in [" beat", " grind", " gen"] {
         if lower.ends_with(w) && stem.is_char_boundary(stem.len() - w.len()) {
             if let (base, true) = base_name_plain(&stem[..stem.len() - w.len()]) { return (base, true); }
         }
@@ -1141,11 +1140,12 @@ mod tests {
         assert_eq!(base_name("Clip older name"), ("Clip", true));
         assert_eq!(base_name("Clip"), ("Clip", false));
         // the two versions: for vibrators and for strokers
-        assert_eq!(script_name_new("Clip", "beat", "vibrate"), "Clip my vibes beat vibe");
-        assert_eq!(script_name_new("Clip", "grind", "stroke"), "Clip my vibes grind stroke");
-        assert_eq!(script_name_new("Clip", "beat", "any"), "Clip my vibes beat");
+        assert_eq!(script_name_new("Clip", "vibrate"), "Clip my vibes vibe");
+        assert_eq!(script_name_new("Clip", "stroke"), "Clip my vibes stroke");
+        assert_eq!(script_name_new("Clip", "any"), "Clip my vibes");
         // 0.28.10: who made it and how – all recognised, also the other build's and the older names
         assert_eq!(parse_name("Clip steamyscript beat vibe"), ("Clip", Some("vibrate")));
+        assert_eq!(parse_name("Clip steamyproscript gen vibe"), ("Clip", Some("vibrate")));   // 0.28.12: made in one tab
         assert_eq!(parse_name("Clip steamyproscript grind stroke"), ("Clip", Some("stroke")));
         assert_eq!(parse_name("Clip steamyproscript beat"), ("Clip", Some("any")));
         assert_eq!(parse_name("Beat it steamyscript beat vibe"), ("Beat it", Some("vibrate")));

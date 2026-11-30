@@ -241,6 +241,9 @@ struct Player {
     synced_at: Instant,
     rate: f64,
     params: VideoSettings,
+    /// the video repeats (its length in ms, 0 = it doesn't): the script time goes round in a circle – no gap at the
+    /// end, no "seek" at the start (a loop PMV hung for a moment there and broke the loop feel)
+    loop_ms: f64,
     last_seg: Option<usize>,
     smoothed: f64,
     /// "close call": the toy calms down for a while, then comes back in
@@ -614,6 +617,7 @@ impl Engine {
             synced_at: Instant::now(),
             rate: 1.0,
             params,
+            loop_ms: 0.0,
             last_seg: None,
             smoothed: 0.0,
             calm: None,
@@ -672,14 +676,18 @@ impl Engine {
         }
     }
 
-    pub fn player_sync(&self, playing: bool, media_ms: f64, rate: f64) {
+    pub fn player_sync(&self, playing: bool, media_ms: f64, rate: f64, loop_ms: f64) {
         let mut seek_to: Option<f64> = None;
         let ts = self.toys.active_settings();
         {
             let mut g = self.player.lock();
             let Some(p) = g.as_mut() else { return };
             let predicted = p.media_ms + if p.playing { p.synced_at.elapsed().as_secs_f64() * 1000.0 * p.rate } else { 0.0 };
-            if (predicted - media_ms).abs() > 250.0 || playing != p.playing {
+            // a repeating video: back at the start isn't a jump (the distance the short way round the circle)
+            let mut off = (predicted - media_ms).abs();
+            if loop_ms > 0.0 { off = off.rem_euclid(loop_ms); off = off.min(loop_ms - off); }
+            p.loop_ms = loop_ms.max(0.0);
+            if off > 250.0 || playing != p.playing {
                 p.last_seg = None;
                 if playing {
                     seek_to = Some(media_ms - p.params.offset_ms as f64 - ts.latency_ms as f64);
@@ -1030,7 +1038,14 @@ impl Engine {
     /// Negative values make the toy act earlier.
     fn script_time(p: &Player, toy_latency_ms: i32) -> f64 {
         let media = p.media_ms + p.synced_at.elapsed().as_secs_f64() * 1000.0 * p.rate;
-        media - p.params.offset_ms as f64 - toy_latency_ms as f64
+        Self::wrap(p, media - p.params.offset_ms as f64 - toy_latency_ms as f64)
+    }
+    /// a repeating video: the script time round the circle, and never outside the script (its first … last point)
+    fn wrap(p: &Player, t: f64) -> f64 {
+        if p.loop_ms <= 0.0 { return t; }
+        let t = t.rem_euclid(p.loop_ms);
+        let (first, last) = (p.script.actions.first().map(|a| a.0).unwrap_or(0.0), p.script.duration_ms());
+        t.clamp(first, last.max(first))
     }
 
     fn tick_script_vibe(&self, now: Instant) {
@@ -1039,7 +1054,7 @@ impl Engine {
         let v = {
             let mut g = self.player.lock();
             let Some(p) = g.as_mut() else { return };
-            let t = Self::script_time(p, lat) + VIBE_LOOKAHEAD_MS;
+            let t = Self::wrap(p, Self::script_time(p, lat) + VIBE_LOOKAHEAD_MS);
             let first = p.script.actions[0].0;
             let last = p.script.duration_ms();
             let raw = if t < first || t > last {
@@ -1333,6 +1348,29 @@ pub fn stroker_points_with(pts: &[(f64, f64)], turn: f64) -> Vec<(f64, f64)> {
         out.push((pts[i].0, pts[i].1, turn[i]));
     }
     out.into_iter().map(|(t, p, _)| (t, p)).collect()
+}
+
+#[cfg(test)]
+mod loop_tests {
+    use super::*;
+    fn player(loop_ms: f64) -> Player {
+        let script = Funscript::from_actions(vec![(20.0, 0.0), (500.0, 100.0), (980.0, 0.0)]);
+        Player { speed_ref: 1.0, range: (0.0, 100.0), shaped: script.clone(), script, playing: true, media_ms: 0.0, synced_at: Instant::now(),
+                 rate: 1.0, params: VideoSettings::default(), loop_ms, last_seg: None, smoothed: 0.0, calm: None }
+    }
+    #[test]
+    fn a_repeating_video_goes_round_in_a_circle() {
+        let p = player(1000.0);
+        // just past the end: the next round's start, not a gap
+        assert!((Engine::wrap(&p, 1500.0) - 500.0).abs() < 0.01);
+        // the toy's timing pulls it before 0: the end of the round before
+        assert!((Engine::wrap(&p, -100.0) - 900.0).abs() < 0.01);
+        // between the last point and the end (and before the first): held at the script's edge, never "nothing"
+        assert_eq!(Engine::wrap(&p, 995.0), 980.0);
+        assert_eq!(Engine::wrap(&p, 5.0), 20.0);
+        // no repeat: as it is
+        assert_eq!(Engine::wrap(&player(0.0), 1500.0), 1500.0);
+    }
 }
 
 #[cfg(test)]

@@ -1396,7 +1396,7 @@ function scriptLook(path, engine) {
 const scriptWord = () => PRO_APP() ? 'steamyproscript' : 'steamyscript';
 /** the label: icon + name (steamy<b>pro</b>script in Pro) */
 function scriptBadge(look) {
-    return `<svg class="i sk-ic"><use href="#${look.grind ? 'i-grind' : 'i-beat'}"/></svg>${look.pro ? '<span class="sk-n">steamy<b>pro</b>script</span>' : '<span class="sk-n">steamyscript</span>'}`;
+    return `<span class="sk-ic">${CAPSULE_SVG}</span>${look.pro ? '<span class="sk-n">steamy<b>pro</b>script</span>' : '<span class="sk-n">steamyscript</span>'}`;
 }
 function scriptMark(r) {
     if (!r.script_path) return '<span class="mark none" title="No funscript yet – open it and steamytoy offers to make a steamyscript">No script</span>';
@@ -1410,7 +1410,7 @@ function scriptMark(r) {
         const says = ['vibrate', 'stroke'].map(k => `${k === 'vibrate' ? 'Vibrators' : 'Strokers'}: ${have.includes(k) ? 'made' : old ? 'uses the older steamyscript' : 'not made yet'}`).join(' · ');
         const fits = have.includes(want) ? '' : ` – none for your ${want === 'stroke' ? 'stroker' : 'vibrator'} yet, open the video to make it`;
         const lk = scriptLook((r.auto_paths || '').split('|')[0]);
-        return `<span class="mark auto${lk.grind ? ' grind' : ''}${lk.pro ? ' pro' : ''}" title="${lk.pro ? 'steamyproscript' : 'steamyscript'} – made ${lk.grind ? 'from the action' : 'from the music'}. ${says}${fits}">${scriptBadge(lk)}<span class="ak">${ic('vibrate')}${ic('stroke')}</span></span>`;
+        return `<span class="mark auto${lk.pro ? ' pro' : ''}" title="${lk.pro ? 'steamyproscript' : 'steamyscript'} – made by steamytoy. ${says}${fits}">${scriptBadge(lk)}<span class="ak">${ic('vibrate')}${ic('stroke')}</span></span>`;
     }
     if (hasSteamy(r)) { const lk = scriptLook((r.auto_paths || '').split('|')[0]); return `<span class="mark real" title="Has its own funscript and a ${lk.pro ? 'steamyproscript' : 'steamyscript'} – open it to choose which one plays">${icon('i-wave')}Funscript<span class="also">+ ${scriptBadge(lk)}</span></span>`; }
     return `<span class="mark real" title="Has its own funscript">${icon('i-wave')}Funscript</span>`;
@@ -1571,6 +1571,17 @@ function renderLibFilters() {
     $$('#lib-filters .chips button').forEach(b => b.onclick = () => { libF[b.dataset.k] = b.dataset.v; saveLibView(); renderLibrary(); });
     $('#lf-clear') && ($('#lf-clear').onclick = () => { libF = { ...libF, len: '', int: '', tag: '' }; saveLibView(); renderLibrary(); });
 }
+/** "Delete this steamyscript?" – from its card or the library's right-click menu. t = { key, id, path } */
+let delTarget = null;
+function askDeleteAuto(t) {
+    delTarget = t;
+    $('#del-ask-h').textContent = `Delete this ${scriptLook(t.path).pro ? 'steamyproscript' : 'steamyscript'}?`;
+    const inEagle = /\.info[\\/][^\\/]+$/i.test(t.path);
+    $('#del-ask-t').innerHTML = `<b>${esc(t.path.split(/[\\/]/).pop())}</b> will be removed. ` + (inEagle
+        ? 'It goes to <b>Eagle’s trash</b> – restore it there if you change your mind (Eagle has to be open).'
+        : 'It moves to steamytoy’s <b>deleted steamyscripts</b> folder – you can get it back from there.');
+    $('#del-ask').classList.add('on');
+}
 function openTileMenu(r, anchor, ev) {
     if (!r) return;
     const m = $('#tilemenu');
@@ -1581,17 +1592,26 @@ function openTileMenu(r, anchor, ev) {
         <button data-a="queue">${icon('i-plus')}${inQ ? 'Already in the queue' : 'Add to the queue'}</button>
         <button data-a="tags">${icon('i-tag')}Tags…</button>
         <button data-a="hide">${icon(r.hidden ? 'i-eye' : 'i-eyeoff')}${r.hidden ? 'Show in the library again' : 'Hide from the library'}</button>`;
+    // its steamyscripts: delete one right here (asks first, like in its card)
+    const autos = (r.auto_paths || '').split('|').filter(Boolean);
+    if (autos.length) m.innerHTML += '<i class="tm-sep"></i>' + autos.map((pth, i) => {
+        const lk = scriptLook(pth), nm = pth.split(/[\\/]/).pop().toLowerCase();
+        const toy = /(^| )stroke( |\.)/.test(nm) ? 'stroke' : /(^| )vibe( |\.)/.test(nm) ? 'vibe' : '';
+        const what = autos.length > 1 && toy ? ` <span class="tm-k">${toy}</span>` : '';
+        return `<button class="tm-del" data-a="del" data-i="${i}">${icon('i-trash')}<span>Delete ${lk.pro ? 'steamyproscript' : 'steamyscript'}${what}…</span></button>`;
+    }).join('');
     closePops(m);
     m.classList.remove('hidden');
     const b = ev ? { left: ev.clientX, bottom: ev.clientY } : anchor.getBoundingClientRect();
     m.style.left = Math.min(b.left, innerWidth - m.offsetWidth - 8) + 'px';
     m.style.top = Math.min(b.bottom + 4, innerHeight - m.offsetHeight - 8) + 'px';
-    $$('button', m).forEach(x => x.onclick = () => tileAction(r, x.dataset.a));
+    $$('button', m).forEach(x => x.onclick = () => tileAction(r, x.dataset.a, autos[+x.dataset.i]));
 }
-async function tileAction(r, a) {
+async function tileAction(r, a, path) {
     const m = $('#tilemenu');
     if (a === 'tags') { tagEditor(r); return; }
     m.classList.add('hidden');
+    if (a === 'del' && path) askDeleteAuto({ key: r.key, id: r.id, path });
     if (a === 'play') openVideo({ id: r.id });
     if (a === 'resume') openVideo({ id: r.id, resume: true });
     if (a === 'next') { queue = [r.id, ...queue.filter(x => x !== r.id)]; saveQueue(); toast(`Plays next: ${r.name}`); }
@@ -2402,7 +2422,7 @@ function renderAuto() {
     const nm = $('#au-name');
     if (nm) { const lk = cur?.autoPath ? scriptLook(cur.autoPath, p?.engine) : { pro: PRO_APP(), grind: p?.engine === 'grind' || $('#v-fun')?.dataset.kind === 'grind' }; const h = scriptBadge(lk); if (nm.innerHTML !== h) nm.innerHTML = h; }
     renderKind();
-    $('#au-fname').textContent = `“video name ${autoSuffix()} ${p.engine === 'grind' ? 'grind' : 'beat'}${p.toy === 'stroke' ? ' stroke' : p.toy === 'vibrate' ? ' vibe' : ''}”`;
+    $('#au-fname').textContent = `“video name ${autoSuffix()}${p.toy === 'stroke' ? ' stroke' : p.toy === 'vibrate' ? ' vibe' : ''}”`;
     renderSongMap();
     drawAutoLine();
 }
@@ -3183,21 +3203,17 @@ function bindAuto() {
     // delete the video's steamyscript (asks first; never for good – Eagle's trash or steamytoy's folder)
     $('#au-del').onclick = () => {
         if (!cur?.autoPath) { toast("This steamyscript isn't saved yet – nothing to delete"); return; }
-        const dw = scriptLook(cur.autoPath).pro ? 'steamyproscript' : 'steamyscript'; $('#del-ask-h').textContent = `Delete this ${dw}?`;
-        const inEagle = /\.info[\\/][^\\/]+$/i.test(cur.autoPath);
-        $('#del-ask-t').innerHTML = `<b>${esc(cur.autoPath.split(/[\\/]/).pop())}</b> will be removed. ` + (inEagle
-            ? 'It goes to <b>Eagle’s trash</b> – restore it there if you change your mind (Eagle has to be open).'
-            : 'It moves to steamytoy’s <b>deleted steamyscripts</b> folder – you can get it back from there.');
-        $('#del-ask').classList.add('on');
+        askDeleteAuto({ key: cur.info.key, id: cur.info.id, path: cur.autoPath });
     };
-    $('#del-no').onclick = () => $('#del-ask').classList.remove('on');
+    $('#del-no').onclick = () => { $('#del-ask').classList.remove('on'); delTarget = null; };
     $('#del-yes').onclick = async () => {
         $('#del-ask').classList.remove('on');
-        const c = cur; if (!c?.autoPath) return;
+        const t = delTarget; delTarget = null; if (!t) return;
         try {
-            const where = await invoke('autogen_delete', { key: c.info.key, path: c.autoPath });
+            const where = await invoke('autogen_delete', { key: t.key, path: t.path });
             toast(where === 'eagle' ? 'Deleted – it’s in Eagle’s trash' : 'Deleted – it’s in steamytoy’s “deleted steamyscripts” folder', 4000);
-            await openVideo({ id: c.info.id });
+            // the video is open with this steamyscript: open it again without it
+            if (cur?.info?.id === t.id && cur.autoPath && cur.autoPath.toLowerCase() === t.path.toLowerCase()) await openVideo({ id: t.id });
             loadLibrary().catch(() => {});
         } catch (e) { fail(e); }
     };
@@ -3527,7 +3543,8 @@ setInterval(gamepadTick, 50);   // (also while the window shows another tab – 
 function sync() {
     const v = video();
     if (!cur || !v.src) return;
-    invoke('player_sync', { playing: !v.paused && !v.ended && v.readyState >= 3, ms: v.currentTime * 1000, rate: v.playbackRate });
+    // repeat on: the engine goes round in a circle (no gap at the end, no jump at the start)
+    invoke('player_sync', { playing: !v.paused && !v.ended && v.readyState >= 3, ms: v.currentTime * 1000, rate: v.playbackRate, loopMs: v.loop && isFinite(v.duration) ? v.duration * 1000 : 0 });
 }
 function bindPlayer() {
     const v = video();
@@ -3668,7 +3685,7 @@ function toStart() { const v = video(); if (!v.duration) return; v.currentTime =
 // Loop the whole video (remembered); the A–B loop repeats one part and wins while it is set
 function applyRepeat() {
     const on = !!S.playback.loop_video;
-    video().loop = on;
+    video().loop = on; sync();
     $('#pl-repeat').classList.toggle('on', on);
 }
 function toggleRepeat() {
@@ -5046,7 +5063,7 @@ function renderAutoName() {
     const el = $('#as-name');
     if (document.activeElement !== el) el.value = autoSuffix();
     const v = cleanSuffix(el.value) || scriptWord();
-    $('#as-prev').textContent = `My video ${v} beat vibe.funscript`;
+    $('#as-prev').textContent = `My video ${v} vibe.funscript`;
 }
 
 // ---- Eagle folders whose videos are all shown (picker)
@@ -5173,7 +5190,7 @@ const Mock = {
         const names = ['Beach sunset loop', 'Neon city ride', 'Slow rhythm study', 'Rainy window', 'Bass test 120 bpm', 'Forest walk', 'Night drive', 'Ocean waves'];
         const speeds = [90, 210, 140, 260, 380, 160, -1, 300], tags = ['slow', 'favourite mix', '', 'rain', 'bass,fast', '', '', 'slow'];
         const strip = i => Array.from({ length: 48 }, (_, k) => Math.max(0, Math.min(15, Math.round(7 + 6 * Math.sin(k / (3 + i) + i) + (k % 7 === 0 ? 3 : 0))))).map(v => v.toString(16)).join('');
-        return this._lib = names.map((name, i) => ({ id: i + 1, key: 'k' + i, source: 'folder', eagle_id: '', name, video_path: [`D:\\Videos\\Scripted\\Beach\\`, 'D:\\Videos\\Scripted\\', 'D:\\Videos\\Music\\Slow\\', `D:\\Eagle\\Clips.library\\images\\K${i}.info\\`, 'D:\\Videos\\Scripted\\City\\Night\\', `D:\\Eagle\\Clips.library\\images\\K${i}.info\\`, 'D:\\Videos\\Music\\', `D:\\Eagle\\Clips.library\\images\\K${i}.info\\`][i] + name + '.mp4', folders: ['', '', '', 'F1', '', 'F1a', '', ''][i], script_path: i === 6 ? '' : 'x' + i + '.funscript', thumb_path: '', duration: 100 + i * 137, size: 0, added: 1e9 - i, auto: i === 3 || i === 5, autos: i === 3 ? 'vibrate' : i === 5 ? 'vibrate,stroke' : '', plays: i % 3, last_played: Date.now() / 1000 - i * 5000, last_pos: i % 3 ? 40 : 0, fav: false, tags: tags[i], hidden: false, speed: i === 6 ? -1 : speeds[i], strip: i === 6 ? '' : strip(i) }));
+        return this._lib = names.map((name, i) => ({ id: i + 1, key: 'k' + i, source: 'folder', eagle_id: '', name, video_path: [`D:\\Videos\\Scripted\\Beach\\`, 'D:\\Videos\\Scripted\\', 'D:\\Videos\\Music\\Slow\\', `D:\\Eagle\\Clips.library\\images\\K${i}.info\\`, 'D:\\Videos\\Scripted\\City\\Night\\', `D:\\Eagle\\Clips.library\\images\\K${i}.info\\`, 'D:\\Videos\\Music\\', `D:\\Eagle\\Clips.library\\images\\K${i}.info\\`][i] + name + '.mp4', folders: ['', '', '', 'F1', '', 'F1a', '', ''][i], script_path: i === 6 ? '' : 'x' + i + '.funscript', thumb_path: '', duration: 100 + i * 137, size: 0, added: 1e9 - i, auto: i === 3 || i === 5, autos: i === 3 ? 'vibrate' : i === 5 ? 'vibrate,stroke' : '', auto_paths: i === 3 ? `D:/Eagle/Clips.library/images/K3.info/${name} steamyscript vibe.funscript` : i === 5 ? `D:/Eagle/Clips.library/images/K5.info/${name} steamyscript vibe.funscript|D:/Eagle/Clips.library/images/K5.info/${name} steamyscript stroke.funscript` : '', plays: i % 3, last_played: Date.now() / 1000 - i * 5000, last_pos: i % 3 ? 40 : 0, fav: false, tags: tags[i], hidden: false, speed: i === 6 ? -1 : speeds[i], strip: i === 6 ? '' : strip(i) }));
     },
     async invoke(c, a) {
         switch (c) {
@@ -5228,7 +5245,7 @@ const Mock = {
             case 'edit_save': return { path: a.path, backup: 'C:/Users/you/AppData/Roaming/steamytoy/edit-backups/2026-11-29 – video.funscript' };
             case 'edit_save_as': return 'C:/Videos/video.funscript';
             case 'edit_save_to': return null;
-            case 'autogen_save': return { path: 'C:/Videos/Neon city ride steamyscript beat vibe.funscript', place: 'next to the video' };
+            case 'autogen_save': return { path: 'C:/Videos/Neon city ride steamyscript vibe.funscript', place: 'next to the video' };
             case 'autogen_tune': {
                 const pts = []; for (let t = 0; t < 168000; t += 410) pts.push([t, pts.length % 2 ? 26 : 82 + Math.random() * 18]);
                 return { silent: false, actions: pts.length, duration_ms: 168000, points: pts, note: this.songNote, map: this.songMap };

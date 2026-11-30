@@ -36,7 +36,7 @@ what Bluetooth saw – and **Search again** starts a new one. Safety caps and ti
 
 **03 · steamylib** – your video library.
 - Every video in the folders you add. Each tile shows at a glance what drives the toy: its own
-  **Funscript**, a **steamyscript** (made by steamytoy – the bars icon: made from the music), or **No script** yet. Favorites, search, hover previews. Using [Eagle](https://eagle.cool)? Add your Eagle library folder like any other – steamytoy recognises it
+  **Funscript**, a **steamyscript** (made by steamytoy), or **No script** yet. Favorites, search, hover previews. Using [Eagle](https://eagle.cool)? Add your Eagle library folder like any other – steamytoy recognises it
   and pairs videos and scripts inside it.
 - A **folder list** with all your subfolders – and for an Eagle library, Eagle's own folder structure, taken over by itself.
 - **Intensity** from calm to wild, worked out from each script's speed – as little bars on the tile, to sort and to filter by.
@@ -71,7 +71,7 @@ what Bluetooth saw – and **Search again** starts a new one. Safety caps and ti
   *Follow the sound*.
 - **Close call:** press `C` when you're close – the toy calms down, then comes back in. An **edge mode** for
   steamyscripts holds back every other drop. `N` jumps to the next drop; long parts without action can be skipped.
-  Made a new steamyscript? The old one goes to the trash by itself – and any steamyscript can be **deleted** in its card (to the trash, never for good).
+  Made a new steamyscript? The old one goes to the trash by itself – and any steamyscript can be **deleted** in its card or with a right-click on the video in steamylib (to the trash, never for good).
   Save your favourite settings as a **style** and use them for all new steamyscripts with one button, and **share it as one small
   file** (`.steamystyle`) – others import it with a click or by dropping it onto steamytoy.
   There are **two versions** – one for vibrators (follows the sound) and one for strokers (one clear stroke per beat) –
@@ -109,15 +109,16 @@ steamyscripts follow the music, so they shine on PMVs. For porn videos **without
 **steamycorner** a message on the **[Discord](https://discord.gg/Udg9sNTBHb)**.
 
 What Pro adds:
-- **05 · steamygrind** – a steamyscript for videos without music. It follows the **action** instead of a beat: the
-  movement in the picture, the moans and the slaps. Talking stays calm, the action hits, it builds to the finish.
-  Recipes: *Follow the action*, *Slow tease*, *Build to the finish*, *Edging*. PMVs still open in steamybeat.
+- **04 · steamygen** – one tab for every video, with or without music. It decides per part: **the music** where the
+  picture has no rhythm of its own (dancing, teasing, fast PMV cuts), **the bodies** where they clearly move – and
+  where she moves to the song, her swings land on its beat. A lane over the script shows who leads, a badge on the
+  video says it right now, one slider shifts the balance between the music and the bodies.
 - **A local AI model** that looks at the video **on your PC** (nothing is uploaded, it works offline): it finds the
   uncovered body parts and follows the bodies' back-and-forth, so the toy moves **with each thrust**.
 - **AI view** – boxes over the video show what the AI sees, live; a coloured strip in the script view shows where in
   the video it saw what.
 
-Pro's scripts are called **steamyproscripts** – the bars icon when made from the music, the hips icon when made from the action. Pro runs next to steamytoy with its own settings and library, so you can keep both. Everything else in this README
+Pro's scripts are called **steamyproscripts** (files `Video steamyproscript vibe.funscript`). Pro runs next to steamytoy with its own settings and library, so you can keep both. Everything else in this README
 is the same in Pro.
 
 ## Download

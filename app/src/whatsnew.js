@@ -4,6 +4,18 @@
 // ADDING A VERSION: put it on top – same version number as tauri.conf.json.
 // Texts with an apostrophe (it's) go in "double quotes". build.ps1 checks this file and stops if it's broken.
 const WHATS_NEW = [
+    { v: '0.28.14', date: '2026-11-30', notify: false, items: [
+        "Seamless loops: with Loop the whole video on, the toy goes straight from the end into the start.",
+    ] },
+    { v: '0.28.13', date: '2026-11-30', notify: false, items: [
+        "Simpler steamyscript names: 'Video steamyscript vibe' – older names keep working.",
+    ] },
+    { v: '0.28.12', date: '2026-11-30', notify: false, items: [
+        "steamyscripts with newer names are recognised in steamylib.",
+    ] },
+    { v: '0.28.11', date: '2026-11-30', notify: false, items: [
+        "Right-click a video in steamylib to delete one of its steamyscripts (to the trash).",
+    ] },
     { v: '0.28.10', date: '2026-11-30', notify: false, items: [
         "steamyscripts show clearly what they are – with an icon: bars = made from the music.",
     ] },

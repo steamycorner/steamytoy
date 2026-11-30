@@ -645,8 +645,7 @@ pub async fn save_auto(video_path: &str, name: &str, actions: &[(f64, f64)], par
     use crate::autoscript::{fallback_dir, write_funscript, parse_name};
     // the version this is: for vibrators or for strokers (an older one without a kind stays as it is)
     let kind: &str = if params.toy == "stroke" || params.toy == "vibrate" { &params.toy } else { "any" };
-    let engine = crate::autoscript::engine_word(params);
-    let file_name = |n: &str| crate::autoscript::file_name_new(n, engine, kind);
+    let file_name = |n: &str| crate::autoscript::file_name_new(n, kind);
     let video = Path::new(video_path);
     // 1. re-save (only the same version – the other one gets its own file)
     if let Some(ex) = existing.filter(|e| {
@@ -670,7 +669,7 @@ pub async fn save_auto(video_path: &str, name: &str, actions: &[(f64, f64)], par
         write_funscript(&tmp, &it.name, actions, params)?;
         let mut final_path = tmp.to_string_lossy().into_owned();
         let mut place = "steamytoy's auto-gen folder (Eagle is closed)".to_string();
-        let script_name = crate::autoscript::script_name_new(&it.name, engine, kind);
+        let script_name = crate::autoscript::script_name_new(&it.name, kind);
         // your steamyscript folder in Eagle (0.25.2) – "steamyscripts", made if it isn't there
         let folder = eagle_target_folder(lib, auto_folder, &["steamyscripts", "steamyscript"], Some("steamyscripts"), &it.folders).await;
         let body = serde_json::json!({
@@ -818,7 +817,7 @@ mod tests {
 
         let (path, place) = save_auto(&video.to_string_lossy(), "clip", &acts, &p, None, &db, "").await.unwrap();
         assert_eq!(place, "next to the video");
-        assert!(path.ends_with(&format!("clip {} beat.funscript", crate::autoscript::suffix())), "{path}");
+        assert!(path.ends_with(&format!("clip {}.funscript", crate::autoscript::suffix())), "{path}");   // 0.28.13: no "how" word
         assert_eq!(crate::autoscript::read_params(Path::new(&path)).unwrap().depth, 0.9);
         let (found, auto) = script_for_file(&video).unwrap();
         assert!(auto && found.to_string_lossy() == path);

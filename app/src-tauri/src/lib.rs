@@ -1142,8 +1142,8 @@ async fn set_fav(key: String, on: bool, st: State<'_, AppState>) -> R<()> {
 }
 
 #[tauri::command]
-async fn player_sync(playing: bool, ms: f64, rate: f64, st: State<'_, AppState>) -> R<()> {
-    st.engine.player_sync(playing, ms, rate);
+async fn player_sync(playing: bool, ms: f64, rate: f64, loop_ms: Option<f64>, st: State<'_, AppState>) -> R<()> {
+    st.engine.player_sync(playing, ms, rate, loop_ms.unwrap_or(0.0));
     Ok(())
 }
 

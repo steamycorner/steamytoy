@@ -137,10 +137,10 @@ steamyvibe switches to the connected toy type.
 - **steamyscript:** a script steamytoy writes from a video's music. Open a video without a funscript and the left
   sidebar offers **Make a steamyscript** – nothing starts by itself. **It's not AI:** no machine learning, nothing
   uploaded – plain sound analysis on your PC (tempo, beat grid, the song's parts, see *On the beat*). steamytoy reads
-  the audio and saves **`Video name steamyscript beat vibe.funscript`** or **`… stroke.funscript`** next to the video –
-  *steamyscript* (who made it), *beat* (how: from the music), *vibe* / *stroke* (for which toy). The name is up to you
-  (Settings → Library → *steamyscript name*); older names like `steamytoy-auto-script` or `AUTO-GEN` stay recognised.
-  In steamylib every steamyscript shows its label with an icon: **bars** = made from the music. If that folder can't be written to, it goes to `%APPDATA%\steamytoy\auto-gen\`.
+  the audio and saves **`Video name steamyscript vibe.funscript`** or **`… stroke.funscript`** next to the video –
+  *steamyscript* (who made it), *vibe* / *stroke* (for which toy). The name is up to you (Settings → Library →
+  *steamyscript name*); older names like `… steamyscript beat vibe`, `steamytoy-auto-script` or `AUTO-GEN` stay
+  recognised. In steamylib every steamyscript shows its label. If that folder can't be written to, it goes to `%APPDATA%\steamytoy\auto-gen\`.
   In an Eagle library, a steamyscript you move to Eagle's trash no longer counts (the video shows *No script* again);
   after a sync steamytoy says how many are in the trash – *Eagle → Trash → Restore*, then *Resync library*, brings them
   back. Saving never writes into a trashed file.
@@ -347,7 +347,8 @@ steamyvibe switches to the connected toy type.
   under it **the steamyscript** (recipes, What it heard, Style, How it moves, What it listens to, Song parts, Groove, Hit
   shape), with Undo at the bottom. A funscript that plays as made shows *Make it your own* there instead: make a
   steamyscript for it, or change how the funscript plays.
-- **Deleting a steamyscript:** in its card, *More · file name, reset, delete* → *Delete this steamyscript*. It asks
+- **Deleting a steamyscript:** in its card, *More · file name, reset, delete* → *Delete this steamyscript* – or right-click
+  the video in steamylib → *Delete steamyscript …* (one entry per steamyscript it has). It asks
   first and never deletes for good: one in an Eagle library goes to **Eagle's trash** (Eagle has to be open), any other
   to steamytoy's **deleted steamyscripts** folder. The video and its real funscript are never touched.
 - **Only the newest version stays:** making a new steamyscript for a video moves its older one (for the same kind of
@@ -393,7 +394,7 @@ steamyvibe switches to the connected toy type.
   get a shape (the toy follows it in a few pieces); faster strokes stay straight – shorter pieces over Bluetooth would
   make them bumpy. With the script shown, the line above the timeline is drawn in the same shape.
 - Keys: `Space` play · `←` `→` 5 s · `Home` back to the start (also the button next to Play) · `[` `]` speed ·
-  `,` `.` offset ±10 ms · `H` script view · `F` fullscreen · `L` A–B loop (repeat one part) · `R` loop the whole video ·
+  `,` `.` offset ±10 ms · `H` script view · `F` fullscreen · `L` A–B loop (repeat one part) · `R` loop the whole video (seamless – the toy goes straight from the end into the start) ·
   `S` sidebar · `C` close call · `N` next drop (`Shift+N` the one before) · `Esc` back to steamylib.
 - **Gamepad** (any controller Windows knows, e.g. Xbox): **A** play / pause · **B** close call · **X** next drop ·
   **Y** the drop before · **LB** / **RB** 5 s back / on · **LT** / **RT** slower / faster · D-pad **↑ ↓** timing ±10 ms,
@@ -462,17 +463,20 @@ steamyscripts follow the music – they work best with PMVs and other music vide
 there is **steamytoy Pro**. **It is not a paid version:** it's free, it just isn't in the public download. Send
 **steamycorner** a message on the [Discord](https://discord.gg/Udg9sNTBHb) and ask for it.
 
-- **05 · steamygrind:** a steamyscript that follows the **action** instead of a beat – the movement in the picture,
-  the voice and moans and the slaps. The scene's parts (talking · calm · foreplay · action · finish) show as a strip;
-  talking stays quiet, the action hits, the finish hits hardest. Recipes: *Follow the action*, *Slow tease*, *Build
-  to the finish*, *Edging*; **Movement · sound** sets what drives it. Videos in PMV / music folders or with tags like
-  *PMV* open in steamybeat, the rest in steamygrind (the tile menu has *Open in steamybeat* / *Open in steamygrind*).
+- **04 · steamygen:** one tab instead of steamybeat – for every video, with or without music. It decides per part
+  (from cut to cut): **the music** where the picture has no rhythm of its own – dancing, teasing, fast PMV cuts,
+  dressed parts – and **the bodies** where they clearly move and something is shown (sex, a blowjob, riding). Where she
+  moves to the song, her swings land on its beat (*Lock the bodies onto the beat*). Without a steady beat it's the
+  bodies all the way. A lane over the script shows who leads (pink = the music, amber = the bodies), a badge on the
+  video says it right now, *This video* lists the parts (click one to jump there), and the **Balance** slider shifts
+  how readily the bodies take over. Videos in PMV / music / hentai / animation folders or with such tags start with
+  more music.
 - **A local AI model:** it looks at the video on your PC – offline, nothing is uploaded – and finds the uncovered body
   parts (penis, vagina, ass, anus, breasts). Where it finds them it follows the bodies' **back-and-forth**: a stroker
   goes down on each thrust in and up on each pull out, a vibrator pulses with every thrust.
 - **AI view:** the *🧠 AI view* button on the video draws boxes around what the AI sees, live. In the script view a
   coloured strip shows where in the video it saw what.
-- Pro's scripts are called **steamyproscripts** – bars icon: made from the music, hips icon: made from the action.
+- Pro's scripts are called **steamyproscripts** – files `Video steamyproscript vibe.funscript`.
 - Pro has its own settings and library (it runs next to steamytoy) and a *Pro* mark in the title bar.
 
 ## Safety and stopping

@@ -2,6 +2,23 @@
 
 Newest first.
 
+## 0.28.14 — 2026-11-30
+
+- **Seamless loops** – with *Loop the whole video* (R) on, the toy goes straight from the end back into the start. It used to hang for a moment at the loop point (a gap at the end, a glide at the start), which broke the feel of short looping PMVs.
+
+## 0.28.13 — 2026-11-30
+
+- **Simpler steamyscript names** – new ones are saved as `Video steamyscript vibe.funscript` (who made it · for which toy), with one icon for every steamyscript. Names from before (`… beat vibe`, `steamytoy-auto-script`, …) keep working.
+
+## 0.28.12 — 2026-11-30
+
+- **steamytoy Pro: steamygen** – Pro's two script tabs are one now. steamygen decides per part of the video: **the music** where the picture has no rhythm of its own (dancing, teasing, fast PMV cuts), **the bodies** where they clearly move – and where she moves to the song, her swings land on its beat. A lane over the script shows who leads, a badge on the video says it right now, one slider shifts the balance. (Pro is free – ask steamycorner on the Discord.)
+- steamyscripts with the newer names (`… gen vibe`) are recognised in steamylib.
+
+## 0.28.11 — 2026-11-30
+
+- **Delete a steamyscript right in steamylib** – right-click a video: each of its steamyscripts has its own *Delete …* entry (with how it was made and for which toy when there are several). It asks first and goes to the trash, never for good – like in its card.
+
 ## 0.28.10 — 2026-11-30
 
 - **Clear names for steamyscripts** – every steamyscript in steamylib, in its card and on the Make button shows what it is, with an icon: **bars** = made from the music. New ones are saved as `Video steamyscript beat vibe.funscript` (who made it · how · for which toy); older names like `steamytoy-auto-script` keep working, and a name setting that still said the old default moves to the new one.
