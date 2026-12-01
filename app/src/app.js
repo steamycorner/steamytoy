@@ -543,7 +543,15 @@ function locked() {
 // opens in Pro. Pro can be hidden completely (user: "some people are VERY ALLERGIC when it comes to the word AI").
 let genMode = 'classic';
 const proHidden = () => { try { return localStorage.getItem('st-pro-hidden') === '1'; } catch (_) { return false; } };
-const proOk = () => { try { return localStorage.getItem('st-pro-ok') === '1'; } catch (_) { return false; } };
+// (1.4.11) Pro counts as set up when its files are here – not only when this window remembers saying yes (user, after a
+// fresh start that emptied the window's memory: "it keeps asking me this, I ALREADY HAVE IT")
+let PRO_READY = false;
+const proOk = () => { if (PRO_READY) return true; try { return localStorage.getItem('st-pro-ok') === '1'; } catch (_) { return false; } };
+async function proReadyCheck() {
+    try { PRO_READY = !!(await invoke('pro_ready')); } catch (_) {}
+    if (PRO_READY) { try { localStorage.setItem('st-pro-ok', '1'); } catch (_) {} }
+    return PRO_READY;
+}
 const isPro = () => genMode === 'pro' && !proHidden();
 function bindGenMode() {
     $$('#gen-mode [data-gm]').forEach(b => b.onclick = e => { if (e.target.closest('#gm-info')) return; setGenMode(b.dataset.gm); });
@@ -573,6 +581,7 @@ function bindGenMode() {
     let last = 'classic'; try { last = localStorage.getItem('st-gen-mode') || 'classic'; } catch (_) {}
     if (last === 'pro' && proOk() && !proHidden()) setGenMode('pro', true);
     else { setupGenFlow('classic'); gmChip(); }   // (1.4.1: Classic in its own column too)
+    proReadyCheck().then(ok => { if (ok && last === 'pro' && !proHidden() && genMode !== 'pro') setGenMode('pro', true); });
     // the sound behind the script (steamygen's script view)
     $('#sv-wave').onclick = () => { svWave = !svWave; try { localStorage.setItem('st-sv-wave', svWave ? '1' : '0'); } catch (_) {} svWaveBtn(); if (svWave) svWaveLoad(); };
     svWaveBtn();
@@ -595,6 +604,9 @@ function setGenMode(m, quiet = false) {
     if ($('#v-fun').classList.contains('on')) show('fun'); else { $('#v-fun').dataset.kind = isPro() ? 'gen' : 'beat'; renderKind?.(); }
     b2Tab(localStorage.getItem('st-b2-tab') || 'feel', false);
     if (cur) { renderAuto?.(); renderGen?.(cur.auto); }
+    // (1.4.10) the video has this tab's kind too: it plays now (the tab and what plays always match)
+    const want = genMode === 'pro' ? 'pro' : 'classic';
+    if (cur && !auFlow && cur.playing && cur.playing !== 'fun' && cur.playing !== want && (cur.alts || []).includes(want)) chooseScript(want);
 }
 /** 1.4.1 – which script maker is picked, seen from everywhere (user: "It needs to be clear what script creator is selected
  *  at all times, even when you are not in the tab"): a chip on steamygen's tab at the top and a word on the folded rail */
@@ -706,6 +718,7 @@ function proGo(act) {
 /** After the download: check again what's here, then the speed test right away */
 async function proAfterDownload(p) {
     try { proC = await invoke('pro_check'); } catch (_) {}
+    await proRecheck();   // (1.4.10) FFmpeg and the models are here now – Make in Pro asked for them again until a restart
     if (p.state === 'done' && !proSpeedBusy) proSpeedTest();
     renderProPop();
 }
@@ -1575,6 +1588,67 @@ function applyCensor() {
     renderLibrary();
 }
 
+// ------------------------------------------------------------------ 1.4.9 – the sound check before a script is made
+// (user: "We need to have a sound analyzer that looks at the sound first and recommends classic or pro. But if people already
+// got pro, it just tells them either it's better that the slider is on the left for pmvs or on the right for sex videos /
+// dance videos"). How much of the video has a steady beat (the beat analysis's tempo map). Classic tab: Classic or Pro
+// (Pro only when it's offered); Pro tab: where steamygen's balance should sit – and it starts there. From the sound alone a
+// dance video looks like a PMV (music all the way) – its name / folder / tags tell them apart (dance, twerk …).
+const DANCE_WORDS = /\b(danc\w*|twerk\w*|strip\w*|pole|tiktok|bounc\w*|jiggl\w*|booty|lapdance)\b/i;
+function videoWords(info) {
+    const r = lib.find(x => x.id === info?.id) || {};
+    const path = (info?.video_path || r.video_path || '').split(/[\\/]/).slice(0, -1).join(' ');
+    return [info?.name, r.name, path, (r.tags || '').replace(/,/g, ' '), ...eagleFolderNames(r), ...(scriptMetaOf(r).tags || [])].join(' ');
+}
+/** where steamygen's balance should sit (0 = the music leads … 1 = the bodies) and why */
+function sndBalance(sc, info) {
+    const w = videoWords(info), dance = DANCE_WORDS.test(w), music = BEAT_WORDS.test(w), sh = sc.beat_share;
+    if (sc.silent) return { bal: 1, side: 'right', why: 'there is no sound – the bodies lead all the way' };
+    if (dance) return { bal: .75, side: 'right', why: sh >= .5 ? 'music all the way, but the name says dance – her moves lead, on the beat' : 'a dance video – her moves lead' };
+    if (music || sh >= .65) return { bal: .25, side: 'left', why: music && sh < .65 ? 'the name says music video' : 'steady music almost all the way, like a PMV' };
+    if (sh < .3) return { bal: .8, side: 'right', why: 'little steady music – a regular video, the bodies set the rhythm' };
+    return { bal: .5, side: 'middle', why: 'music in parts – the music where it plays, the bodies in between' };
+}
+let sndBusy = '';
+async function sndCheckSoon(c) {
+    if (!c?.info?.key || !c.info.video_path || c.sndCheck || sndBusy === c.info.key || auFlow) { sndTip(c); return; }
+    sndBusy = c.info.key;
+    try {
+        let r = await invoke('sound_check', { key: c.info.key, videoPath: c.info.video_path });
+        if (!r && cur === c && !auFlow) {   // the sound isn't read yet: read it now (it's kept – making the script later is quicker)
+            const tip = $('#snd-tip'); if (tip) { tip.classList.remove('hidden'); tip.innerHTML = '<span class="st-ic">🎧</span><span>Listening to the sound first…</span>'; }
+            try {
+                const env = await decodeEnvelope(c.info.video_path, () => {});
+                await invoke('autogen_keep', { key: c.info.key, env, videoPath: c.info.video_path });
+            } catch (e) { if (String(e?.message || e) === 'no-audio') c.sndCheck = { beat_share: 0, bpm: 0, seconds: 0, silent: true }; }
+            if (!c.sndCheck) r = await invoke('sound_check', { key: c.info.key, videoPath: c.info.video_path });
+        }
+        if (r) c.sndCheck = r;
+    } catch (_) {}
+    if (sndBusy === c.info.key) sndBusy = '';
+    if (cur === c) sndTip(c);
+}
+function sndTip(c) {
+    const el = $('#snd-tip'); if (!el) return;
+    const sc = c?.sndCheck; if (!sc || cur !== c) { if (!sndBusy) el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    const pc = Math.round(sc.beat_share * 100), bpm = sc.bpm ? ` · about ${Math.round(sc.bpm)} BPM` : '';
+    const proOn = !proHidden(), proReady = proOn && proOk();
+    if (isPro()) {
+        const b = sndBalance(sc, c.info);
+        const where = b.side === 'left' ? 'towards <b>the music</b> (left)' : b.side === 'right' ? 'towards <b>the bodies</b> (right)' : '<b>in the middle</b>';
+        el.innerHTML = `<span class="st-ic">${b.side === 'left' ? '🎵' : b.side === 'right' ? '🕺' : '⚖'}</span><span>Balance ${where} – ${esc(b.why)}${sc.silent ? '' : ` (steady beat in ${pc} %${bpm})`}. steamygen starts there; you can move it after.</span>`;
+        return;
+    }
+    let ic, txt;
+    if (sc.silent) { ic = '🔇'; txt = `No sound to follow – Classic makes its scripts from the music.${proOn ? ' <b>Pro</b> follows the picture alone.' : ''}`; }
+    else if (sc.beat_share >= .65) { ic = '🎵'; txt = `Steady music in ${pc} % of the video${bpm} – <b>Classic fits</b>: made in seconds.`; }
+    else if (sc.beat_share >= .3) { ic = '🎵'; txt = `Music in parts (${pc} %${bpm}) – Classic follows those parts and stays calm in between.${proOn ? ' <b>Pro</b> also follows the picture in between.' : ''}`; }
+    else { ic = '🎙'; txt = `Little steady music (${pc} %) – a Classic script would be calm and sparse here.${proOn ? ' <b>Pro fits this one better</b> – it follows the picture.' : ''}`; }
+    const proBtn = proOn && !sc.silent && sc.beat_share >= .65 ? '' : proOn ? `<button class="s-btn s-btn-ghost" id="snd-pro">${proReady ? 'Switch to Pro' : 'What is Pro?'}</button>` : '';
+    el.innerHTML = `<span class="st-ic">${ic}</span><span>${txt}</span>${proBtn}`;
+    $('#snd-pro') && ($('#snd-pro').onclick = () => { if (!proHidden() && proOk()) setGenMode('pro'); else openProPop(); });   // (1.4.11: on the click – it kept the answer from when it was drawn)
+}
 // ------------------------------------------------------------------ steamytoy Pro: a music video? (steamygen's balance)
 // A PMV / music video, hentai or an animation (folder, tags, name) – a new steamygen script leans to the music. The long
 // words also without \b: "my_hentai_clip" (_ is a word character)
@@ -1585,9 +1659,11 @@ function eagleFolderNames(r) {
     eagleTrees.forEach(t => walk(t.folders || []));
     return names;
 }
-/** steamygen's balance for a new script: a PMV / music video / hentai / animation leans to the music (0.3), the rest 0.5 */
+/** steamygen's balance for a new script: a PMV / music video / hentai / animation leans to the music (0.3), the rest 0.5 –
+ *  (1.4.9) or what the sound check found */
 function genBalanceFor(info) {
     if (!info) return .5;
+    if (cur?.sndCheck && cur.info?.key === info.key) return sndBalance(cur.sndCheck, info).bal;
     const r = lib.find(x => x.id === info.id) || {};
     const path = (info.video_path || r.video_path || '').split(/[\\/]/).slice(0, -1).join(' ');
     const text = [info.name, r.name, path, (r.tags || '').replace(/,/g, ' '), ...eagleFolderNames(r)].join(' ');
@@ -2885,14 +2961,8 @@ function renderKind() {
     const gen = isPro();   // steamytoy Pro: 04 is steamygen
     st.classList.toggle('k-gen', gen);
     // the first time on a video: what a steamyscript is
-    const ask = !cur?.auto && !cur?.script;
-    if (ask) {
-        $('#au-make-t').textContent = `Make a ${scriptWord()} ${KIND_FOR[wantedKind()] || ''}`;
-        const txt = $('#au-ask > span'); if (txt) txt.innerHTML = gen
-            ? "steamygen writes a <em>steamyproscript</em> for it: <b>the music</b> where the picture has no rhythm of its own – dancing, teasing, fast cuts – and <b>the bodies</b> where they clearly move. Where she moves to the song, her swings land on its beat."
-            : (proHidden() ? '' : '<b>Classic</b> works best with <b>music videos</b> (PMVs) – for normal videos, try the <b>Pro</b> tab. ') + 'steamytoy can write a <em>steamyscript</em> for it from the music: it finds the tempo, the build-ups, the breaks and the drops and turns them into moves – in a few seconds, saved next to the video. You can tune it while it plays.';
-        const noai = $('#au-ask .au-noai'); if (noai) noai.textContent = gen ? 'A local AI watches the video – on your PC. Nothing is uploaded.' : 'No AI: plain sound analysis, done on your PC. Nothing is uploaded.';
-    }
+    const ask = (!cur?.auto && !cur?.script) || otherMaker();
+    if (ask) askWords();
     const why = $('#gr-why');
     if (why) {
         const fromTab = cur?.info && !cur.auto && !cur.script;
@@ -2900,6 +2970,26 @@ function renderKind() {
         if (fromTab) why.innerHTML = '♪ steamyscripts work best with <b>PMVs</b> and other music videos – the script follows the beat.';
     }
     if (gen) renderGen(cur?.auto);
+}
+/** 1.4.10 – this video's steamyscript is the other maker's (a Classic one in the Pro tab, or the other way round), and this
+ *  tab's own isn't made yet: the tab offers to make its own – the other keeps playing until then. (It showed the Classic
+ *  one's settings as if they were Pro's, and moving Pro's balance changed the Classic file.) */
+function otherMaker(c = cur) { return !!c?.auto && !proHidden() && (c.auto.engine === 'gen') !== isPro(); }
+/** the words of the "make one" box: no script yet, or one from the other maker */
+function askWords() {
+    const gen = isPro(), other = otherMaker();
+    $('#au-make-t').textContent = `Make a ${scriptWord()} ${KIND_FOR[wantedKind()] || ''}`;
+    const head = $('#au-ask > b');
+    if (head) head.textContent = other ? (gen ? 'This video has a Classic steamyscript – it plays now.' : 'This video has a steamyproscript – it plays now.') : 'This video has no script yet.';
+    const txt = $('#au-ask > span'); if (!txt) return;
+    if (other) {
+        txt.innerHTML = (gen ? 'Make a <em>steamyproscript</em> too: the AI watches the video – <b>the music</b> where the picture has no rhythm of its own, <b>the bodies</b> where they clearly move.'
+            : 'Make a Classic <em>steamyscript</em> too: from the music alone, in a few seconds.')
+            + ' Both are kept – the bar at the top switches between them.';
+    } else txt.innerHTML = gen
+            ? "steamygen writes a <em>steamyproscript</em> for it: <b>the music</b> where the picture has no rhythm of its own – dancing, teasing, fast cuts – and <b>the bodies</b> where they clearly move. Where she moves to the song, her swings land on its beat."
+            : (proHidden() ? '' : '<b>Classic</b> works best with <b>music videos</b> (PMVs) – for normal videos, try the <b>Pro</b> tab. ') + 'steamytoy can write a <em>steamyscript</em> for it from the music: it finds the tempo, the build-ups, the breaks and the drops and turns them into moves – in a few seconds, saved next to the video. You can tune it while it plays.';
+    const noai = $('#au-ask .au-noai'); if (noai) noai.textContent = gen ? 'A local AI watches the video – on your PC. Nothing is uploaded.' : 'No AI: plain sound analysis, done on your PC. Nothing is uploaded.';
 }
 // ---------------------------------------------------------------- steamytoy Pro: steamygen (one tab)
 const LEAD_COL = { m: [255, 61, 242], a: [255, 181, 71] };
@@ -3560,6 +3650,16 @@ function moveLabel(src, long = false) {
 /** steamytoy Pro: GoblinScript set up? ({ exe, ffmpeg, ok } – null = couldn't ask) */
 let GOBLIN = null;
 async function goblinCheck() { try { GOBLIN = await invoke('goblin_status'); } catch (_) { GOBLIN = null; } }
+/** 1.4.10 – is Pro's AI complete now? FFmpeg and the models were only looked at when steamytoy started (and once the AI
+ *  found them missing, never again): after the download in Pro's window, Make kept opening that window – until a restart
+ *  (user: "it keeps showing me the download popup!!! It is fixed after a restart, but still") */
+async function proRecheck() {
+    await goblinCheck(); await proReadyCheck();
+    try {
+        const L = (await invoke('pro_check'))?.list;
+        if (L) WATCH_NA = !L.ffmpeg_here || (L.rows || []).some(r => !r.here && r.need === 'core');
+    } catch (_) {}
+}
 /** GoblinScript's points (ms, position; 0 = deep) → the bodies' back-and-forth, 20 per second, + = in */
 function thrustFromGoblin(acts, durMs) {
     const nb = Math.ceil(durMs / 50), pos = new Float64Array(nb); let j = 0;
@@ -4253,11 +4353,14 @@ function stageBusy(text, ok = false) {
 function renderAuto() {
     setTimeout(tabSums, 0);
     setTimeout(renderFine, 0);   // funscript ↔ steamyscript: Toy feel shows (and the engine gets) the right thing
-    const on = !!cur?.auto;
+    const other = otherMaker(), on = !!cur?.auto && !other;
+    $('#fun-studio')?.classList.toggle('mk-other', other);
     $('#au-ctrl').classList.toggle('hidden', !on);
     $('#au-state').classList.toggle('hidden', !on);
-    const ask = !!cur && !on && !cur.script && !cur.error;
+    const ask = !!cur && ((!cur.auto && !cur.script && !cur.error) || other);
     $('#au-ask').classList.toggle('hidden', !ask);
+    if (ask) askWords();
+    if (ask) sndCheckSoon(cur); else $('#snd-tip')?.classList.add('hidden');
     $('#au-status').classList.toggle('hidden', ask);
     $('#au-make-t').textContent = `Make a ${scriptWord()} ${KIND_FOR[wantedKind()]}`;
     // the steamyscript section: only for videos that don't have their own funscript
@@ -4363,7 +4466,7 @@ async function loadSongMap(c) {
 /** Which steamyscript version plays – and, if the toy needs the other one, a button to make it. */
 function renderAutoKind() {
     const el = $('#au-kind');
-    if (auFlow) { el.classList.add('hidden'); return; }   // while it's being made, the progress says it all
+    if (auFlow || otherMaker()) { el.classList.add('hidden'); return; }   // while it's being made, the progress says it all
     const show = !!cur?.autoKind && !!cur.script;
     el.classList.toggle('hidden', !show);
     if (!show) return;
@@ -4769,10 +4872,12 @@ function renderSpectrum() {
         return `<i class="${used(b) ? 'on' : ''}" style="height:${h}%" title="${fmtHz(b[0])}–${fmtHz(b[1])}: ${cur.bandDb[j].toFixed(0)} dB"><span>${fmtHz(b[0])}</span></i>`;
     }).join('') + sel;
 }
+/** (1.4.10) the script that played before making another one – back (true), or there was none */
+function putBefore(c) { const b = c.before; c.before = null; if (!b) return false; Object.assign(c, b); return true; }
 /** Cancel took effect: back to how the video was – no script, nothing saved */
 function makeCancelled(c) {
     auFlow = null; c.makeCancel = false;
-    c.auto = null; c.autoPath = null; c.savedAuto = null;
+    if (!putBefore(c)) { c.auto = null; c.autoPath = null; c.savedAuto = null; }
     stageBusy(null); $('#stage-busy').classList.add('hidden');
     if (cur === c) { renderAuto(); renderScriptInfo?.(); auStatus(''); }
     toast('Stopped – nothing of it was kept.');
@@ -4783,11 +4888,14 @@ async function autogenFirst(kind = wantedKind()) {
     $('#au-status').classList.remove('hidden');
     // 1.2.0: Pro without its AI (FFmpeg or the models missing) used to make a steamyproscript from the quick look only,
     // without a word – it says so now and opens Pro's window, where the missing files come in one click
+    if (isPro() && (!GOBLIN?.ffmpeg || WATCH_NA)) { await proRecheck(); if (cur !== c) return; }   // (1.4.10) here by now?
     if (isPro() && (!GOBLIN?.ffmpeg || WATCH_NA)) {
         auStatus(`<span class="warn-t">⚠ Warning:</span> Pro's AI isn't complete – ${!GOBLIN?.ffmpeg ? 'FFmpeg (it reads the video for the AI)' : 'some AI models'} ${!GOBLIN?.ffmpeg ? 'is' : 'are'} missing. Pro's window gets ${!GOBLIN?.ffmpeg ? 'it' : 'them'} in one click.`);
         openProPop?.();
         return;
     }
+    // (1.4.10) making the other maker's script (or the other toy's version): what plays now comes back if it's stopped
+    c.before = c.auto ? { auto: c.auto, autoPath: c.autoPath, savedAuto: c.savedAuto, openAuto: c.openAuto, autoKind: c.autoKind } : null;
     c.auto = autoDefaults(kind);
     const ds = defaultStyleFor(kind);
     if (ds) { c.autoBase = ds.name; applyStyleHelper(ds); }
@@ -4819,8 +4927,9 @@ async function autogenFirst(kind = wantedKind()) {
         r = kept ? await invoke('autogen_tune', { key: c.info.key, params: c.auto })
                  : await invoke('autogen_build', { key: c.info.key, env, params: c.auto, videoPath: c.info.video_path });
         if (cur !== c) return;
-        if (r.silent) { auFlow = null; c.auto = null; renderAuto(); auStatus('<span class="warn-t">⚠ Warning:</span> This video\'s audio is silent – there\'s nothing to build a script from.'); return; }
+        if (r.silent) { auFlow = null; if (!putBefore(c)) c.auto = null; renderAuto(); auStatus('<span class="warn-t">⚠ Warning:</span> This video\'s audio is silent – there\'s nothing to build a script from.'); return; }
         if (!r.actions) { auFlow = null; c.dirty = true; renderAuto(); auStatus('<span class="warn-t">⚠ Warning:</span> No clear beats found. Try a higher sensitivity or more movements.'); return; }
+        c.before = null;
         applyAuto(r);
         await autoSave(true);
         auFlow = null;
@@ -4828,7 +4937,7 @@ async function autogenFirst(kind = wantedKind()) {
     } catch (e) {
         auFlow = null;
         if (cur !== c) return;
-        c.auto = null; renderAuto();
+        if (!putBefore(c)) c.auto = null; renderAuto();
         auStatus(`<span class="err-t">●</span> ${String(e?.message || e) === 'no-audio' ? "This video has no audio track steamytoy can read." : esc(e?.message || e)}`);
     }
 }
@@ -4927,10 +5036,13 @@ async function autoSave(first, quiet = false) {
         if (!quiet) auStatus(first ? 'Saving the steamyscript…' : 'Saving…', 1);
         const r = await invoke('autogen_save', { key: c.info.key, videoPath: c.info.video_path, name: c.info.name, params: { ...c.auto, bands: c.bandDb || c.auto.bands || [] }, existing: c.autoPath, videoLen: (cur === c && video().duration) || c.info.duration || null, label: c.autoBase || null });
         c.autoPath = r.path; c.dirty = false; c.info.script_source = 'auto'; c.savedAuto = { ...c.auto };
-        if (first && (c.realPath || (c.alts || []).length > 1)) { c.choice = c.playing; invoke('script_choice_set', { key: c.info.key, choice: c.playing }).catch(() => {}); }
         const k = c.auto.toy === 'stroke' || c.auto.toy === 'vibrate' ? c.auto.toy : 'any';
         c.autoKind = k; c.autoVersions = [...new Set([...(c.autoVersions || []), k])];
         { const w = c.auto.engine === 'gen' ? 'pro' : 'classic'; c.playing = w; c.alts = ['fun', 'classic', 'pro'].filter(x => x === w || (c.alts || []).includes(x) || (x === 'fun' && c.realPath)); }
+        // the one just made plays from now on, also after a restart (1.4.10: this ran before `playing` was set and kept the
+        // one before – a Classic steamyscript came back over the new steamyproscript; user: "if you create a classic script
+        // first and then a pro script, only the classic get played")
+        if (first && (c.realPath || c.alts.length > 1)) { c.choice = c.playing; invoke('script_choice_set', { key: c.info.key, choice: c.playing }).catch(() => {}); }
         if (c.script) c.script.path = r.path;
         if (cur === c) {
             // (the making is over before the redraw – the "Playing the version for …" box stayed hidden and popped up
@@ -5036,7 +5148,7 @@ function foldAutoFor(c) {
 }
 function bindAuto() {
     bindFoldSections();
-    const P = () => cur?.auto;
+    const P = () => otherMaker() ? null : cur?.auto;   // (1.4.10: never the other maker's script)
     $$('#au-styles button').forEach(b => b.onclick = () => {
         if (!P() || !AUTO_STYLES[b.dataset.s]) return;
         // (a built-in style carries no AI part – this video's stays)
@@ -5221,15 +5333,37 @@ function renderScriptInfo() {
     requestAnimationFrame(drawHeat);
 }
 /** 1.3.18 – the quick swap above the sidebar: what this video has (funscript · steamyscript · steamyproscript), what plays */
+// (1.4.10, user: "the buttons to select what script is played above the sidebar are also missing"): it showed only with
+// two scripts made – now as soon as there's a steamyscript; the kind that isn't made yet says so and leads to its tab
 function renderSwap() {
     const el = $('#qswap'); if (!el) return;
-    const alts = cur?.alts || [], show = alts.length > 1 && !auFlow;
+    const alts = cur?.alts || [], made = alts.includes('classic') || alts.includes('pro');
+    const offer = q => q === 'classic' || (q === 'pro' && !proHidden());
+    const show = !!cur && !auFlow && (alts.length > 1 || made);
     el.classList.toggle('hidden', !show);
     if (!show) return;
-    $$('#qswap [data-q]').forEach(b => { b.classList.toggle('hidden', !alts.includes(b.dataset.q)); b.classList.toggle('on', b.dataset.q === cur.playing); });
+    $$('#qswap [data-q]').forEach(b => {
+        const q = b.dataset.q, have = alts.includes(q), miss = !have && made && offer(q);
+        b.classList.toggle('hidden', !have && !miss); b.classList.toggle('miss', miss); b.classList.toggle('on', have && q === cur.playing);
+        const word = q === 'fun' ? 'Funscript' : q === 'classic' ? 'steamyscript' : 'steamy<b>pro</b>script';
+        b.innerHTML = miss ? `${word}<i> · make</i>` : word;
+        b.title = miss ? `Not made for this video yet – opens the ${q === 'pro' ? 'Pro' : 'Classic'} tab, where you can make one` : b.dataset.t || b.title;
+    });
 }
 function bindSwap() {
-    $$('#qswap [data-q]').forEach(b => b.onclick = () => { if (!cur || b.dataset.q === cur.playing) return; chooseScript(b.dataset.q === 'fun' ? '' : b.dataset.q).then(renderSwap); });
+    $$('#qswap [data-q]').forEach(b => {
+        b.dataset.t = b.title;
+        b.onclick = () => {
+            if (!cur) return;
+            if (b.classList.contains('miss')) {   // not made yet: its tab, with its Make button in view
+                setGenMode(b.dataset.q === 'pro' ? 'pro' : 'classic');
+                requestAnimationFrame(() => { const m = $('#au-make'); if (m && !$('#au-ask').classList.contains('hidden')) { m.scrollIntoView({ block: 'center', behavior: 'smooth' }); m.classList.add('pulse'); setTimeout(() => m.classList.remove('pulse'), 1600); } });
+                return;
+            }
+            if (b.dataset.q === cur.playing) return;
+            chooseScript(b.dataset.q === 'fun' ? '' : b.dataset.q).then(renderSwap);
+        };
+    });
 }
 /** The long parts where a funscript does nothing (ms) – the same rule as filling them in the backend. */
 function silentParts(pts) {
@@ -5488,8 +5622,13 @@ const GP_ACTIONS = {
 };
 let gpPrev = [];
 function gpRate(d) { const v = video(); v.playbackRate = RATES[clamp(RATES.indexOf(v.playbackRate) + d, 0, RATES.length - 1)] || 1; msg(`Speed ${v.playbackRate}×`); $('#pl-rate').textContent = v.playbackRate + '×'; }
+// (1.4.8, user: "What gamepad is even connected, i have none on right now") – only a real gamepad counts: one the browser
+// knows the layout of (mapping "standard" – Xbox, PlayStation, Switch Pro …). An analog keyboard (a Keychron HE showed up as
+// a 16-button "gamepad") or flight-sim pedals are game controllers to Windows too – their "buttons" could play, pause or
+// stop everything
+const realPads = () => (navigator.getGamepads ? [...navigator.getGamepads()] : []).filter(g => g && g.connected && g.mapping === 'standard');
 function gamepadTick() {
-    const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+    const pads = realPads();
     if (!pads.length) { gpPrev = []; return; }
     const gp = pads[0], now = gp.buttons.map(b => b.pressed || b.value > .5);
     const onPlayer = $('#v-fun').classList.contains('on') || $('#v-edit')?.classList.contains('on') || $('#v-k4')?.classList.contains('on');
@@ -5500,7 +5639,11 @@ function gamepadTick() {
     });
     gpPrev = now;
 }
-window.addEventListener('gamepadconnected', () => toast('Gamepad connected – A play · X next drop · LB/RB ±5 s · Start = STOP', 6000));
+window.addEventListener('gamepadconnected', e => {
+    if (e.gamepad?.mapping !== 'standard') return;   // a keyboard, pedals … – not a gamepad
+    const name = String(e.gamepad.id || '').replace(/\s*\(.*$/, '').trim();
+    toast(`Gamepad connected${name ? ` (${name})` : ''} – A play · X next drop · LB/RB ±5 s · Start = STOP`, 6000);
+});
 setInterval(gamepadTick, 50);   // (also while the window shows another tab – Start always stops)
 
 function sync() {
@@ -5591,7 +5734,7 @@ function bindPlayer() {
     $('#sc-also').onclick = () => { if (cur && cur.realPath && !cur.auto) { autogenFirst(); } };
     $('#stage-busy-x').onclick = e => { e.stopPropagation(); cancelMake(); };   // (1.3.0)
     $('#au-make').onclick = () => {
-        if (!(cur && !cur.script && !cur.auto)) return;
+        if (!cur || auFlow || !((!cur.script && !cur.auto) || otherMaker())) return;
         if (!isPro()) toast('♪ steamyscripts work best with PMVs and other music videos – the script follows the beat');
         autogenFirst();
     };
@@ -7926,6 +8069,7 @@ const Mock = {
             case 'audio_stop': clearInterval(this.audioT); this.listeners['audio-state']?.({ running: false }); return;
             case 'autogen_map': return { note: this.songNote, map: this.songMap };
             case 'toy_air': return Math.min(a.level, 1);
+            case 'sound_check': return { beat_share: .82, bpm: 128, seconds: 240, silent: false };
             case 'names_check': return [['C:/Videos/Neon city ride steamyscript pro vibe.funscript', 'C:/Videos/Neon city ride steamyproscript vibe.funscript', ''], ['C:/Videos/Beach sunset loop steamytoy-auto-script.funscript', 'C:/Videos/Beach sunset loop steamyscript.funscript', ''], ['C:/Videos/Slow rhythm study steamyscript beat vibe.funscript', 'C:/Videos/Slow rhythm study steamyscript vibe.funscript', 'a file with the new name is there already']];
             case 'names_can_undo': return false;
             case 'names_rename': return a.items.length;
@@ -7963,14 +8107,20 @@ const Mock = {
             case 'pro_models_stop': return null;
             case 'pro_speedtest': await new Promise(r => setTimeout(r, 600)); return 92;
             case 'pro_engines': return { pose: true, depth: true, joycaption: true, goblin: false, cotracker: true, beatthis: true, ffmpeg: true, gpu: [21000, 24564, 50] };
-            case 'goblin_status': return { exe: '', ffmpeg: '', ok: false };
+            case 'pro_ready': return !this.noModels;
+            case 'goblin_status': return { exe: '', ffmpeg: this.noModels ? '' : 'C:/steamytoy/models/ffmpeg/ffmpeg.exe', ok: false };
             case 'toy_try_vibe': case 'toy_try_stroke': case 'edit_live': return null;
             case 'library_check': return [{ id: 2, name: this.lib()[1].name, kind: 'long', detail: 'The script runs to 6:12 – the video is only 4:03 long. Probably a script for another version of the video.' }, { id: 4, name: this.lib()[3].name, kind: 'short', detail: 'The script ends at 1:20 – the video runs 5:10. Maybe only part of it is scripted, or it belongs to a shorter cut.' }, { id: 5, name: this.lib()[4].name, kind: 'copy', detail: 'Exactly the same moves as the script of: ' + this.lib()[6].name + ' – a copy under another name?' }];
             case 'edit_save': return { path: a.path, backup: 'C:/Users/you/AppData/Roaming/steamytoy/edit-backups/2026-11-29 – video.funscript' };
             case 'edit_save_as': return 'C:/Videos/video.funscript';
             case 'edit_save_to': return null;
-            case 'autogen_save': return { path: 'C:/Videos/Neon city ride steamyscript vibe.funscript', place: 'next to the video' };
-            case 'autogen_tune': {
+            case 'autogen_save': return { path: `C:/Videos/Neon city ride ${a.params?.engine === 'gen' ? 'steamyproscript' : 'steamyscript'} vibe.funscript`, place: 'next to the video' };
+            case 'script_choose': {
+                const pro = a.choice === 'pro', pts = []; for (let t = 0; t < 168000; t += 410) pts.push([t, pts.length % 2 ? 26 : 82 + Math.random() * 18]);
+                return { script: { path: `C:/Videos/Neon city ride ${pro ? 'steamyproscript' : 'steamyscript'} vibe.funscript`, actions: pts.length, duration_ms: 168000, points: pts },
+                    auto: { ...AUTO_DEFAULTS, toy: 'vibrate', ...(pro ? { engine: 'gen', gen_balance: .5, beat_lock: true } : {}) }, auto_kind: 'vibrate', auto_versions: ['vibrate'], playing: pro ? 'pro' : 'classic', alts: ['classic', 'pro'] };
+            }
+            case 'autogen_build': case 'autogen_tune': {
                 const pts = []; for (let t = 0; t < 168000; t += 410) pts.push([t, pts.length % 2 ? 26 : 82 + Math.random() * 18]);
                 return { silent: false, actions: pts.length, duration_ms: 168000, points: pts, note: this.songNote, map: this.songMap };
             }
@@ -7979,7 +8129,7 @@ const Mock = {
                 const pts = []; for (let t = 0; t < 168000; t += 410) pts.push([t, pts.length % 2 ? 26 : 82 + Math.random() * 18]);
                 const auto = { ...AUTO_DEFAULTS, toy: 'vibrate' };
                 return { info: { id: 2, key: 'k1', name: this.lib()[1].name, video_path: '', script_path: 'x', script_source: 'auto' }, script: { path: 'x', actions: pts.length, duration_ms: 168000, points: pts },
-                    auto, auto_kind: 'vibrate', auto_versions: ['vibrate'], settings: { ...FACTORY_FINE }, fav: false };   // (the real app always sends settings)
+                    auto, auto_kind: 'vibrate', auto_versions: ['vibrate'], settings: { ...FACTORY_FINE }, fav: false, playing: 'classic', alts: ['classic'] };   // (the real app always sends settings)
             } {
                 const pts = []; for (let t = 0; t < 240000; t += 300 + Math.random() * 400) pts.push([t, pts.length % 2 ? 10 + Math.random() * 20 : 70 + Math.random() * 30]);
                 return { info: { id: a.id, key: 'k', name: this.lib()[0].name, video_path: '', script_path: 'x', script_source: 'library' }, script: { path: 'x', actions: pts.length, duration_ms: 240000, points: pts }, settings: { offset_ms: -40, stroke_min: null, stroke_max: null, speed_limit: null, strength: .6, curve: 'linear', smoothing: .25, invert: false }, error: null };

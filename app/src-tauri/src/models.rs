@@ -138,6 +138,9 @@ fn present(it: &Item) -> bool {
         Unpack::All => p.join("llama-server.exe").is_file(),
     }
 }
+/// 1.4.11 – everything Pro needs is on this PC (the core models and FFmpeg) – then Pro counts as set up, whatever the
+/// window remembers (its memory was emptied: Pro's window asked again although everything was here)
+pub fn ready() -> bool { ITEMS.iter().filter(|it| it.need == "core").all(present) && ffmpeg_present() }
 fn ffmpeg_present() -> bool { crate::goblin::find(&crate::store::data_dir()).1.is_some() }
 
 #[derive(Serialize)]

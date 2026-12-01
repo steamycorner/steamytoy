@@ -4,6 +4,21 @@
 // ADDING A VERSION: put it on top – same version number as tauri.conf.json.
 // Texts with an apostrophe (it's) go in "double quotes". build.ps1 checks this file and stops if it's broken.
 const WHATS_NEW = [
+    { v: '1.4.11', date: '2026-12-01', notify: false, items: [
+        "Pro's window no longer asks again when Pro's files are already on your PC.",
+    ] },
+    { v: '1.4.10', date: '2026-12-01', notify: false, items: [
+        "A steamyproscript made after a Classic steamyscript now plays (the Classic one came back).",
+        "Each tab shows its own script – Pro offers to make a steamyproscript instead of showing the Classic one's settings.",
+        "The quick swap shows as soon as there's a steamyscript; the one not made yet says “make”.",
+        "After Pro's download, Make in Pro works right away – no restart needed.",
+    ] },
+    { v: '1.4.9', date: '2026-12-01', notify: true, items: [
+        "steamygen listens first: it tells you whether Classic or Pro fits a video – and in Pro where the balance should sit (music ↔ bodies).",
+    ] },
+    { v: '1.4.8', date: '2026-12-01', notify: false, items: [
+        "A keyboard or flight-sim pedals are no longer taken for a gamepad.",
+    ] },
     { v: '1.4.7', date: '2026-12-01', notify: false, items: [
         "steamyedit: how strong the frame lines are. steamy4k adds the open video by itself (can be switched off).",
     ] },

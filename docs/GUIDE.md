@@ -161,7 +161,9 @@ because it combines both. **〰 Sound** in the player bar shows the sound (the b
 - **Works best with PMVs:** steamyscripts follow the music, so they shine on PMVs, HMVs, Cock Hero and other music
   videos. A video without music has no beat to follow.
 - **steamyscript:** a script steamytoy writes from a video's music. Open a video without a funscript and the left
-  sidebar offers **Make a steamyscript** – nothing starts by itself. **It's not AI:** no machine learning, nothing
+  sidebar offers **Make a steamyscript** – nothing starts by itself. Above it, a quick **sound check** says how much steady
+  music the video has: in Classic whether Classic fits or Pro would fit better; in Pro where the balance should sit
+  (towards the music for a PMV, towards the bodies for a regular or a dance video – steamygen starts there). **It's not AI:** no machine learning, nothing
   uploaded – plain sound analysis on your PC (tempo, beat grid, the song's parts, see *On the beat*). steamytoy reads
   the audio and saves **`Video name steamyscript vibe.funscript`** or **`… stroke.funscript`** next to the video –
   *steamyscript* (who made it; Pro's are *steamyproscript*), *vibe* / *stroke* (for which toy). In steamylib every
@@ -561,8 +563,10 @@ pro-level hardware (about 10 minutes for a 1-minute clip on an RTX 4090; once pe
   rhythm – fingering, rubbing – Pro follows the hand's own moves, from a box at the fingers, frame by frame.
 - **The scene decides what may lead:** while they ride, have sex or dance, the quickest spot (often a bouncing breast)
   counts less; on a dance her hips a bit more. Among what fits, the clearest rhythm leads.
-- **Quick swap:** a video with more than one script shows *Funscript · steamyscript · steamy**pro**script* above the
-  sidebar – one click plays the other one, and steamytoy keeps the choice for that video. A steamyproscript and a
+- **Quick swap:** a video with a steamyscript shows *Funscript · steamyscript · steamy**pro**script* above the
+  sidebar – one click plays the other one, and steamytoy keeps the choice for that video. A kind that isn't made yet
+  says *· make* and opens its tab. Each tab shows its own script: with only a Classic steamyscript, Pro offers
+  **Make a steamyproscript** (the Classic one plays until then); with both, switching the tab plays that tab's script. A steamyproscript and a
   steamyscript stay side by side (Pro's is saved as *… steamyproscript vibe*).
 - **Fast shaking** (a twerk, a quick bounce – too fast and too blurred for the trackers) is measured from how the picture
   moves from frame to frame, and followed where it's the clearest rhythm.

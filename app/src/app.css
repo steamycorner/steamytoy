@@ -1589,6 +1589,11 @@ html, body { overscroll-behavior: none; }
 .air-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .air-row > span { font-size: 12px; color: var(--s-fg-2); min-width: 70px; }
 .air-box .hint { font-size: 11.5px; color: var(--s-dim); } .air-box .hint b { color: var(--s-fg-2); }
 .air-now { font-size: 11.5px; color: #39f3ff; }
+/* (1.4.9) the sound check above Make */
+.snd-tip { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 6px 8px; align-items: start; padding: 9px 10px; border: 1px solid var(--s-line-strong); background: rgba(255,255,255,.03); font-size: 12px; color: var(--s-fg-2); line-height: 1.45; text-align: left; }
+.snd-tip.hidden { display: none; }
+.snd-tip .st-ic { font-size: 15px; line-height: 1.25; text-align: center; } .snd-tip b { color: #fff; }
+.snd-tip .s-btn { grid-column: 2; justify-self: start; height: 26px; font-size: 11.5px; padding: 0 9px; }
 /* (1.4.7) steamyedit: the frame lines' strength */
 .ed-grida { display: inline-flex; align-items: center; gap: 6px; } .ed-grida input { width: 80px; }
 /* (1.4.4) what a funscript says about itself, under its line in the card */
@@ -1644,6 +1649,14 @@ html, body { overscroll-behavior: none; }
 .qswap button.on { color: #fff; background: var(--s-surface-3, #1a1622); border-color: var(--s-magenta); }
 .qswap button[data-q="pro"].on { border-color: #ffb547; }
 .qswap button.hidden { display: none; }
+/* (1.4.10) a kind that isn't made for this video yet – leads to its tab */
+.qswap button.miss { border-style: dashed; color: var(--s-muted); }
+.qswap button.miss i { font-style: normal; font-weight: 500; opacity: .75; }
+.qswap button.miss:hover { color: #fff; }
+/* (1.4.10) the other maker's script plays: this tab offers its own – none of the other one's settings here */
+#fun-studio.mk-other .gen-only, #fun-studio.mk-other #gn-more { display: none !important; }
+#au-make.pulse { animation: au-pulse .5s ease-in-out 3; }
+@keyframes au-pulse { 50% { box-shadow: 0 0 0 4px rgba(255, 61, 242, .45); } }
 .gen-mode { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--s-line); flex: none; }
 .gen-mode button { position: relative; height: 38px; border: 0; background: none; color: var(--s-dim); font: 700 12.5px var(--s-font); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 2px; }
 .gen-mode button:hover { color: #fff; }

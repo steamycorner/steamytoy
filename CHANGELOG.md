@@ -2,6 +2,26 @@
 
 Newest first.
 
+## 1.4.11 — 2026-12-01
+
+- **Pro's window no longer asks again when Pro is already set up** – steamytoy only remembered that you said yes to Pro; when that memory was emptied (a fresh start, *Settings → Privacy*), it showed the window again although every file was there. Now Pro counts as set up as soon as its files are on the PC. The sound check's *Switch to Pro* button also decides on the click.
+
+## 1.4.10 — 2026-12-01
+
+- **A steamyproscript made after a Classic steamyscript plays** – steamytoy remembered the script from before as the one to play, so the Classic one came back. The script you just made is now the one that plays, also after a restart.
+- **Each tab shows its own script:** a video with only a Classic steamyscript showed that script's settings in the **Pro** tab – as if it were Pro's – and moving Pro's balance changed the Classic file. Pro now says *This video has a Classic steamyscript – it plays now* and offers **Make a steamyproscript** (and the other way round in Classic). When the video has both, switching the tab plays that tab's script.
+- **The quick swap shows as soon as there's a steamyscript** – the kind that isn't made yet appears as *steamyproscript · make* (or *steamyscript · make*) and opens its tab.
+- **After Pro's download, Make in Pro works right away** – it kept opening the download window until steamytoy was restarted, because FFmpeg and the models were only looked for at the start.
+- Stopping (or a failed) steamyproscript keeps the script that played before.
+
+## 1.4.9 — 2026-12-01
+
+- **steamygen listens first:** a video without a script gets a quick sound check above *Make* – how much of it has a steady beat. In **Classic** it says whether Classic fits (*steady music in 82 % – Classic fits*) or whether **Pro** fits this one better (little music – Pro follows the picture). In **Pro** it says where the **balance** should sit – towards the music (left) for a PMV, towards the bodies (right) for a regular or a dance video – and steamygen starts there. A dance video sounds like a PMV, so its name, folder and tags (*dance*, *twerk* …) are read too. The sound it reads is kept, so making the script afterwards is quicker.
+
+## 1.4.8 — 2026-12-01
+
+- **Only a real gamepad counts as one** – an analog keyboard (Hall effect) or flight-sim pedals are game controllers to Windows too: steamytoy said "Gamepad connected" for them, and their keys could play, pause or stop everything. Now only gamepads with a known layout (Xbox, PlayStation, Switch Pro …) are used, and the note says which one.
+
 ## 1.4.7 — 2026-12-01
 
 - **steamyedit: Frame lines** – a slider next to 〰 Sound sets how strong the cyan frame lines are when you zoom in far (50 % to start, remembered).

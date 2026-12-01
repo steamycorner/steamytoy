@@ -402,6 +402,37 @@ fn best_octave(w: &[f64], wk: &[f64], a: usize, b: usize, period0: f64) -> (f64,
 }
 
 /// Analyse the music: tempo map, beat grid, sections. None if the envelope is too short.
+/// 1.4.9 – the sound check: how much of the video has a steady beat (the tempo map's parts with a tempo), its main tempo,
+/// its length (s), silent? – (share 0…1, BPM, seconds, silent)
+pub fn beat_share(env: &Envelope) -> (f64, f64, f64, bool) {
+    let seconds = env.len() as f64 / 100.0;
+    if crate::autoscript::is_silent(env) { return (0.0, 0.0, seconds, true); }
+    let p = AutoParams { shape: "rhythm".into(), ..Default::default() };
+    let Some((info, _)) = analyse(env, &p) else { return (0.0, 0.0, seconds, false) };
+    let (mut beat, mut best) = (0.0, (0.0, 0.0));
+    for (a, b, bpm) in &info.tempos {
+        let d = (b - a).max(0.0);
+        if *bpm > 0.0 { beat += d; if d > best.0 { best = (d, *bpm); } }
+    }
+    (if seconds > 0.0 { (beat / seconds).clamp(0.0, 1.0) } else { 0.0 }, best.1, seconds, false)
+}
+#[cfg(test)]
+mod beat_share_check {
+    /// dev check: STEAMY_SOUNDS="<video>|<video>…" cargo test --lib beat_share_real -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn beat_share_real() {
+        let Ok(list) = std::env::var("STEAMY_SOUNDS") else { return };
+        for v in list.split('|').filter(|s| !s.trim().is_empty()) {
+            match crate::decode::envelope(v.trim(), |_| {}) {
+                Ok(env) => { let (sh, bpm, s, silent) = super::beat_share(&env);
+                    println!("{:>4.0} % steady beat · {:>5.1} BPM · {:>6.1} s · silent {} · {}", sh * 100.0, bpm, s, silent, std::path::Path::new(v).file_name().unwrap().to_string_lossy()); }
+                Err(e) => println!("couldn't read {v}: {e}"),
+            }
+        }
+    }
+}
+
 pub fn analyse(env: &Envelope, p: &AutoParams) -> Option<(RhythmInfo, Analysis)> {
     let n = env.len();
     if n < 600 {

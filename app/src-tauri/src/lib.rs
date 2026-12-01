@@ -883,6 +883,10 @@ fn take_over_pro_results(data: &std::path::Path) {
     }
 }
 
+/// 1.4.11 – Pro's files are all here (quick: no graphics card questions) – see models::ready
+#[tauri::command]
+fn pro_ready() -> bool { models::ready() }
+
 /// steamygen Pro's pop-up (0.30.0): what this PC can do – the graphics card (name, memory), which AI models are here,
 /// ffmpeg, and where the models go. Asked once when the pop-up opens (nvidia-smi / Windows take a moment).
 #[tauri::command]
@@ -1012,6 +1016,31 @@ async fn autogen_cached(key: String, video_path: String, st: State<'_, AppState>
         *st.autogen.lock() = Some((key, e));
         db
     }))
+}
+
+/// 1.4.9 – the sound check before a script is made (user: "We need to have a sound analyzer that looks at the sound first and
+/// recommends classic or pro. But if people already got pro, it just tells them either it's better that the slider is on the
+/// left for pmvs or on the right for sex videos / dance videos"): how much of the video has a steady beat – the beat
+/// analysis's tempo map (0 BPM = no steady beat there). None: the sound isn't read yet (the page reads it, then asks again).
+#[derive(Serialize)]
+struct SoundCheck { beat_share: f64, bpm: f64, seconds: f64, silent: bool }
+#[tauri::command]
+async fn sound_check(key: String, video_path: String, st: State<'_, AppState>) -> R<Option<SoundCheck>> {
+    let have = st.autogen.lock().as_ref().map(|(k, _)| *k == key).unwrap_or(false);
+    if !have {
+        let vp = video_path.clone();
+        match tauri::async_runtime::spawn_blocking(move || autoscript::load_cache(std::path::Path::new(&vp))).await.map_err(err)? {
+            Some(e) => *st.autogen.lock() = Some((key.clone(), e)),
+            None => return Ok(None),
+        }
+    }
+    let Some((k, env)) = st.autogen.lock().clone() else { return Ok(None) };
+    if k != key { return Ok(None); }
+    let r = tauri::async_runtime::spawn_blocking(move || {
+        let (beat_share, bpm, seconds, silent) = rhythm::beat_share(&env);
+        SoundCheck { beat_share, bpm, seconds, silent }
+    }).await.map_err(err)?;
+    Ok(Some(r))
 }
 
 #[derive(Serialize)]
@@ -2051,7 +2080,7 @@ pub fn run() {
             get_state, save_settings, toy_test, toy_disconnect, toy_switch, toy_rescan, toy_forget, stop_all,
             vibe_start, vibe_stop, capture_key, library_list, library_resync, library_orphans, eagle_status, eagle_folders, library_folders,
             save_thumb, set_duration, pick_folder, allow_file, open_video, attach_script, player_sync, player_params,
-            edit_grid, video_fps, ui_zoom, upscale_info, upscale_get_model, upscale_model_row, upscale_preview, upscale_preview_frame, upscale_start, upscale_cancel, upscale_reveal, queue_resolve, keep_awake, toy_air, funscript_axis, names_check, names_rename, names_undo, names_can_undo, names_word_ok, upscale_shutdown, edit_preview, edit_save, edit_save_as, edit_save_to, toy_try_vibe, toy_try_stroke, library_check, read_sound, goblin_status, goblin_pick, goblin_run, pro_watch, pro_cancel, pro_beats, pro_engines, pro_check, pro_models_download, pro_models_stop, pro_speedtest, edit_auto, hand_backup, hand_restore, autogen_delete, autogen_gen, pro_detect, edit_live,
+            edit_grid, video_fps, ui_zoom, upscale_info, upscale_get_model, upscale_model_row, upscale_preview, upscale_preview_frame, upscale_start, upscale_cancel, upscale_reveal, queue_resolve, keep_awake, toy_air, funscript_axis, sound_check, pro_ready, names_check, names_rename, names_undo, names_can_undo, names_word_ok, upscale_shutdown, edit_preview, edit_save, edit_save_as, edit_save_to, toy_try_vibe, toy_try_stroke, library_check, read_sound, goblin_status, goblin_pick, goblin_run, pro_watch, pro_cancel, pro_beats, pro_engines, pro_check, pro_models_download, pro_models_stop, pro_speedtest, edit_auto, hand_backup, hand_restore, autogen_delete, autogen_gen, pro_detect, edit_live,
             player_close, calib_start, rate_test_start, toy_fast_test, calib_stop, audio_start, audio_stop, audio_params, audio_devices, set_fav, set_tags, set_hidden, library_fill_stats, library_eagle_trees, autogen_build, autogen_tune, autogen_save, autogen_cached, autogen_map, script_choose, script_choice_set, player_calm, autogen_keep, fill_gaps, auto_switch, update_info, check_update, style_export, style_import, export_settings, import_settings, win_minimize, win_toggle_max, win_close, win_drag, win_fullscreen,
             privacy::data_info, privacy::data_clear, privacy::open_link, privacy::links
         ])
