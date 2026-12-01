@@ -1,6 +1,6 @@
 [package]
 name = "steamytoy"
-version = "0.28.18"
+version = "1.4.7"
 license = "MIT"
 authors = ["steamycorner"]
 description = "steamytoy – toy control, vibes and funscript player"
@@ -19,7 +19,7 @@ tauri-build = { version = "2.7.6", features = [] }
 [target.'cfg(windows)'.dependencies]
 # to switch off the Edge (WebView2) browser features in the window – the same versions Tauri already uses
 webview2-com = "0.39"
-windows = "0.62"
+windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_System_Power"] }   # (1.0.1: the graphics card's own memory, every brand)
 
 [dependencies]
 tauri = { version = "2.12.7", features = ["tray-icon", "protocol-asset"] }
@@ -33,6 +33,7 @@ anyhow = "1"
 tokio = { version = "1", features = ["full"] }
 futures = "0.3"
 parking_lot = "0.12"
+rustfft = "6"   # steamytoy Pro: Beat This!'s spectrogram
 rusqlite = { version = "0.37", features = ["bundled"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 walkdir = "2"
@@ -43,10 +44,17 @@ buttplug_server = "12.0.2"
 buttplug_server_device_config = "12.0.1"
 buttplug_server_hwmgr_btleplug = "12.0.3"
 base64 = "0.22"
+# steamygen Pro's model download (1.0.1): every file checked against its SHA-256, zips unpacked
+sha2 = "0.10"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+# steamytoy Pro (private branch): the ONNX Runtime for the local AI model (downloads its library when building)
+ort = { version = "=2.0.0-rc.15", features = ["directml"] }
+# steamytoy Pro: frames for JoyCaption (already in the build through Tauri)
+png = "0.18"
 cpal = "0.18.2"
 # reading a video's sound piece by piece (0.28.6) – MP4 / MKV / WebM containers, AAC / MP3 / Vorbis / PCM sound
 symphonia = { version = "0.6.1", default-features = false, features = ["isomp4", "mkv", "aac", "mp3", "vorbis", "pcm"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_Storage_FileSystem"] }
 buttplug_core = "11.0.2"
 
 [profile.dev]

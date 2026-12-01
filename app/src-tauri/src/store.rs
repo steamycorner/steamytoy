@@ -7,10 +7,50 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+/// A test profile (1.1.2, user: "How can i test a software as a new user, if there are still so many things that carry
+/// over from old stuff? Make it robust"): with STEAMYTOY_PROFILE=<folder> everything of steamytoy lives in that folder –
+/// its data (settings, library, thumbnails, the AI's results, models, steamyscripts that can't go next to a video), the
+/// window's storage and the logs – and none of the developer's shortcuts apply (models, FFmpeg and GoblinScript from the
+/// dev folders, the old Pro app's results). Nothing outside the folder is read or changed (except the videos / Eagle).
+pub fn profile() -> Option<&'static Path> {
+    static P: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    P.get_or_init(|| std::env::var_os("STEAMYTOY_PROFILE").map(PathBuf::from).filter(|p| !p.as_os_str().is_empty())).as_deref()
+}
+/// the developer's shortcuts (dev folders on this PC: models, FFmpeg, GoblinScript) – only when asked for with
+/// STEAMYTOY_DEV=1 (the dev tests set it), never in a test profile. 1.3.8: they were on for every normal start on this
+/// PC – the user: "treat it like i never had steamytoy installed".
+/// 1.4.5 – the developer's own folder (the dev shortcuts and dev checks): STEAMYTOY_DEV_ROOT, else three folders above
+/// the running exe (a build in <root>\SteamyToy\release\); in tests above the source. No local path in the source –
+/// the public copy's privacy guard looks for them.
+pub fn dev_root() -> PathBuf {
+    if let Some(p) = std::env::var_os("STEAMYTOY_DEV_ROOT") { return PathBuf::from(p); }
+    #[cfg(test)]
+    { return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join(".."); }
+    #[allow(unreachable_code)]
+    std::env::current_exe().ok().and_then(|e| e.parent()?.parent()?.parent().map(|p| p.to_path_buf())).unwrap_or_default()
+}
+pub fn dev_shortcuts() -> bool { profile().is_none() && std::env::var("STEAMYTOY_DEV").is_ok_and(|v| v == "1") }
+
 pub fn data_dir() -> PathBuf {
-    let dir = dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("steamytoy");
+    let dir = match profile() { Some(p) => p.join("data"), None => dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("steamytoy") };
     let _ = std::fs::create_dir_all(dir.join("thumbs"));
     dir
+}
+
+/// 0.28.21: folder thumbnails were saved as thumbs\<row id>.jpg – but SQLite gives a row id out again once the rows
+/// after it are gone (a rescan that drops videos, a library reset), so a new video showed another one's picture (or the
+/// window's cached picture of the old file under that name). Those are made again, named after the video's key.
+fn forget_numbered_thumbs(conn: &Connection, thumbs: &Path) {
+    let numbered = |p: &Path| p.parent() == Some(thumbs) && p.extension().is_some_and(|e| e == "jpg")
+        && p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()));
+    let rows: Vec<(i64, String)> = conn.prepare("SELECT id, thumb_path FROM videos WHERE thumb_path <> ''")
+        .and_then(|mut st| st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()).unwrap_or_default();
+    for (id, t) in rows {
+        if numbered(Path::new(&t)) { let _ = conn.execute("UPDATE videos SET thumb_path='' WHERE id=?1", params![id]); }
+    }
+    if let Ok(rd) = std::fs::read_dir(thumbs) {
+        for e in rd.flatten() { if numbered(&e.path()) { let _ = std::fs::remove_file(e.path()); } }
+    }
 }
 
 pub fn now_secs() -> i64 {
@@ -44,10 +84,28 @@ pub struct ToySettings {
     pub fine: VideoSettings,
     /// the first-time setup (limits, a try, timing) was done or skipped for this toy
     pub setup_done: bool,
+    /// 1.3.2 – the speed test: the most hits a second this vibrator still plays as separate hits (0 = not tested, no
+    /// limit). Faster parts of a script play in half time on it (every other hit, with real pauses).
+    #[serde(default)]
+    pub max_rate: f64,
+    /// 1.3.6 – faster sending for this vibrator (a change every 60 ms, a hit from 80 ms – the safe default is 110 / 190):
+    /// switched on in the sync & speed test once it stops at once with it (no commands piling up)
+    #[serde(default)]
+    pub fast_send: bool,
+    /// 1.4.2 – the toy has an air pump (Lovense Max / Max 2 – Buttplug's Constrict), seen when it connects
+    #[serde(default)]
+    pub has_air: bool,
+    /// … steamytoy may use it (off unless switched on), at most this level (1–3), "" = big moments / "intensity"
+    #[serde(default)]
+    pub air_on: bool,
+    #[serde(default)]
+    pub air_top: u8,
+    #[serde(default)]
+    pub air_mode: String,
 }
 impl Default for ToySettings {
     fn default() -> Self {
-        Self { kind: "vibrate".into(), nickname: String::new(), max_vibe: 1.0, stroke_min: 5.0, stroke_max: 95.0, speed_limit: 0.8, last_connected: 0, latency_ms: 0, fine: VideoSettings::default(), setup_done: false }
+        Self { kind: "vibrate".into(), nickname: String::new(), max_vibe: 1.0, stroke_min: 5.0, stroke_max: 95.0, speed_limit: 0.8, last_connected: 0, latency_ms: 0, fine: VideoSettings::default(), setup_done: false, max_rate: 0.0, fast_send: true, has_air: false, air_on: false, air_top: 1, air_mode: String::new() }
     }
 }
 
@@ -159,9 +217,25 @@ pub struct LibrarySettings {
     /// … and steamyscripts – "" = a folder called "steamyscripts" (made at the top if it isn't there), "video" = the
     /// video's own folder
     pub eagle_auto_folder: String,
+    /// 1.3.26 – steamyscripts (the first-start setup, Settings → Library): where ("" next to the video, "folder" = auto_dir),
+    /// how they're named ("" steamytoy style, "players" = under the video's name where it has no funscript, "own" =
+    /// auto_suffix), making one again ("" replace, "keep" both), which one gets the video's name in "players"
+    pub auto_place: String,
+    pub auto_dir: String,
+    pub auto_names: String,
+    pub auto_again: String,
+    pub auto_main: String,
+    pub auto_main_kind: String,
+    /// what's made by default (steamylib's queue starts with it): "vibrate" / "stroke", "classic" / "pro"
+    pub make_kinds: Vec<String>,
+    pub make_engines: Vec<String>,
+    /// the setup screen was seen (its version)
+    pub script_setup: u32,
 }
 impl Default for LibrarySettings {
-    fn default() -> Self { Self { use_eagle: false, eagle_library: String::new(), folders: vec![], all_video_folders: vec![], eagle_video_folders: vec![], auto_suffix: crate::autoscript::DEFAULT_SUFFIX.into(), auto_suffix_history: vec![], last_sync: 0, continue_watching: false, edit_save_dir: String::new(), eagle_script_folder: String::new(), eagle_auto_folder: String::new() } }
+    fn default() -> Self { Self { use_eagle: false, eagle_library: String::new(), folders: vec![], all_video_folders: vec![], eagle_video_folders: vec![], auto_suffix: crate::autoscript::DEFAULT_SUFFIX.into(), auto_suffix_history: vec![], last_sync: 0, continue_watching: false, edit_save_dir: String::new(), eagle_script_folder: String::new(), eagle_auto_folder: String::new(),
+        auto_place: String::new(), auto_dir: String::new(), auto_names: String::new(), auto_again: String::new(), auto_main: String::new(), auto_main_kind: String::new(),
+        make_kinds: vec![], make_engines: vec![], script_setup: 0 } }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -185,11 +259,16 @@ pub struct Playback {
     pub fill_gaps: bool,
     /// the row of key hints under the player (off by default – 0.25.0)
     pub show_keys: bool,
+    /// 1.4.6 – every new video starts with the default feel (sidebar changes are for this video only); off = what you
+    /// change is kept for the toy, for all videos
+    pub reset_feel: bool,
+    /// 1.4.7 – opening steamy4k puts the video open in steamygen / steamyedit into its queue (nothing starts by itself)
+    pub k4_auto_add: bool,
 }
 impl Default for Playback {
     fn default() -> Self {
         Self { stop_on_pause: true, show_script: true, show_keys: false, default_offset: 0, volume: 0.7, dblclick_fullscreen: true, loop_video: false,
-               calm_secs: 15.0, calm_ramp: 8.0, skip_gaps: false, gap_secs: 12.0, fill_gaps: false }
+               calm_secs: 15.0, calm_ramp: 8.0, skip_gaps: false, gap_secs: 12.0, fill_gaps: false, reset_feel: true, k4_auto_add: true }
     }
 }
 
@@ -373,7 +452,10 @@ impl SettingsStore {
             if !data.library.auto_suffix_history.iter().any(|h| h.eq_ignore_ascii_case(&old)) { data.library.auto_suffix_history.push(old); }
             data.library.auto_suffix = crate::autoscript::DEFAULT_SUFFIX.into();
         }
-        crate::autoscript::set_suffixes(&data.library.auto_suffix, &data.library.auto_suffix_history);
+        // 1.3.26: a word of your own from before is the "own" naming now
+        if data.library.auto_names.is_empty() && data.library.script_setup == 0 && !data.library.auto_suffix.trim().is_empty()
+            && !data.library.auto_suffix.trim().eq_ignore_ascii_case(crate::autoscript::DEFAULT_SUFFIX) { data.library.auto_names = "own".into(); }
+        crate::autoscript::set_naming(&data.library);
         let s = Self { path, data: RwLock::new(data), write_lock: Mutex::new(()) };
         let _ = s.save();
         s
@@ -482,6 +564,8 @@ pub struct VideoRow {
     pub autos: String,
     /// their files, "|" separated (the name says who made it and how: "… steamyscript beat vibe")
     pub auto_paths: String,
+    /// 1.4.4 – what the funscript says about itself (JSON: title, creator, tags, performers …) – "" / "{}" = nothing
+    pub script_meta: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -510,6 +594,8 @@ pub struct VideoSettings {
     pub stroke_shape: String,
     /// Vibrator: below this much of the line (0..0.5) the toy is off instead of humming low; 0 = off
     pub quiet_below: f64,
+    /// 1.3.0 – Contrast (0..1): low parts lower, high parts higher, each level at its own moment (the timing stays)
+    pub contrast: f64,
     /// 0.25.0 – stretch the script's own lowest … highest point to the whole range
     pub fill_range: bool,
     /// Vibrator: never below this (0..0.3) while the script moves – a low hum instead of nothing
@@ -521,8 +607,8 @@ pub struct VideoSettings {
 }
 impl Default for VideoSettings {
     fn default() -> Self {
-        Self { offset_ms: 0, stroke_min: None, stroke_max: None, speed_limit: None, strength: 0.8, curve: "linear".into(), smoothing: 0.25, invert: false,
-               follow: "line".into(), speed_fit: true, skip_holds: true, hold_secs: 3.0, stroke_shape: "straight".into(), quiet_below: 0.0,
+        Self { offset_ms: 0, stroke_min: None, stroke_max: None, speed_limit: None, strength: 1.0, curve: "linear".into(), smoothing: 0.0, invert: false,
+               follow: "line".into(), speed_fit: true, skip_holds: true, hold_secs: 3.0, stroke_shape: "straight".into(), quiet_below: 0.0, contrast: 0.0,
                fill_range: false, base_level: 0.0, pulse: 0.0, min_move: 6.0 }
     }
 }
@@ -555,6 +641,9 @@ impl Db {
              CREATE TABLE IF NOT EXISTS auto_scripts (key TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, PRIMARY KEY (key, kind));
              CREATE TABLE IF NOT EXISTS script_choice (key TEXT PRIMARY KEY, play TEXT NOT NULL);",
         )?;
+        // 1.4.4 – what each funscript says about itself (its metadata: creator, tags, performers …) as JSON; "" = not read yet
+        let _ = conn.execute("ALTER TABLE script_stats ADD COLUMN meta TEXT NOT NULL DEFAULT ''", []);
+        forget_numbered_thumbs(&conn, &dir.join("thumbs"));
         Ok(Self { conn: Mutex::new(conn) })
     }
 
@@ -565,7 +654,7 @@ impl Db {
                     v.plays,v.last_played,v.last_pos, v.key IN (SELECT key FROM favorites),
                     COALESCE(m.tags,''), COALESCE(m.hidden,0), COALESCE(s.speed,-1), COALESCE(s.strip,''), COALESCE(f.folders,''),
                     COALESCE((SELECT GROUP_CONCAT(kind) FROM auto_scripts a WHERE a.key=v.key), ''),
-                    COALESCE((SELECT GROUP_CONCAT(path, '|') FROM auto_scripts a WHERE a.key=v.key), '')
+                    COALESCE((SELECT GROUP_CONCAT(path, '|') FROM auto_scripts a WHERE a.key=v.key), ''), COALESCE(s.meta,'')
              FROM videos v LEFT JOIN video_meta m ON m.key=v.key LEFT JOIN script_stats s ON s.script_path=v.script_path AND v.script_path<>''
                   LEFT JOIN item_folders f ON f.key=v.key
              ORDER BY v.added DESC, v.name",
@@ -577,7 +666,7 @@ impl Db {
                 size: r.get(9)?, added: r.get(10)?, auto: r.get::<_, i64>(11)? != 0, plays: r.get(12)?,
                 last_played: r.get(13)?, last_pos: r.get(14)?, fav: r.get::<_, i64>(15)? != 0,
                 tags: r.get(16)?, hidden: r.get::<_, i64>(17)? != 0, speed: r.get(18)?, strip: r.get(19)?, folders: r.get(20)?,
-                autos: r.get(21)?, auto_paths: r.get(22)?,
+                autos: r.get(21)?, auto_paths: r.get(22)?, script_meta: r.get(23)?,
             })
         })?;
         Ok(rows.filter_map(|r| r.ok()).collect())
@@ -625,8 +714,25 @@ impl Db {
         Ok(())
     }
 
+    /// 1.3.26 – a steamyscript got a new name (Rename them… / Undo, found its video again): every table follows
+    pub fn rename_script(&self, old: &str, new: &str) -> Result<()> {
+        let c = self.conn.lock();
+        c.execute("UPDATE auto_scripts SET path=?2 WHERE path=?1", params![old, new])?;
+        c.execute("UPDATE videos SET script_path=?2 WHERE script_path=?1", params![old, new])?;
+        c.execute("DELETE FROM script_stats WHERE script_path=?1", params![old])?;
+        Ok(())
+    }
+    /// 1.3.26 – every steamyscript version the library knows: (video key, slot, path, video path, video name)
+    pub fn all_autos(&self) -> Vec<(String, String, String, String, String)> {
+        let c = self.conn.lock();
+        let Ok(mut st) = c.prepare("SELECT a.key, a.kind, a.path, v.video_path, v.name FROM auto_scripts a JOIN videos v ON v.key = a.key") else { return vec![] };
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)));
+        rows.map(|r| r.filter_map(|x| x.ok()).collect()).unwrap_or_default()
+    }
+
     /// One newly saved version.
     pub fn add_auto(&self, key: &str, kind: &str, path: &str) -> Result<()> {
+        let kind = crate::autoscript::slot(kind, path);   // (1.3.18) Classic and Pro side by side
         let c = self.conn.lock();
         c.execute("INSERT OR REPLACE INTO auto_scripts (key,kind,path) VALUES (?1,?2,?3)", params![key, kind, path])?;
         Ok(())
@@ -639,7 +745,7 @@ impl Db {
         let rows = st.query_map(params![key], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)));
         let mut v: Vec<(String, String)> = rows.map(|r| r.filter_map(|x| x.ok()).collect()).unwrap_or_default();
         v.retain(|(_, p)| std::path::Path::new(p).exists());
-        v.sort_by_key(|(k, _)| crate::autoscript::KINDS.iter().position(|x| x == k).unwrap_or(9));
+        v.sort_by_key(|(k, _)| (crate::autoscript::KINDS.iter().position(|x| *x == crate::autoscript::kind_of_slot(k)).unwrap_or(9), crate::autoscript::slot_is_pro(k)));
         v
     }
 
@@ -659,9 +765,17 @@ impl Db {
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 
-    pub fn set_thumb(&self, id: i64, thumb: &str) -> Result<()> {
-        self.conn.lock().execute("UPDATE videos SET thumb_path=?2 WHERE id=?1", params![id, thumb])?;
+    /// A folder video's new thumbnail (by its key – a row's id can belong to another video after a rescan)
+    pub fn set_thumb(&self, key: &str, thumb: &str) -> Result<()> {
+        self.conn.lock().execute("UPDATE videos SET thumb_path=?2 WHERE key=?1", params![key, thumb])?;
         Ok(())
+    }
+    /// the video's script path as the library knows it (1.3.18)
+    pub fn script_of(&self, key: &str) -> Option<String> {
+        self.conn.lock().query_row("SELECT script_path FROM videos WHERE key=?1", params![key], |r| r.get(0)).optional().ok().flatten()
+    }
+    pub fn thumb_of(&self, key: &str) -> Option<String> {
+        self.conn.lock().query_row("SELECT thumb_path FROM videos WHERE key=?1", params![key], |r| r.get(0)).optional().ok().flatten()
     }
 
     /// (videos, favorites, per-video settings, videos with play history)
@@ -677,9 +791,24 @@ impl Db {
     }
 
     /// Privacy: forget how often / when videos were played and where they stopped
+    /// 1.3.3: a deleted steamyscript was still the video's script in the list – reopened, the video tried to load the
+    /// gone file, ended in an error and offered no way to make a new one ("it just does not give me another ability to
+    /// redo the generation"). Forget it there (and whether the video counts as auto).
+    pub fn forget_script_path(&self, key: &str, path: &str) -> Result<()> {
+        self.conn.lock().execute("UPDATE videos SET script_path='', auto=0 WHERE key=?1 AND lower(script_path)=lower(?2)", params![key, path])?;
+        Ok(())
+    }
+
     pub fn clear_history(&self) -> Result<()> {
         self.conn.lock().execute("UPDATE videos SET plays=0, last_played=0, last_pos=0", [])?;
         Ok(())
+    }
+
+    /// A new-user test that keeps the library (1.2.0, dev): the videos, favourites, tags and hidden ones stay – what
+    /// you set per video, which script plays and the play history go, so it plays like the first time
+    pub fn forget_per_video(&self) -> Result<()> {
+        self.conn.lock().execute_batch("DELETE FROM video_settings; DELETE FROM script_choice;")?;
+        self.clear_history()
     }
 
     /// Privacy: the thumbnails were deleted – forget their paths so they are made again
@@ -696,8 +825,8 @@ impl Db {
         Ok(())
     }
 
-    pub fn set_duration(&self, id: i64, d: f64) -> Result<()> {
-        self.conn.lock().execute("UPDATE videos SET duration=?2 WHERE id=?1", params![id, d])?;
+    pub fn set_duration(&self, key: &str, d: f64) -> Result<()> {
+        self.conn.lock().execute("UPDATE videos SET duration=?2 WHERE key=?1", params![key, d])?;
         Ok(())
     }
 
@@ -758,16 +887,16 @@ impl Db {
     /// script path → file time it was measured at
     pub fn stats_times(&self) -> Result<std::collections::HashMap<String, i64>> {
         let c = self.conn.lock();
-        let mut st = c.prepare("SELECT script_path, mtime FROM script_stats")?;
+        let mut st = c.prepare("SELECT script_path, mtime FROM script_stats WHERE meta <> ''")?;   // (1.4.4: one without its metadata yet is read again)
         let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 
-    pub fn set_stats(&self, script: &str, mtime: i64, speed: f64, strip: &str) -> Result<()> {
+    pub fn set_stats(&self, script: &str, mtime: i64, speed: f64, strip: &str, meta: &str) -> Result<()> {
         self.conn.lock().execute(
-            "INSERT INTO script_stats (script_path,mtime,speed,strip) VALUES (?1,?2,?3,?4)
-             ON CONFLICT(script_path) DO UPDATE SET mtime=?2, speed=?3, strip=?4",
-            params![script, mtime, speed, strip],
+            "INSERT INTO script_stats (script_path,mtime,speed,strip,meta) VALUES (?1,?2,?3,?4,?5)
+             ON CONFLICT(script_path) DO UPDATE SET mtime=?2, speed=?3, strip=?4, meta=?5",
+            params![script, mtime, speed, strip, meta],
         )?;
         Ok(())
     }
@@ -875,6 +1004,24 @@ pub fn import_from(path: &Path, store: &SettingsStore, db: &Db) -> Result<usize>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reused_row_id_never_shows_another_videos_thumbnail() {
+        let dir = std::env::temp_dir().join(format!("steamytoy-thumbs-{}", std::process::id()));
+        let th = dir.join("thumbs"); std::fs::create_dir_all(&th).unwrap();
+        let old = th.join("1.jpg"); std::fs::write(&old, b"x").unwrap();
+        let keyed = th.join("00ab-17.jpg"); std::fs::write(&keyed, b"x").unwrap();
+        {
+            let db = Db::open(&dir).unwrap();
+            db.upsert("a", "folder", "", "A", "a.mp4", "", &old.to_string_lossy(), 0.0, 0, 0, false, 1).unwrap();
+            db.upsert("b", "folder", "", "B", "b.mp4", "", &keyed.to_string_lossy(), 0.0, 0, 0, false, 1).unwrap();
+        }
+        let db = Db::open(&dir).unwrap();   // the next start
+        assert_eq!(db.thumb_of("a").as_deref(), Some(""));   // made again
+        assert!(!old.exists());
+        assert_eq!(db.thumb_of("b").as_deref(), Some(keyed.to_string_lossy().as_ref()));
+        drop(db); let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn broken_section_keeps_the_rest() {

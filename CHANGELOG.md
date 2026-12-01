@@ -2,6 +2,327 @@
 
 Newest first.
 
+## 1.4.7 — 2026-12-01
+
+- **steamyedit: Frame lines** – a slider next to 〰 Sound sets how strong the cyan frame lines are when you zoom in far (50 % to start, remembered).
+- **steamy4k adds the open video by itself** – open steamy4k with a video open in steamygen or steamyedit and it's in the queue (nothing starts until you press Start; a video you took out doesn't come back). Settings → Playback → *steamy4k: add the open video by itself* turns it off.
+
+## 1.4.6 — 2026-12-01
+
+- **Every new video starts with the default feel** – what you change in steamygen's sidebar (strength, curve, smoothing …) is for that video. Prefer it kept for your toy, for every video? Switch it off in the first-start setup or Settings → Playback (*Every new video starts with the default feel*).
+- **No playing while a video's script is made** – in steamygen, steamyedit and steamy4k the video waits until its steamyscript is ready (also when steamylib's queue is working on it).
+- **steamyedit opens straight away** – no warning window first; the line above the editor still says it's experimental.
+- **The AI downloads, checked end to end:** steamy4k's models and CoTracker3 are on GitHub now; FFmpeg comes from its builds' new home, the newest build of the version steamytoy is tested with; a failed FFmpeg lookup now says so (it ended as "done" without FFmpeg); a broken download that can't be unpacked is thrown away instead of failing again on every try.
+
+## 1.4.5 — 2026-12-01
+
+- **The GitHub page is cleaner:** a download link on the first screen, a short overview of what steamytoy does (the details live in the user guide), a clearer safety section, and the privacy list now also names steamy4k's one-time model download.
+- The source no longer contains the developer's own folder names.
+
+## 1.4.4 — 2026-12-01
+
+- **Scripts made for vibrators:** a video with `Clip.vib.funscript` (the name players use for a vibrator's script) plays it on a vibrator – instead of the up-and-down script turned into vibration. A stroker keeps the stroke script. A video that only has a `.vib` script counts as scripted in steamylib.
+- **"Works in other players" also names the vibrator version `Clip.vib.funscript`** (when it doesn't get the video's own name) – other players load it for vibrators, also next to a real funscript.
+- **What a funscript says about itself:** its creator, title, tags and performers show in its card in steamygen, and **steamylib's search finds them** (search "pov" or a creator's name).
+- **Bookmarks** a scripter set (OFS writes them) show as amber ⚑ lines in the script view and in steamyedit.
+- **Air pump:** a video with a suction script (`Clip.suck.funscript`) is followed by the Max's air pump, up to your level.
+
+## 1.4.3 — 2026-12-01
+
+- **Newer funscripts open:** Funscript 1.1 (an `axes` list) and 2.0 (`channels`) – the stroke is found wherever it is (top level, the *stroke* channel, the L0 axis). Such a file used to fail with "no actions". steamyedit keeps a 2.0 file's stroke channel in step when it saves.
+- **Chapters, both ways:** a funscript's own chapters (OFS and OFS-SE write them) are its parts – in the script view, as steamyedit's parts, and **Next drop** jumps from chapter to chapter. steamyscripts write their song's parts as chapters (and their length), so OFS / OFS-SE show them.
+- **steamyedit – From loudness:** deeper where the music under the picked points is loud, shallower where it's quiet (for a long stretch it follows the song's parts, for a short one single hits; the quietest keep 30 %).
+- **steamyedit's check** also finds **points closer than 50 ms** (a toy loses one) and **points after the video's end** – *Tidy up* takes them out.
+
+## 1.4.2 — 2026-12-01
+
+- **The air pump of the Lovense Max / Max 2 – new, not tried with a real toy yet.** Off unless you switch it on: Settings → Toys, on the toy's card (it shows only for a toy with an air pump). **At most** level 1, 2 or 3 (it starts at 1), and what it **follows**: *Big moments* (build-ups tighten it, drops squeeze it, calm parts let go – a funscript follows its intensity) or *The intensity* (busy parts squeeze more). *Try it* gives 3 s at level 1.
+  - **Its rules, whatever plays:** never past your level · a change at most every 2.5 s (the pump needs a moment – it looks 1.5 s ahead so a squeeze lands on the drop) · letting go is always at once · squeezed at most 30 s in a row, then 10 s let go · **Stop** (Pause, Esc Esc), a pause, the sync & speed test, a lost connection and closing steamytoy let go.
+
+## 1.4.1 — 2026-12-01
+
+- **steamygen's Classic looks like Pro now:** one column in three numbered chapters – **1 steamyscript** (from the music, no AI), **2 Toy**, **3 Sound tools** – in Classic's own colours (violet, green, coral; Pro keeps cyan, magenta, amber). No tabs to click through, nothing folded away.
+- **You always see which script maker is picked:** a **Classic** or **PRO** chip on steamygen's tab at the top – from every screen – and the word on the folded panel's rail. The Classic | Pro switch shows the picked one in its colour.
+- **steamyedit: the video keeps up while you scrub.** Every move asked for a new position and threw away the one still loading, so the picture only came when you stopped. Now one at a time, always the newest – the frames follow the drag (also the mini map, the middle-button scrub and the player's timeline).
+- **The steamyscript setup looks clean:** one row per question, the three names as full rows with their file name next to them.
+
+## 1.4.0 — 2026-12-01
+
+- **steamyscripts: a sturdy naming system, and you choose how.** A short setup at the start (once – also for everyone updating), the same in Settings → Library → *steamyscripts*:
+  - **Where they go:** next to the video, or all in one folder of yours.
+  - **How they're named:** *steamytoy style* (`Clip steamyscript vibe`, `Clip steamyproscript vibe`), **Works in other players** (a video without a funscript gets yours under its own name – `Clip.funscript` – so every player loads it; a real funscript is never touched), or *your own word*. A live example shows the files you'd get.
+  - **When you make one again:** replace it (the old one goes to *deleted steamyscripts*), or **keep both** (the style's name is added: `… vibe – Wild`).
+  - **What's made by default** – vibrator / stroker, Classic / Pro; steamylib's queue starts with it.
+- **steamytoy knows its steamyscripts by what's inside, not by the name:** every new one carries a small ID card (what it is, for which toy, which video – its name, length and size; no folder). So:
+  - **A file that isn't steamytoy's is never written over** – a real funscript under the same name stays, yours gets the steamytoy name (numbered if needed).
+  - **A renamed video gets its steamyscripts back:** the sync finds them by the video's size and renames them along – *✓ 3 steamyscripts found their video again*.
+  - **Long names fit:** a very long video name is shortened (…) – never the ending steamytoy needs.
+- **steamyproscripts are named with their own word now** – `Clip steamyproscript vibe` (was `… steamyscript pro vibe`). **Rename them…** in Settings → Library shows every older name and its new one first, renames with one click, and **Undo** puts them back.
+- **Fixed:** making a steamyproscript threw out the Classic steamyscript of the same toy – now both stay, as they should.
+- **Fixed:** a new steamyscript's strip under its tile in steamylib (and its intensity) only showed after the next sync – now right away.
+- No more tooltips over steamylib's thumbnails.
+
+## 1.3.25 — 2026-12-01
+
+- **steamylib's steamyscript queue – made for overnight:** *Make steamyscripts* opens a column on steamylib's right, like steamy4k's queue. **Drag videos in** – tiles from steamylib, or files from Explorer – or right-click a video → *Make steamyscripts – into the queue*, or add every video in the view that has no script yet with one click.
+  - Pick what's made: **for vibrators / for strokers**, **steamyscript** (Classic, from the music – seconds a video) and / or **steamyproscript** (Pro: the AI watches each whole video – made for overnight). Your start style for that toy is used. A version a video has already is skipped.
+  - One video after the other in the background – the same making as steamygen's, no video has to be open. Each row shows what it's doing and how far; a time guess for all of it that learns on your PC; *▶ Open* plays a finished one in steamygen.
+  - **The PC stays awake** while the queue runs (the screen can still turn off), and **Shut down when done** if you like. The progress shows in steamylib's tab. The queue is remembered when you close steamytoy.
+  - If steamytoy is minimised, the queue waits (the picture pass needs the window) and goes on when you bring it back; while steamygen makes a script by hand, it waits too.
+- The old *steamyscripts for many videos* box in the corner is gone – the queue does it.
+
+## 1.3.24 — 2026-12-01
+
+- **Options right on the player bar's switches:** a **▾** beside *Script shown*, *Sound* and *🧠 AI view* (or a right-click on the switch) opens its menu above it.
+  - *Script shown:* show the script, and the script view's layers – each on or off and how strong, the background, over the picture (what the ☰ on the script view has).
+  - *Sound:* show it, how strong, **the bass** and **everything** each on or off, how tall.
+  - *AI view:* show the boxes, how strong, line width, filled boxes, names on the boxes, how sure the AI is (%), and **which body parts** – each one on or off.
+
+## 1.3.23 — 2026-12-01
+
+- **steamy4k's before / after, fixed:** the frame is taken straight from the player – exactly the one you see (it was looked up by time, and a pause between two frames gave the next one). While it's made, the picture blurs with *Upscaling this frame…* and catches the clicks – a click too early used to start the video and close the preview.
+
+## 1.3.22 — 2026-12-01
+
+- **steamy4k: the timeline, the time and the script view move** while a video plays there (they only ran on steamygen), and the player's keys work there too. A finished row has **▶ Play the copy** – the upscaled video plays right there.
+- **The progress in the tab shows all the time** – also while you're on steamygen or steamy4k – and runs along the tab's top edge, so the line under the tab you're on stays.
+- **The script view's layers:** the ☰ button on the script view – the vibration, the script line, the sound, the bodies' movement, the AI lane, the guides: each on or off and how strong; the background's strength; and **over the picture** (the script view on the video's bottom edge – with a lower background the picture shows through).
+- **Close call is gone** – the button, the C key, the gamepad's B and its settings.
+- A button's tooltip no longer covers the menu it opened (steamyhelper).
+
+## 1.3.21 — 2026-12-01
+
+- **Tooltips in steamytoy's own look, with their keys:** hover a button and a dark card with the pink-to-amber line shows what it does – and its key as a key cap on the right (*Play* **Space**, *Loop the video* **R**, *Close call* **C**, *Next drop* **N · Shift+N**, *Stop the toy* **Pause · Esc Esc** …), with a short line under it where there's more to say. Windows' grey tooltip is gone.
+- **No more border on a random button after Space:** a button, tab, switch or slider you clicked lets go of the keyboard right after – Space, the arrows and the other keys stay hotkeys. (After dragging a slider, Space and the arrows used to move the slider instead of the video.)
+
+## 1.3.20 — 2026-12-01
+
+- **steamy4k – a tab of its own (06):** make videos bigger and sharper on your graphics card, **up to 4K** (above that it would take far too long and look no better).
+  - **Queue** on the left – right-click a video in steamylib → *Add to steamy4k*, or *+ The open video*. It runs one after another in the background, with the time for each and for all (the guesses learn your PC's speed). *Shut down when done* for overnight queues (60 s to cancel).
+  - **The player in the middle** – the picture, the script view and the controls, as in steamybeat. **⇆ Before / after:** pause anywhere, one frame is upscaled in a second or two, drag across it to compare.
+  - **Settings** per video: **size** ×2 · 1080p · 1440p · 4K, **look** *Natural* (Real-ESRGAN x2plus) · *Sharp* · *Clean* (Real-ESRGAN general, light / strong denoise), **where** next to it (an Eagle video: into Eagle) or a folder of your own, **file size**, **the scripts come along** (the funscript and steamyscripts, renamed to fit the copy – same timing), *hide the original in steamylib*.
+- Replaces 1.3.19's Upscale ×2 window.
+
+## 1.3.19 — 2026-12-01
+
+- **Upscale ×2** (steamylib → right-click a video → *Upscale ×2…*): a sharper copy at twice the size (720p → 1440p), made on your graphics card with **Real-ESRGAN x2plus** (Xintao Wang, BSD-3-Clause). Edges and fine texture come out clearer, compression blocks go; the sound is copied over. The original stays as it is – the copy is saved next to it (*… (upscaled 1440p).mp4*) or, for an Eagle video, added to Eagle in the same folder. The model (34 MB) is downloaded once, with its maker and license shown first; videos bigger than 1080p are left alone.
+- **THIRD-PARTY-NOTICES** now lists every AI model steamytoy can download, with its license (and Real-ESRGAN's full BSD notice).
+
+## 1.3.18 — 2026-12-01
+
+- **Quick swap above the sidebar:** *Funscript · steamyscript · steamy**pro**script* – one click plays the other one; only what the video has shows, and steamytoy keeps your choice per video. The sidebar follows (a steamyproscript opens Pro).
+- **A steamyproscript no longer replaces the steamyscript:** both stay side by side – a new Pro one is saved as *… steamyscript pro vibe* (older ones are still recognised from what's inside).
+- **Pro follows the hand:** where a hand is at the crotch (the pose AI finds the wrists) and the bodies don't swing in a clear rhythm – fingering, rubbing – the toy follows the hand's own moves (a box at the fingers, frame by frame).
+- **The scene decides what Pro may follow:** riding, sex and dancing lean less on "the quickest spot" (often a bouncing breast), dancing a bit more on her hips; regularity picks among what fits.
+- **Closing steamytoy while a script is being made** says *Stop it and close* (it said *Stop it and open*).
+
+## 1.3.17 — 2026-12-01
+
+- **The interface is its normal size again** – *Auto* is gone; Settings → Playback → *Screen* → *Interface size* (100 – 200 %) makes it bigger only when you pick it.
+
+## 1.3.16 — 2026-12-01
+
+- **A steamyscript for a video with a funscript, also after changing how it feels:** *Make a steamyscript for it* (steamygen → *Make it your own*; in Pro *Make a steamyproscript for it*) hid as soon as a feel setting was changed – Invert, for example – so there was no way to make one. It now stays while the video has no steamyscript yet; only *Change how the funscript plays* needs the file to play as made.
+
+## 1.3.15 — 2026-12-01
+
+- **steamyedit steps the video's real frames:** the frame rate is read from the file (MP4/MOV straight from it, other formats with FFmpeg) – a 23.98 fps video used to be stepped in 1/30 s, so `←` `→` didn't land on its frames. The bar shows the real rate (e.g. *23.98 fps*).
+- **Frame lines in the timeline:** zoomed in, a cyan line marks every frame of the video (every 5th a bit stronger) and the frame the playhead is on is lit up – they don't mix with the white beat lines.
+- **The selection bar shows the height:** one picked point says *at 80*, several say *10 … 90*.
+- **Interface size** (Settings → Playback → *Screen*): Auto · 100 – 200 %. The whole window gets bigger, the layout stays the same. *Auto* makes it 150 % on a 4K screen Windows shows at 100 % (125 % on 1440p).
+
+## 1.3.14 — 2026-12-01
+
+- **Pro isn't held up by an optional file:** when only an optional file couldn't come (Bodies' movement, while it isn't on GitHub yet), the window goes on to the speed test and Pro – the file's row says it's optional and that it's fetched next time. Before, the button kept asking to download it.
+
+## 1.3.13 — 2026-12-01
+
+- **Pro's download, the second fix:** a half-finished file from before is now only carried on when it came from the same link and isn't a web page. 1.3.10's GitHub login page had stayed behind as a half-finished NudeNet file; the next try appended the real file to it, and it failed the fingerprint check (*didn't match its fingerprint*). It starts clean now.
+- **A heads-up in the sync & speed test:** the test keeps the toy going for a while – it can make you cum. Have a towel ready.
+
+## 1.3.12 — 2026-12-01
+
+- **A speed test for strokers** – the sync & speed test's Speed tab now works for strokers too: full strokes at 1 … 4 a second, you watch whether the toy still reaches the top and the bottom, and save the fastest where it does. Faster parts of a script then play **every second stroke at full length** instead of short, shaky strokes. Speeds your speed limit doesn't allow over your range are greyed out.
+- **Empty toy only:** before the stroker speed test runs, a red card asks you to take the toy off and to tick *The toy is empty and nobody is using it* – every time the tab opens. A red line stays on top while it runs.
+- **The stroker timing test is fine with the toy on:** it now stays inside your range and never goes past your speed limit (a stroke that wouldn't fit gets shorter, around the middle).
+- **Save stops the toy** in the speed test (it used to keep playing until you clicked the speed again).
+
+## 1.3.11 — 2026-12-01
+
+- **The sync & speed test is back** (in place of 1.3.9's guided test). **Timing** is the sync test as before: the square flashes and clicks on the beat, you move the timing (−50 / −10 / +10 / +50 or the slider) until the toy lands with it.
+- **A simpler Speed tab** (vibrators): one row of speeds – click 1 … 10 and the toy plays it, the square and a strip show the hits. **Save … as my top speed** saves what plays (a ★ marks it); faster parts of a script play every second hit. **Sending: Fast | Safe** replaces the switch and the brake check – pick Safe if the toy keeps buzzing after you stop a video. New toys start on Fast.
+
+## 1.3.10 — 2026-12-01
+
+- **Pro's first download works again**: GitHub now sends the NudeNet models' plain download link to its login page, so a 45 KB web page came back instead of the file (*the file came out 45503 bytes …*). steamytoy now asks GitHub for the file the way that needs no account. A web page in place of a file is now named as such, and nothing of it is kept.
+- The list *What gets downloaded – and from where* starts closed.
+
+## 1.3.9 — 2026-12-01
+
+- **Test your toy – guided, one question at a time** (Connect your Toy → *Test your toy*). Vibrators: **1 Timing** – "does the buzz land on the flash?": *late / right on it / early*, steamytoy moves it for you; **2 Speed** – it gets faster by itself, you press when it turns into a buzz (faster parts then play in half time); **3 Stop** – 3 s of fast hits, then STOP: if the toy goes quiet at once, the faster sending is kept, if not, it measures the speed once more with the safe sending. Strokers: **1 Timing**, **2 Range** (lowest and highest point, it moves there), **3 Speed** – it gets faster up to your speed limit, never past it on its own; "Too much" saves the step before. A result card at the end.
+- Stop (and the test's "Too much") now also ends a stroker's try at once.
+
+## 1.3.8 — 2026-12-01
+
+- Behind the scenes: steamytoy only looks for AI models and FFmpeg in its own places (and next to the program) – never in the developer's folders.
+
+## 1.3.7 — 2026-12-01
+
+- While a steamyscript is being made, the **steamygen tab shows how far it is** – a percentage in a flowing colour badge and a glowing line under the tab – from any other tab; "✓ ready" when it's done.
+
+## 1.3.6 — 2026-12-01
+
+- **Sync & speed test in one window** (Connect your Toy): *Timing* and *Speed* are its two tabs.
+- **Faster sending for vibrators that can take it:** steamytoy normally sends a vibrator a new level at most every 110 ms and holds each hit for 190 ms (some toys used to pile up faster commands and run on). In the Speed tab you can try faster sending (60 ms / 80 ms), feel 6–10 hits a second again, and run a **brake check** (3 s at 8 a second, then stop – the toy must go quiet at once). If it does, keep it for this toy – quick rhythms like a twerk come through much clearer.
+
+## 1.3.5 — 2026-12-01
+
+- The speed test goes up to 10 hits a second (6, 8 and 10 are new).
+
+## 1.3.4 — 2026-12-01
+
+- **New steamyscripts for strokers start with more detail** (Detail 0.75 instead of 0.5) – measured against 71 handmade funscripts, that brings them clearly closer to what people script (strong and calm parts, timing), on music videos and in steamygen Pro.
+
+## 1.3.3 — 2026-12-01
+
+- After deleting a video's steamyscript, the video offers to make a new one again (it tried to load the deleted file, ended in an error and had no button). Its library tile shows *No script* right away.
+
+## 1.3.2 — 2026-12-01
+
+- **Speed test for vibrators** (Connect your Toy → *Speed test*): the toy plays hits at 1 to 5 a second, and you pick the fastest one you still feel as separate hits. Parts of a script that are faster than that play in **half time** on this toy – every other hit, with real pauses, still on the beat – instead of blurring into an even buzz. Saved per toy; the script view shows it the way the toy plays it.
+
+## 1.3.1 — 2026-12-01
+
+- **steamygen Pro feels fast shaking:** a twerk or a quick bounce under motion blur – too fast for the body trackers, which only saw the slow sway under it – is now measured from how the picture moves from frame to frame, and Pro follows it where it swings more clearly (videos are looked at again once for it).
+- Where the bodies lead, the music's quiet parts take at most a quarter off their strength (it was half – a twerk sat at 16–36 % because the song got quieter there).
+
+## 1.3.0 — 2026-12-01
+
+- **Contrast** (Toy → Contrast): low parts lower, high parts higher – the difference between them much bigger. Only how strong it is; the timing stays exactly the same. 0 = off.
+- **Cancel while a steamyscript is made:** a *Cancel* button in the "Making the …" note on the video – the AI stops and nothing of it is kept. The note says what it makes ("Making the steamyproscript for vibrators").
+- **steamygen Pro follows the quickest spot too:** next to the bodies' main movement it now also tracks what moves against the body – a toy, a hand, bouncing breasts – and takes whichever swings more clearly per stretch (videos are looked at again once for it). Quicker rhythms count (up to 5 a second).
+- **Pro, better on short and steady clips:** clips from 2 s follow the movement (a 3-second clip played a flat line); a part that clearly moves but looked "calm" follows it; a dressed dancer's bounce is felt more (at least 65 % of a shown part); a small steady swing next to big moves later in the video isn't treated as tiny any more.
+- **Lock the bodies onto the beat** leaves swings that are faster than the beat alone – it put several on one beat and dropped the rest (a twerk fell apart).
+- A new video really starts with steamygen's sidebar at its top (in Pro it didn't).
+
+## 1.2.0 — 2026-12-01
+
+- **steamygen Pro works on videos without sound** – it follows the picture alone (it used to stop with "no audio track"). Very short clips (from 1.5 s) work too.
+- **Pro never quietly works without its AI:** if FFmpeg or AI models are missing, it says so and opens its window to get them – it used to make a weaker steamyproscript from a quick look only, without a word.
+- **Start over – make it again:** one click in the steamyscript's card makes it again like the first time, with the default settings (the old one is put aside, never deleted for good).
+- **New first-time defaults:** the toy plays at 100 % strength with smoothing off; new steamyscripts for vibrators start with Dynamics 100 %, Detail "every kick, fast rolls", Quiet sounds "all count" and Feel the cuts 0 %.
+- **Pro follows a dancer even while she's dressed:** a clear bounce or sway is felt at a softer level (it used to stay almost silent until something was uncovered); lingerie counts a little more.
+- Pro ignores a "penis" the AI thinks it saw when nothing in the scene descriptions points to one (a woman dancing alone got a full burst there).
+- The script view lines up with the picture: the toy's own timing isn't drawn as a shift any more, and the bodies' line is followed exactly (the toy timing takes care of the motor's lag).
+- In Pro the strip under the player shows who leads – pink the music, amber the bodies.
+- A new video starts with steamygen's sidebar scrolled to the top.
+- The reveal marks follow the same rule as the script (nothing in the first 2 s).
+
+## 1.1.4 — 2026-12-01
+
+- **Settings → Privacy & data lists everything again:** steamygen Pro's results and AI models, deleted steamyscripts and steamyedit's backups show up there once they exist – each with its size and a delete button (and in *Delete everything*).
+- The privacy texts say plainly when steamytoy goes online: only when you ask – the update check (if on), Pro's model download (when you start it) and links you click.
+
+## 1.1.3 — 2026-12-01
+
+- steamylib: no tooltip with the file name when you hover over a video – the name is under the picture.
+
+## 1.1.2 — 2026-12-01
+
+- For testing: with `STEAMYTOY_PROFILE=<folder>` set, steamytoy runs with its own, empty profile in that folder (settings, library, the window's storage, thumbnails, the AI's results, logs) – the normal one isn't read or changed. The title bar says NEW-USER TEST.
+
+## 1.1.1 — 2026-12-01
+
+- steamygen Pro: the **AI view** (boxes on the video) is off by default – the 🧠 AI view switch in the player bar turns it on, and your choice is remembered.
+
+## 1.1.0 — 2026-12-01
+
+- **steamygen Pro: vibrators follow the bodies' line.** Where the bodies lead, the vibration now rises and falls with their movement – strong as they push in, low as they pull out, as strong as the move is big (a dance: strong at each side). Before, every thrust was the same flat, high pulse held through the whole push, which felt heavy. *Hit shape* now sets how pointed the way up is and how slowly it falls.
+- **No more slow start:** the first seconds of a clip play at full shape from the first frame – they used to climb for ~2 s like a motor starting (the first second didn't count as "shown", whatever was visible at 0:00 counted as a new reveal with a dip before it, the line started at 0). A short loop has no gap at its seam either.
+- **Pro: a video with its own funscript and a steamyproscript** shows the switch between them on top (it was hidden in the folded "What the AI saw"); the log says which script plays.
+- The "✓ ready – it plays now" note goes away again; nothing on the video's corners any more ("now: the bodies" is the lane over the script view).
+- steamylib: the "Funscript + steamyscript" badge fits its card; the hover preview plays on instead of jumping every 2.5 s.
+
+## 1.0.4 — 2026-12-01
+
+- Pro's speed test says what it looks at: a 10-second test picture made on your PC (moving colour bars, no real video, nothing downloaded), deleted afterwards.
+- The Buy Me a Coffee link in Settings → About is gone again.
+
+## 1.0.3 — 2026-12-01
+
+- **Classic shows no AI any more:** the live AI view (and its "AI: nothing uncovered here" note on the video), its switch in the player bar and the AI tab in the sidebar are Pro's only – they used to switch on in Classic too.
+- **steamygen's sidebar is open by default** – for every video, with or without a script – unless you minimize it yourself.
+
+## 1.0.2 — 2026-12-01
+
+- Settings → About: an optional link to steamycorner's Buy Me a Coffee page, for anyone who wants to say thanks. steamytoy stays free – nothing is locked.
+
+## 1.0.1 — 2026-12-01
+
+- **steamygen Pro gets its AI models in one click – and says exactly where they come from.**
+  - **Where from:** Pro's window lists every file – what it's for, **who made it**, **where it comes from** (GitHub, Hugging Face, OpenMMLab), its **license** and its size – with links to the maker's page and the license. Every file comes from its maker (CoTracker3 as our conversion, from steamytoy's GitHub releases).
+  - **The download happens in the same window:** progress per file, speed and time left; close the window and it keeps going (the Pro tab shows how far). It picks up where it stopped, and every file is checked against its fingerprint (SHA-256) – one that doesn't match is thrown away.
+  - **Not strong enough? It says so first:** before anything is downloaded, steamytoy reads your graphics card (every brand – NVIDIA, AMD, Intel) and tells you plainly when Pro would take hours – Classic stays the main choice then.
+  - **A real speed test** after the download: the AI looks at a 10-second test clip and is timed – then you know how long a 1-minute clip takes on *your* PC.
+  - AMD and Intel cards: Pro now knows their memory and leaves out what doesn't fit (it used to assume 16 GB).
+  - Distance for POV now uses Depth Anything V2 **Small** (Apache-2.0).
+
+## 1.0.0 — 2026-12-01
+
+- **steamytoy 1.0** – one app, with steamygen's **Classic** and the optional, free **Pro**.
+  - **Your choice sticks:** pick Pro once and the next video – and the next start – opens in Pro (a video Pro made a steamyscript for always opens there).
+  - **Which tab for which video:** Classic works best with **music videos** (PMVs); Pro works with **normal porn videos** and with music videos too, because it combines both. The tabs, Pro's window and the make card say so.
+  - **The sound in the script view** – the new **〰 Sound** switch in the player bar shows the bass and the whole sound behind the script, like in steamyedit.
+  - **The sidebar is open** the first time you use steamygen.
+
+## 0.30.0 — 2026-12-01
+
+- **One steamytoy – with steamygen Pro built in, and optional.** Tab 04 is now **steamygen** with two tabs in its panel:
+  - **Classic** – steamybeat exactly as you know it: a steamyscript from the music, ready in seconds, no AI. It always comes first.
+  - **Pro** – a local AI watches the video and writes the script from the bodies' movement and the scene, on the beat where the music leads. The first click opens a window that says in plain words what it is: it runs **on your PC** (nothing is uploaded), it's **free** – it's called Pro only because it wants pro-level hardware (about 10 minutes for a 1-minute clip on an RTX 4090) – and what **your graphics card** can do with it.
+  - **Hide everything about Pro** – one click in that window (or Settings → Playback) and there's no Pro tab, no AI view, no AI anywhere.
+  - In Pro, the AI's long story and list sit behind **one summary line** – a click opens them.
+  - A video whose steamyscript Pro made opens in Pro; everything else in Classic.
+  - The AI models are **not part of the download** – Pro finds them in its models folder (about 11 GB; a one-click download is coming).
+  - steamytoy Pro as a separate app is gone – what it had already worked out comes along once.
+
+## 0.29.1 — 2026-12-01
+
+- **The script view shows where the video starts** – a line marked *▶ start* (on repeat *↺ start*), and what lies outside the video (the round before and after on repeat) is dimmed. It looked like the script went on to the left.
+
+## 0.29.0 — 2026-12-01
+
+- **steamyedit works like OpenFunscripter – with what OFS doesn't have** (asked for on Discord):
+  - **The sound behind the script** – the bass (violet) and the whole sound (pink) as a waveform under the timeline, so you see where the kicks are. It's simply there: no *Find the beats* or *update* step, the sound is read when the editor opens.
+  - **Keys like OFS** – numpad **0–9** put a point at the playhead (0 … 90), **/** (or the key right of 0) 100, exactly on the frame. **← →** step one frame (**Ctrl** 6), **↑ ↓** jump from point to point, **Shift + arrows** move the picked points (**Ctrl+Shift+← →** onto the next beat line), **Alt + ← →** a beat. **Home** repeats the last stroke, **End** moves a point to the playhead, **E** spaces picked points evenly, **I** inverts, **R** isolates, **Delete** removes the point at the playhead. **Ctrl+Shift+V** pastes where it was copied, **Ctrl+D** lets go, **Ctrl+Alt+← →** picks everything left / right.
+  - **⚡ Hit** (**H**) – a vibrator hit on the playhead in one go: a quick rise, 100 on the spot, a fall-off (**Shift+H** a softer one).
+  - **Place points** card with a numpad to click, and **Alternate** mode – every key press alternates bottom and top (with your own range).
+  - **The playhead stays in the middle**, the script runs past it. **Shift+click** puts a point exactly where you click, **drag** picks a range, **middle-drag** scrubs, the **wheel** zooms (**Shift+wheel** steps frames).
+  - **The line is coloured by speed** (calm green → fast red), the mini map too. **Speed** − / + (numpad − / +, * = 1×) plays the video slower or faster.
+  - **Record live** moved to **Q** (R isolates now).
+
+## 0.28.23 — 2026-12-01
+
+- **A repeating video's script loops cleanly** – with *Loop the whole video* on, the script's end now glides into its start, for the toy and in the script view. It used to hold its last point until the loop point and then jump to the first.
+
+## 0.28.22 — 2026-12-01
+
+- **Short looping clips loop without a gap** – with *Loop the whole video* on, a short clip had a short cut in picture and sound every time it started again, and the toy stopped for that moment. Clips up to a minute now play from memory, and a short wait right at the loop point no longer pauses the toy.
+
+## 0.28.21 — 2026-12-01
+
+- **Every video shows its own thumbnail** – after a rescan (or a library reset) a video could show another video's thumbnail: folder thumbnails were named after a library number that a new video can get again. They're named after the video now; the ones from before are made again once.
+- **No black thumbnails** – when the picked spot of a video is dark (a fade, a black scene), its thumbnail is taken from a later spot.
+
+## 0.28.20 — 2026-12-01
+
+- **The script view shows what a funscript really plays** – a funscript plays *as made* (Strength, Curve, Smoothing, Quiet below off for it), but the script view drew it with your feel settings: with Strength at 60 % every hit looked like 60 % while the toy played 100 %. It draws exactly what the toy gets now (also the steamyhelper's glow).
+- **Deleting a steamyscript in steamylib keeps the video's spot** – the video that switched to its funscript in the background started again from the beginning.
+
+## 0.28.19 — 2026-11-30
+
+- **Nothing pops in after a steamyscript is made** – the *Playing the version for vibrators* box stayed hidden and appeared with your first change, pushing everything below it down. It's there right away now.
+
 ## 0.28.18 — 2026-11-30
 
 - **Your styles keep all their settings** – after a restart a saved style only had its basic settings left (tempo, strength, frequencies …); song parts, groove, hit shape and layers were lost. They're kept now (styles saved before keep what they still have). Putting a style on a video also keeps the cuts steamytoy already found.

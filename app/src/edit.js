@@ -24,6 +24,15 @@ const ed = {
     part: null,         // [label, a ms, b ms] – the part to fill with a pattern
     pat: 'every',
     rec: null,          // recording live: { take: [[ms, pos]], pos, t0, rate } – the mouse (or 0–9) plays, the toy follows
+    // 0.29.0 – the OFS way of working (user: "Start building the edit … many of the things in OFS are looking and
+    // working outdated. Like … why do i have to update the thing when i already clicked on displaying the waveform")
+    fps: 30,            // the video's frame rate – ←/→ step one frame (1.3.15: read from the file; else measured while it plays)
+    fpsFile: false,     // (1.3.15) the frame rate came from the file – playing doesn't change it
+    wave: null,         // { low, full }: the sound every 20 ms, 0 … 255 – drawn behind the script, no extra step
+    showWave: localStorage.getItem('st-ed-wave') !== '0',
+    mode: 'normal',     // 'alt': every key press alternates bottom and top (OFS' Alternating mode)
+    altLo: 10, altHi: 90,
+    clipAt: 0,          // where the copied points were (Ctrl+Shift+V pastes them there again)
 };
 const ED_MIN_SPAN = 1500, ED_MAX_SPAN = 120000;
 const ED_PART_COL = { drop: '#ff3df2', 'build-up': '#b35cff', groove: '#7b2cff', pump: '#7b2cff', break: '#555', calm: '#444' };
@@ -31,12 +40,31 @@ let edStageHome = null, edHelperHome = null, edRaf = 0, edPreviewT = 0;
 
 // ---------------------------------------------------------------- entering and leaving the tab
 function edEnter() {
-    if (localStorage.getItem('st-ed-intro') !== '1') { edIntro(); }
+    // (1.4.6, user: "remove the warning popup in edit") – no pop-up any more; the line above the editor still says it's experimental
     edPlaceStage(true);
     $('#ed-none').classList.toggle('hidden', !!cur);
     if (cur && ed.key !== cur.info?.key) edLoad(edDefaultSrc());
     edRender();
+    edWatchFps();
     if (!edRaf) edRaf = requestAnimationFrame(edFrame);
+}
+/** The video's frame rate, from the frames the player shows (the median gap) – ←/→ step exactly one frame. */
+let edFpsCb = 0;
+function edWatchFps() {
+    const v = video(); if (!v.requestVideoFrameCallback || edFpsCb) return;
+    let last = null; const gaps = [];
+    const cb = (now, m) => {
+        edFpsCb = 0;
+        if (!$('#v-edit').classList.contains('on')) return;
+        if (last != null && !v.paused) {
+            const dt = m.mediaTime - last;
+            if (dt > .004 && dt < .1) { gaps.push(dt); if (gaps.length > 40) gaps.shift(); }
+            if (gaps.length >= 8 && !ed.fpsFile) { const s = [...gaps].sort((a, b) => a - b); ed.fps = clamp(Math.round(1 / s[s.length >> 1]), 10, 120); }
+        }
+        last = m.mediaTime;
+        edFpsCb = v.requestVideoFrameCallback(cb);
+    };
+    edFpsCb = v.requestVideoFrameCallback(cb);
 }
 function edLeave() {
     edPlaceStage(false);
@@ -86,7 +114,10 @@ async function edLoad(src) {
     const dur = (video().duration || 0) * 1000 || (ed.pts.length ? ed.pts[ed.pts.length - 1][0] : 60000);
     ed.t0 = Math.max(0, video().currentTime * 1000 - 3000); ed.span = Math.min(10000, Math.max(ED_MIN_SPAN, dur));
     if (src === 'empty') edPreview();
-    edLoadGrid(false);
+    ed.fps = 30; ed.fpsFile = false; ed.wave = null;
+    // (1.3.15, user: "Yes, fix them" – a 23.98 fps video was stepped in 1/30 s) the real frame rate from the file
+    { const c = cur; invoke('video_fps', { path: c.info.video_path }).then(f => { if (f && cur === c) { ed.fps = f; ed.fpsFile = true; } }).catch(() => {}); }
+    edLoadGrid(true);   // (0.29.0: the sound is read right away – the waveform and the beat grid just appear)
     edRender();
 }
 /** The beat grid and the song's parts from the video's sound (read once – then it's kept like for a steamyscript). */
@@ -107,14 +138,17 @@ async function edLoadGrid(read) {
             r = await invoke('edit_grid', { key: c.info.key, videoPath: c.info.video_path, params });
         }
         if (cur !== c) return;
+        ed.wave = r?.wave_full?.length ? { low: r.wave_low || [], full: r.wave_full } : null;
         if (r && r.beats?.length) {
             // sorted and strictly rising – a beat list out of order made snapping pick a line far away
             const b = r.beats.filter(Number.isFinite).sort((x, y) => x - y).filter((t, i, a) => i === 0 || t - a[i - 1] > 50);
             ed.beats = b; ed.sections = r.sections || [];
+            // (1.4.3) a funscript with chapters (OFS writes them): the scripter's parts instead of the ones heard in the song
+            if (!c.autoMap && c.script?.chapters?.length) ed.sections = c.script.chapters.map(([n, a, e]) => [String(n || 'part').trim().toLowerCase() || 'part', a, e]);
             const bpm = ed.beats.length > 2 ? Math.round(60000 / ((ed.beats[ed.beats.length - 1] - ed.beats[0]) / (ed.beats.length - 1))) : 0;
             $('#ed-grid-note').textContent = bpm ? `about ${bpm} BPM · grid from the song` : 'grid from the song';
         } else { $('#ed-grid-note').textContent = 'no steady beat – snapping is off'; ed.snap = 0; }
-    } catch (e) { $('#ed-grid-note').textContent = 'no beat grid'; }
+    } catch (e) { $('#ed-grid-note').textContent = String(e?.message || e) === 'no-audio' ? 'no sound in this video' : 'no beat grid'; }
     edRender();
 }
 
@@ -185,13 +219,14 @@ function edStepBeat(dir) {
 const edSelSorted = () => ed.pts.filter(p => ed.sel.has(p));
 function edTool(name) {
     const sel = edSelSorted(), v = video();
-    const needSel = ['copy', 'repeat', 'mirror', 'softer', 'stronger', 'snap', 'smooth', 'simplify', 'delete', 'fillsel', 'autosel'];
+    const needSel = ['copy', 'repeat', 'mirror', 'softer', 'stronger', 'snap', 'smooth', 'simplify', 'delete', 'fillsel', 'autosel', 'loud'];
     if (needSel.includes(name) && !sel.length) { toast('Pick some points first – click them, or Shift + drag across the timeline'); return; }
     if (name === 'fillsel' || name === 'autosel') { edPickPart('picked', sel[0][0], sel[sel.length - 1][0] + 1); edPartTab(name === 'autosel' ? 'auto' : 'pat'); return; }
-    if (name === 'copy') { const t = sel[0][0]; ed.clip = sel.map(p => [p[0] - t, p[1]]); toast(`${sel.length} points copied`); return; }
+    if (name === 'copy') { const t = sel[0][0]; ed.clip = sel.map(p => [p[0] - t, p[1]]); ed.clipAt = t; toast(`${sel.length} points copied`); return; }
+    if (name === 'loud') { edLoudness(sel); return; }
     if (name === 'paste') {
         if (!ed.clip?.length) { toast('Copy something first'); return; }
-        const at = edSnapT(v.currentTime * 1000), end = at + ed.clip[ed.clip.length - 1][0];
+        const at = ed.pasteExact ? ed.clipAt : edSnapT(v.currentTime * 1000), end = at + ed.clip[ed.clip.length - 1][0];
         edChange(() => {
             ed.pts = ed.pts.filter(p => p[0] < at - 1 || p[0] > end + 1);
             ed.sel.clear();
@@ -218,6 +253,23 @@ function edTool(name) {
         if (name === 'simplify') { const keep = new Set(edSimplify(sel)); ed.pts = ed.pts.filter(p => !ed.sel.has(p) || keep.has(p)); ed.sel = new Set([...ed.sel].filter(p => keep.has(p))); }
         if (name === 'delete') { ed.pts = ed.pts.filter(p => !ed.sel.has(p)); ed.sel.clear(); }
     });
+}
+/** 1.4.3 – depth from loudness (an idea from OFS-SE's "Depth from loudness", our own code): the picked points get deeper
+ *  where the music under them is loud and shallower where it's quiet. Loudness = the mean of the sound's envelope around
+ *  each point – a 2 s window for a long stretch (it follows the song's parts), the points' own spacing for a short one (it
+ *  follows single hits). Scaled between the 5th and 95th percent of the picked points (one crash doesn't flatten the
+ *  rest; a quiet recording isn't shallow throughout); the quietest keep 30 % of their depth. A stroker's moves shrink
+ *  towards their top, a vibration script's levels towards 0. */
+function edLoudness(sel) {
+    if (sel.length < 3) { toast('Pick at least three points – the loudness is compared between them'); return; }
+    const env = ed.wave?.full; if (!env?.length) { toast('The sound isn\'t read yet – once the waveform shows, try again'); return; }
+    const span = sel[sel.length - 1][0] - sel[0][0], win = span > 20000 ? 2000 : clamp(span / sel.length, 50, 1000);
+    const lvl = sel.map(p => { const a = Math.max(0, Math.floor((p[0] - win / 2) / 20)), b = Math.min(env.length - 1, Math.ceil((p[0] + win / 2) / 20)); let s = 0, n = 0; for (let i = a; i <= b; i++) { s += env[i]; n++; } return n ? s / n : 0; });
+    const srt = [...lvl].sort((x, y) => x - y), q = srt[Math.floor(srt.length * .05)], L = srt[Math.min(srt.length - 1, Math.floor(srt.length * .95))];
+    if (L - q < .5) { toast('The music is equally loud under all of them – nothing to follow'); return; }
+    const vib = (toyKind() || cur?.auto?.toy) !== 'stroke', anchor = vib ? 0 : Math.max(...sel.map(p => p[1]));
+    edChange(() => sel.forEach((p, i) => { const f = .3 + .7 * clamp((lvl[i] - q) / (L - q), 0, 1); p[1] = Math.round(clamp(anchor + (p[1] - anchor) * f, 0, 100)); }));
+    toast(`${sel.length} points follow the loudness – deeper where it's loud (Ctrl+Z puts them back)`, 5000);
 }
 function edBeatLen(t) { const i = Math.min(ed.beats.length - 2, Math.max(0, edBeatIndex(t) - 1)); return ed.beats[i + 1] - ed.beats[i]; }
 /** Only real turns (the line goes back at least 6 %) and corners (bends of more than 5 %) – like steamytoy does for strokers. */
@@ -264,7 +316,24 @@ function edProblems() {
         run && out.push(run);
     }
     for (let i = 1; i < ed.pts.length; i++) { const g = ed.pts[i][0] - ed.pts[i - 1][0]; if (g >= 3000 && Math.abs(ed.pts[i][1] - ed.pts[i - 1][1]) > 0) {} if (g >= 5000) out.push({ kind: 'warn', a: ed.pts[i - 1][0], b: ed.pts[i][0], gap: g }); }
+    // (1.4.3, from OFS-SE's script check) two points closer than 50 ms – a toy can't tell them apart, the second gets lost –
+    // and points after the video's end
+    for (let i = 1; i < ed.pts.length; i++) { const g = ed.pts[i][0] - ed.pts[i - 1][0]; if (g > 0 && g < ED_CLOSE) out.push({ kind: 'close', a: ed.pts[i - 1][0], b: ed.pts[i][0], gap: g }); }
+    const end = (video()?.duration || 0) * 1000, late = end > 1000 ? ed.pts.filter(p => p[0] > end + 1) : [];   // the video's own length (edDur counts the points too)
+    if (late.length) out.push({ kind: 'end', a: late[0][0], b: late[late.length - 1][0], n: late.length });
+    out.sort((x, y) => x.a - y.a);
     return { list: out, lim };
+}
+const ED_CLOSE = 50;
+/** 1.4.3 – tidy up: a point closer than 50 ms to the one before goes (the first stays), and points after the end go */
+function edTidy() {
+    const end = (video()?.duration || 0) * 1000; let n = 0;
+    edChange(() => {
+        const keep = [];
+        for (const p of ed.pts) { if ((end > 1000 && p[0] > end + 1) || (keep.length && p[0] - keep[keep.length - 1][0] < ED_CLOSE)) { n++; ed.sel.delete(p); continue; } keep.push(p); }
+        ed.pts = keep;
+    });
+    toast(`${n} point${n === 1 ? '' : 's'} taken out – too close to the one before, or after the end (Ctrl+Z puts them back)`, 5000);
 }
 function edSlowDown() {
     const { lim } = edProblems();
@@ -319,6 +388,7 @@ function edConfirmLeave() {
 }
 
 // ---------------------------------------------------------------- drawing
+const edGridA = () => { const v = parseFloat(localStorage.getItem('st-ed-grid-a')); return Number.isFinite(v) ? clamp(v, 0, 1) : .5; };
 function edCanvas(cv) {
     const dpr = devicePixelRatio || 1, w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
@@ -341,6 +411,44 @@ function edDraw() {
         g.fillStyle = ED_PART_COL[k] || '#444'; g.globalAlpha = .8; g.fillRect(Math.max(0, x0), 0, Math.min(W, x1) - Math.max(0, x0) - 1, 13); g.globalAlpha = 1;
         g.fillStyle = '#fff'; g.font = '700 9.5px system-ui, Segoe UI, sans-serif'; g.fillText(k.toUpperCase(), Math.max(4, x0 + 4), 10);
     }
+    // (1.4.4) the funscript's bookmarks (OFS writes them) – amber lines with their names
+    for (const [nm, s] of (cur?.script?.bookmarks || [])) {
+        const x = Math.round(edX(s * 1000, W)) + .5; if (x < 0 || x > W) continue;
+        g.strokeStyle = 'rgba(255,181,71,.6)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, 14); g.lineTo(x, H); g.stroke();
+        g.fillStyle = '#ffb547'; g.font = '600 9.5px system-ui, Segoe UI, sans-serif'; g.fillText('⚑ ' + (nm || 'bookmark'), x + 3, 25);
+    }
+    // the sound behind everything: the whole sound (pink) and the bass (violet), mirrored around the middle – OFS has
+    // to be told to "update" it; here it's simply there
+    if (ed.showWave && ed.wave) {
+        const mid = edY(50, H), half = (H - ED_TOP - 16) / 2;
+        for (const [arr, col] of [[ed.wave.full, 'rgba(255,61,242,.13)'], [ed.wave.low, 'rgba(123,44,255,.32)']]) {
+            if (!arr?.length) continue;
+            g.fillStyle = col;
+            for (let x = 0; x < W; x++) {
+                const ta = edT(x, W), tb = edT(x + 1, W); if (tb < 0) continue;   // (nothing before the video starts)
+                const a = Math.max(0, Math.floor(ta / 20)), b = Math.min(arr.length, Math.max(a + 1, Math.floor(tb / 20)));
+                let m = 0; for (let i = a; i < b; i++) if (arr[i] > m) m = arr[i];
+                if (m) { const hh = m / 255 * half; g.fillRect(x, mid - hh, 1, Math.max(1, hh * 2)); }
+            }
+        }
+    }
+    // (1.3.15, user: "we need better visible vertical lines in editor. to spot the frames") – a line on every frame of the
+    // video once they're at least 3 px apart (zoom in with the wheel), every 5th a bit stronger, and the frame the
+    // playhead is on lit up – in cyan, so they don't mix with the white beat lines
+    {
+        // (1.4.7, user: "We need a transparency slider for the grid lines when you zoom far into the timeline in Edit. Let
+        // them 50% as the start") – edGridA scales them (the slider next to 〰 Sound, remembered)
+        const f = edFrameMs(), px = W * f / ed.span, ga = edGridA();
+        if (px >= 3 && ga > 0) {
+            const k0 = Math.floor(Math.max(0, ed.t0) / f), k1 = Math.ceil(t1 / f), a = Math.min(1, (px - 3) / 9);
+            for (let k = k0; k <= k1; k++) {
+                g.fillStyle = k % 5 ? `rgba(57,243,255,${((.16 + .16 * a) * ga).toFixed(3)})` : `rgba(57,243,255,${((.32 + .22 * a) * ga).toFixed(3)})`;
+                g.fillRect(Math.round(edX(k * f, W)), ED_TOP, 1, H - ED_TOP);
+            }
+            const kp = Math.floor(video().currentTime * 1000 / f + 1e-6);
+            g.fillStyle = 'rgba(57,243,255,.09)'; g.fillRect(edX(kp * f, W), ED_TOP, Math.max(1, px), H - ED_TOP);
+        }
+    }
     // the beat grid
     for (const [t, w] of edGridLines(ed.t0, t1)) { g.fillStyle = w === 2 ? 'rgba(255,255,255,.16)' : w === 1 ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.03)'; g.fillRect(Math.round(edX(t, W)), ED_TOP, 1, H - ED_TOP); }
     // the part being filled
@@ -353,15 +461,14 @@ function edDraw() {
     }
     // the loop
     if (ed.loop) { g.fillStyle = 'rgba(255,181,71,.07)'; g.fillRect(edX(ed.loop[0], W), ED_TOP, edX(ed.loop[1], W) - edX(ed.loop[0], W), H - ED_TOP); }
-    // the script – red where it's too fast for a stroker
+    // the script, coloured by speed (calm green → yellow → fast red); thicker red where it's too fast for a stroker
     const { lim } = edProblems.cache || { lim: Infinity };
     const stroke = (toyKind() || cur?.auto?.toy) === 'stroke';
     let i0 = 0; while (i0 < ed.pts.length - 1 && ed.pts[i0 + 1][0] < ed.t0) i0++;
-    g.lineWidth = 2;
     for (let i = Math.max(1, i0); i < ed.pts.length; i++) {
         const a = ed.pts[i - 1], b = ed.pts[i]; if (a[0] > t1) break;
-        const fast = stroke && Math.abs(b[1] - a[1]) / Math.max(1, b[0] - a[0]) * 1000 > lim;
-        g.strokeStyle = fast ? '#ff5c6c' : '#ff3df2';
+        const sp = Math.abs(b[1] - a[1]) / Math.max(1, b[0] - a[0]) * 1000, fast = stroke && sp > lim;
+        g.strokeStyle = fast ? '#ff2d55' : edSpeedCol(sp); g.lineWidth = fast ? 3.5 : 2;
         g.beginPath(); g.moveTo(edX(a[0], W), edY(a[1], H)); g.lineTo(edX(b[0], W), edY(b[1], H)); g.stroke();
     }
     // the points (only when they're not too dense to see)
@@ -379,8 +486,22 @@ function edDraw() {
         g.fillStyle = 'rgba(57,243,255,.08)'; g.fillRect(x0, ED_TOP, x1 - x0, H - ED_TOP);
         g.strokeStyle = 'rgba(57,243,255,.6)'; g.lineWidth = 1; g.strokeRect(x0 + .5, ED_TOP + .5, x1 - x0, H - ED_TOP - 1);
     }
-    // the playhead
+    // the playhead (it stays in the middle – the script runs past it) and where the video starts and ends
     const ph = edX(video().currentTime * 1000, W); g.fillStyle = '#fff'; g.fillRect(Math.round(ph), 0, 2, H);
+    g.fillStyle = 'rgba(0,0,0,.45)';
+    if (ed.t0 < 0) g.fillRect(0, ED_TOP, edX(0, W), H - ED_TOP);
+    const vEnd = (video().duration || 0) * 1000; if (vEnd && vEnd < t1) g.fillRect(edX(vEnd, W), ED_TOP, W - edX(vEnd, W), H - ED_TOP);
+    // how much is visible
+    g.fillStyle = 'rgba(255,255,255,.38)'; g.font = '10px system-ui, Segoe UI, sans-serif'; g.fillText(`${(ed.span / 1000).toFixed(ed.span < 10000 ? 1 : 0)} s`, 6, H - 5);
+}
+/** Speed (units per second) → colour: calm green, yellow, orange, fast red (like OFS – you see the hard parts) */
+const ED_SPD = [[0, [61, 220, 132]], [150, [198, 233, 74]], [300, [255, 211, 107]], [450, [255, 138, 61]], [600, [255, 61, 92]]];
+function edSpeedCol(sp) {
+    for (let i = 1; i < ED_SPD.length; i++) if (sp <= ED_SPD[i][0]) {
+        const [a, ca] = ED_SPD[i - 1], [b, cb] = ED_SPD[i], f = (sp - a) / (b - a);
+        return `rgb(${ca.map((c, k) => Math.round(c + (cb[k] - c) * f)).join(',')})`;
+    }
+    return 'rgb(255,61,92)';
 }
 function edDrawMini() {
     const cv = $('#ed-mini'); if (!cv || !cv.clientWidth) return;
@@ -388,10 +509,12 @@ function edDrawMini() {
     const dur = edDur(), X = t => t / dur * W;
     g.fillStyle = '#07060a'; g.fillRect(0, 0, W, H);
     for (const [k, a, b] of ed.sections) { g.fillStyle = ED_PART_COL[k] || '#444'; g.globalAlpha = .35; g.fillRect(X(a * 1000), 0, X(b * 1000) - X(a * 1000), H); g.globalAlpha = 1; }
-    g.strokeStyle = '#ff3df2'; g.lineWidth = 1; g.beginPath();
+    g.lineWidth = 1;
     const step = Math.max(1, Math.floor(ed.pts.length / (W * 2)));
-    for (let i = 0; i < ed.pts.length; i += step) { const p = ed.pts[i], x = X(p[0]), y = 3 + (H - 6) * (1 - p[1] / 100); i ? g.lineTo(x, y) : g.moveTo(x, y); }
-    g.stroke();
+    for (let i = step; i < ed.pts.length; i += step) {
+        const a = ed.pts[i - step], b = ed.pts[i], sp = Math.abs(b[1] - a[1]) / Math.max(1, b[0] - a[0]) * 1000 * Math.min(step, 3);
+        g.strokeStyle = edSpeedCol(sp); g.beginPath(); g.moveTo(X(a[0]), 3 + (H - 6) * (1 - a[1] / 100)); g.lineTo(X(b[0]), 3 + (H - 6) * (1 - b[1] / 100)); g.stroke();
+    }
     g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(X(ed.t0) + .5, 1, Math.max(2, X(ed.span)), H - 2);
     g.fillStyle = '#fff'; g.fillRect(Math.round(X(video().currentTime * 1000)), 0, 1, H);
 }
@@ -410,14 +533,18 @@ function edRender() {
     $('#ed-selbar').classList.toggle('none', !sel.length);
     $('#ed-part').classList.toggle('hidden', !ed.part);
     if (ed.part) $('#ed-part-t').textContent = `${ed.part[0] === 'picked' ? 'the picked range' : ed.part[0]} · ${edFmt(ed.part[1])} – ${edFmt(ed.part[2])}`;
-    $('#ed-sel-note').textContent = sel.length ? `${sel.length} point${sel.length > 1 ? 's' : ''} · ${edFmt(sel[0][0])}${sel.length > 1 ? ' – ' + edFmt(sel[sel.length - 1][0]) : ''}` : 'nothing picked';
+    // (1.3.15) with the height: one point "at 80", several "10 … 90" (user: couldn't tell a point at 0 from one at 100)
+    const lo = sel.length ? Math.min(...sel.map(p => p[1])) : 0, hi = sel.length ? Math.max(...sel.map(p => p[1])) : 0;
+    $('#ed-sel-note').textContent = sel.length ? `${sel.length} point${sel.length > 1 ? 's' : ''} · ${edFmt(sel[0][0])}${sel.length > 1 ? ' – ' + edFmt(sel[sel.length - 1][0]) : ''} · ${sel.length > 1 ? (lo === hi ? `all at ${Math.round(lo)}` : `${Math.round(lo)} … ${Math.round(hi)}`) : `at ${Math.round(sel[0][1])}`}` : 'nothing picked';
     const pr = edProblems(); edProblems.cache = pr;
     $('#ed-check-note').textContent = pr.list.length ? `${pr.list.length} to look at` : '✓ nothing found';
-    $('#ed-check').innerHTML = (pr.list.length ? pr.list.slice(0, 8).map((x, i) => `<div class="ed-check-item ${x.kind}" data-i="${i}"><i>●</i><span>${edFmt(x.a)}${x.kind === 'err' ? ` – ${edFmt(x.b)} too fast for your stroker (${Math.round(x.max)} %/s, your limit ${Math.round(pr.lim)})` : ` – ${(x.gap / 1000).toFixed(0)} s without a move`}</span></div>`).join('')
+    $('#ed-check').innerHTML = (pr.list.length ? pr.list.slice(0, 8).map((x, i) => `<div class="ed-check-item ${x.kind}" data-i="${i}"><i>●</i><span>${edFmt(x.a)}${x.kind === 'err' ? ` – ${edFmt(x.b)} too fast for your stroker (${Math.round(x.max)} %/s, your limit ${Math.round(pr.lim)})` : x.kind === 'close' ? ` – two points ${Math.round(x.gap)} ms apart: too close, the toy loses one` : x.kind === 'end' ? ` – ${x.n} point${x.n === 1 ? '' : 's'} after the video's end` : ` – ${(x.gap / 1000).toFixed(0)} s without a move`}</span></div>`).join('')
         + (pr.list.some(x => x.kind === 'err') ? `<button class="s-btn" id="ed-slow">Slow them down to your limit</button>` : '')
+        + (pr.list.some(x => x.kind === 'close' || x.kind === 'end') ? `<button class="s-btn" id="ed-tidy">Tidy up – too close / after the end</button>` : '')
         : `<span class="hint">${(toyKind() || cur?.auto?.toy) === 'stroke' ? 'No part is faster than your speed limit.' : 'Checks for strokers show here when a stroker is connected.'}</span>`);
     $$('#ed-check .ed-check-item').forEach(el => el.onclick = () => { const x = pr.list[+el.dataset.i]; ed.t0 = Math.max(0, x.a - ed.span * .2); video().currentTime = x.a / 1000; });
     $('#ed-slow') && ($('#ed-slow').onclick = edSlowDown);
+    $('#ed-tidy') && ($('#ed-tidy').onclick = edTidy);
     $('#ed-undo').disabled = !ed.undo.length; $('#ed-redo').disabled = !ed.redo.length;
     const fun = !!ed.saveTo || (ed.src === 'fun' && !!edFunPath());
     $('#ed-save').classList.toggle('hidden', !fun);
@@ -426,6 +553,10 @@ function edRender() {
     $('#ed-save').disabled = !ed.dirty;
     $('#ed-saveas').classList.toggle('s-btn-primary', !fun);
     $$('#ed-snap [data-snap]').forEach(b => b.classList.toggle('on', +b.dataset.snap === ed.snap));
+    $$('#ed-mode [data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === ed.mode));
+    $('#ed-alt').classList.toggle('hidden', ed.mode !== 'alt');
+    $('#ed-place-note').textContent = ed.mode === 'alt' ? `alternating ${ed.altLo} ↔ ${ed.altHi}` : 'at the playhead';
+    $('#ed-wave').classList.toggle('on', ed.showWave);
     $('#ed-toy').textContent = toyName() ? `${toyName()} plays along` : 'no toy – just the picture';
     $('.tab[data-view="edit"]').classList.toggle('ed-dirty', ed.dirty);
 }
@@ -435,10 +566,11 @@ function edFrame() {
     edRaf = 0;
     if (!$('#v-edit').classList.contains('on')) return;
     const v = video(), t = v.currentTime * 1000;
-    // the view follows the playhead while it plays
-    if (!v.paused && !ed.drag && performance.now() - (ed.navAt || 0) > 2500 && (t < ed.t0 || t > ed.t0 + ed.span * .85)) ed.t0 = Math.max(0, t - ed.span * .15);
+    // the playhead stays in the middle, the script runs past it (like OFS) – you always see what's coming
+    ed.t0 = t - ed.span / 2;
     if (ed.loop && !v.paused && t >= ed.loop[1]) v.currentTime = ed.loop[0] / 1000;
-    $('#ed-time').textContent = edFmt(t);
+    $('#ed-time').textContent = edFmt(t) + ` · ${+ed.fps.toFixed(2)} fps`;
+    const rt = $('#ed-rate'); if (rt) rt.textContent = `${v.playbackRate.toFixed(v.playbackRate % 1 ? 1 : 1)}×`;
     $('#ed-play').textContent = v.paused ? '▶' : '❚❚';
     edDraw(); edDrawMini();
     edRaf = requestAnimationFrame(edFrame);
@@ -457,7 +589,7 @@ function bindEdit() {
         if (!cur || (e.button !== 0 && e.button !== 1)) return;
         const { x, y, W, H } = pos(e); cv.setPointerCapture(e.pointerId);
         // the middle button drags the view, anywhere (also while recording)
-        if (e.button === 1) { e.preventDefault(); ed.drag = { kind: 'pan', x0: x, t0: ed.t0, moved: true, mid: true }; cv.style.cursor = 'grabbing'; return; }
+        if (e.button === 1) { e.preventDefault(); ed.drag = { kind: 'scrub', x0: x, t: video().currentTime * 1000, moved: true }; cv.style.cursor = 'grabbing'; return; }
         if (ed.rec) return;
         // the strip on top: pick that song part to fill it with a pattern
         if (y < ED_TOP && ed.sections.length) {
@@ -477,10 +609,12 @@ function bindEdit() {
             const prevT = first > 0 ? ed.pts[first - 1][0] : 0, nextT = last < ed.pts.length - 1 ? ed.pts[last + 1][0] : Infinity;
             const bounds = { lo: prevT + 1 - picked[0][0], hi: nextT - 1 - picked[picked.length - 1][0] };
             ed.drag = { kind: 'move', p, x0: x, y0: y, t: p[0], v: p[1], start: picked.map(q => [q, q[0], q[1]]), bounds, moved: false };
+        } else if (e.shiftKey) {
+            // Shift+click on empty space: a point exactly there – time and height (like OFS)
+            edAddPoint(edSnapT(edT(x, W)), edP(y, H)); return;
         } else {
-            // empty space: drag = move the view (like grabbing the timeline); Shift / Ctrl + drag = pick a range
-            ed.drag = (e.shiftKey || e.ctrlKey || e.metaKey) ? { kind: 'box', x0: x, x, add: e.ctrlKey || e.metaKey, moved: false }
-                : { kind: 'pan', x0: x, t0: ed.t0, moved: false };
+            // empty space: drag = pick a range (Ctrl adds to the picked ones), a click = the playhead goes there
+            ed.drag = { kind: 'box', x0: x, x, add: e.ctrlKey || e.metaKey, moved: false };
         }
         edRender();
     });
@@ -488,13 +622,11 @@ function bindEdit() {
         const { x, y, W, H } = pos(e);
         if (!ed.drag) {
             const h = edHit(x, y, W, H); ed.hover = h;
-            cv.style.cursor = ed.rec ? 'ns-resize' : h ? 'move' : y < ED_TOP && ed.sections.length ? 'pointer' : (e.shiftKey || e.ctrlKey) ? 'crosshair' : 'grab';
+            cv.style.cursor = ed.rec ? 'ns-resize' : h ? 'move' : y < ED_TOP && ed.sections.length ? 'pointer' : e.shiftKey ? 'copy' : 'crosshair';
             return;
         }
-        if (ed.drag.kind === 'pan') {
-            if (!ed.drag.moved && Math.abs(x - ed.drag.x0) < 4) return;
-            if (!ed.drag.moved) { ed.drag.moved = true; cv.style.cursor = 'grabbing'; }
-            ed.t0 = clamp(ed.drag.t0 - (x - ed.drag.x0) / W * ed.span, 0, Math.max(0, edDur() - ed.span * .5)); ed.navAt = performance.now();
+        if (ed.drag.kind === 'scrub') {   // the middle button: the video runs back and forth under the fixed playhead
+            video().currentTime = clamp(ed.drag.t - (x - ed.drag.x0) / W * ed.span, 0, edDur()) / 1000;
             return;
         }
         if (ed.drag.kind === 'box') { ed.drag.x = x; ed.drag.moved = ed.drag.moved || Math.abs(x - ed.drag.x0) > 4; return; }
@@ -512,10 +644,7 @@ function bindEdit() {
     const up = e => {
         const d = ed.drag; ed.drag = null; if (!d) return;
         const { x, W } = pos(e);
-        if (d.kind === 'pan') {
-            cv.style.cursor = 'grab';
-            if (!d.moved) { video().currentTime = Math.max(0, edT(x, W)) / 1000; ed.sel.clear(); }   // a click: the playhead goes there
-        }
+        if (d.kind === 'scrub') cv.style.cursor = 'crosshair';
         if (d.kind === 'box') {
             if (!d.moved) { video().currentTime = Math.max(0, edT(x, W)) / 1000; if (!d.add) ed.sel.clear(); }
             else {
@@ -538,17 +667,15 @@ function bindEdit() {
         e.preventDefault();
         const { x, W } = pos(e);
         ed.navAt = performance.now();
-        if (e.ctrlKey || e.metaKey || e.altKey) {
-            const at = edT(x, W), f = Math.exp(clamp(e.deltaY, -120, 120) * (e.ctrlKey && Math.abs(e.deltaY) < 30 ? .01 : .0019));
-            ed.span = clamp(ed.span * f, ED_MIN_SPAN, ED_MAX_SPAN); ed.t0 = Math.max(0, at - x / W * ed.span);
-            return;
-        }
         const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-        ed.t0 = clamp(ed.t0 + d / W * ed.span * .6, 0, Math.max(0, edDur() - ed.span * .5));
+        // Shift+wheel: frame by frame · wheel: zoom (around the playhead in the middle)
+        if (e.shiftKey) { edStep(d > 0 ? 1 : -1); return; }
+        const f = Math.exp(clamp(d, -120, 120) * (e.ctrlKey && Math.abs(d) < 30 ? .01 : .0019));
+        ed.span = clamp(ed.span * f, ED_MIN_SPAN, ED_MAX_SPAN);
     }, { passive: false });
     // the mini map: click / drag moves the view (and the playhead)
     let mdrag = false;
-    const mgo = e => { const r = mini.getBoundingClientRect(), t = clamp((e.clientX - r.left) / r.width, 0, 1) * edDur(); ed.t0 = Math.max(0, t - ed.span / 2); };
+    const mgo = e => { const r = mini.getBoundingClientRect(); video().currentTime = clamp((e.clientX - r.left) / r.width, 0, 1) * edDur() / 1000; };
     mini.addEventListener('pointerdown', e => { mdrag = true; mini.setPointerCapture(e.pointerId); mgo(e); });
     mini.addEventListener('pointermove', e => { if (mdrag) mgo(e); });
     mini.addEventListener('pointerup', () => mdrag = false);
@@ -557,10 +684,20 @@ function bindEdit() {
     $$('#v-edit [data-ed]').forEach(b => b.onclick = () => edTool(b.dataset.ed));
     $$('#ed-snap [data-snap]').forEach(b => b.onclick = () => { ed.snap = +b.dataset.snap; edRender(); });
     $('#ed-zin').onclick = () => edZoom(.7); $('#ed-zout').onclick = () => edZoom(1.4);
+    { const r = $('#ed-grid-a'); if (r) { r.value = Math.round(edGridA() * 100); setRange?.(r, r.value);
+        r.oninput = () => { try { localStorage.setItem('st-ed-grid-a', String(+r.value / 100)); } catch (_) {} setRange?.(r, r.value); edRender(); }; } }
     $('#ed-play').onclick = () => togglePlay();
     $('#ed-undo').onclick = () => edUndo(true); $('#ed-redo').onclick = () => edUndo(false);
     $('#ed-save').onclick = () => edSave(false); $('#ed-saveas').onclick = () => edSave(true);
     $('#ed-findbeats').onclick = () => edLoadGrid(true);
+    // 0.29.0: the numpad, hits, the modes, the speed, the waveform
+    $$('#ed-numpad [data-v]').forEach(b => b.onclick = () => { if (cur) edPlace(+b.dataset.v); });
+    $('#ed-hit').onclick = () => cur && edHitAt(100); $('#ed-hitsoft').onclick = () => cur && edHitAt(70);
+    $$('#ed-mode [data-m]').forEach(b => b.onclick = () => { ed.mode = b.dataset.m; edRender(); });
+    const ar = (id, set) => { const el = $(id); el.addEventListener('input', () => { set(+el.value); if (ed.altLo > ed.altHi - 10) { if (id === '#ed-alo') ed.altLo = ed.altHi - 10; else ed.altHi = ed.altLo + 10; } $('#ed-alo').value = ed.altLo; $('#ed-ahi').value = ed.altHi; setRange($('#ed-alo'), ed.altLo); setRange($('#ed-ahi'), ed.altHi); $('#ed-alo-v').textContent = ed.altLo; $('#ed-ahi-v').textContent = ed.altHi; }); setRange(el, el.value); };
+    ar('#ed-alo', v => ed.altLo = v); ar('#ed-ahi', v => ed.altHi = v);
+    $('#ed-slower').onclick = () => edRate(-.1); $('#ed-faster').onclick = () => edRate(.1);
+    $('#ed-wave').onclick = () => { ed.showWave = !ed.showWave; localStorage.setItem('st-ed-wave', ed.showWave ? '1' : '0'); edRender(); };
     $('#ed-golib').onclick = () => show('lib');
     // fill a part
     $$('#ed-pat [data-pat]').forEach(b => b.onclick = () => { ed.pat = b.dataset.pat; $$('#ed-pat [data-pat]').forEach(x => x.classList.toggle('on', x === b)); });
@@ -721,7 +858,7 @@ function edRecToggle() {
             edRecRaf = requestAnimationFrame(tick);
         };
         edRecRaf = requestAnimationFrame(tick);
-        toast('Recording – move the mouse up and down (or press 0–9). R or ■ Stop ends it.', 5000);
+        toast('Recording – move the mouse up and down (or press 0–9). Q or ■ Stop ends it.', 5000);
         return;
     }
     // stop: clean the take up and put it into the script
@@ -754,40 +891,170 @@ function edNudge(dt, dv) {
     dt = clamp(dt, lo, hi);
     edChange(() => { for (const p of sel) { p[0] = Math.max(0, Math.round(p[0] + dt)); p[1] = Math.round(clamp(p[1] + dv, 0, 100)); } });
 }
-/** F: the view shows the picked points (or the whole video when nothing is picked). */
+/** F: the view takes the picked points (or the whole video) – the playhead goes to their middle (it stays centred). */
 function edFrame2() {
     const sel = edSelSorted();
     const [a, b] = sel.length > 1 ? [sel[0][0], sel[sel.length - 1][0]] : [0, edDur()];
-    ed.span = clamp((b - a) * 1.15 || ED_MIN_SPAN, ED_MIN_SPAN, ED_MAX_SPAN); ed.t0 = Math.max(0, (a + b) / 2 - ed.span / 2); ed.navAt = performance.now();
+    ed.span = clamp((b - a) * 1.15 || ED_MIN_SPAN, ED_MIN_SPAN, ED_MAX_SPAN); video().currentTime = Math.max(0, (a + b) / 2) / 1000;
 }
-function edZoom(f) { const v = video().currentTime * 1000; ed.span = clamp(ed.span * f, ED_MIN_SPAN, ED_MAX_SPAN); ed.t0 = Math.max(0, v - ed.span * .4); }
+function edZoom(f) { ed.span = clamp(ed.span * f, ED_MIN_SPAN, ED_MAX_SPAN); }
+
+// ---------------------------------------------------------------- 0.29.0: the OFS way of working
+const edFrameMs = () => 1000 / (ed.fps || 30);
+/** ←/→: one frame (Ctrl: 6) – the video pauses, the point lands exactly on the frame */
+function edStep(n) {
+    const v = video(), f = edFrameMs(); v.pause();
+    const k = Math.round(v.currentTime * 1000 / f) + n;
+    v.currentTime = clamp(k * f + .5, 0, edDur()) / 1000;
+}
+/** ↑/↓: to the next / previous point (it's picked – Shift+arrows move it, Delete removes it) */
+function edJump(dir) {
+    const t = video().currentTime * 1000;
+    const p = dir > 0 ? ed.pts.find(q => q[0] > t + 1) : [...ed.pts].reverse().find(q => q[0] < t - 1);
+    if (!p) return;
+    video().pause(); video().currentTime = p[0] / 1000; ed.sel = new Set([p]); ed.anchor = p; edRender();
+}
+/** The script's height at t (between its points) */
+function edPosAt(t) {
+    const P = ed.pts; if (!P.length) return null;
+    if (t <= P[0][0]) return P[0][1]; if (t >= P[P.length - 1][0]) return P[P.length - 1][1];
+    let i = 0; while (P[i + 1][0] < t) i++;
+    const [t0, p0] = P[i], [t1, p1] = P[i + 1]; return p0 + (p1 - p0) * (t - t0) / Math.max(1, t1 - t0);
+}
+/** A number key / the numpad: a point at the playhead, exactly on its frame. Alternate mode: bottom and top in turn */
+function edPlace(val) {
+    const t = Math.round(video().currentTime * 1000);
+    if (ed.mode === 'alt') {
+        const prev = [...ed.pts].reverse().find(p => p[0] < t - 1);
+        val = !prev || prev[1] > (ed.altLo + ed.altHi) / 2 ? ed.altLo : ed.altHi;
+    }
+    edAddPoint(t, val);
+}
+/** H: a vibrator hit on the playhead – a quick rise (2 frames before), the peak on the spot, a fall-off (3 frames after).
+ *  What I placed by hand 16 times for the PMV ("MUCH BETTER" on the Gush) – now one key. Shift+H: a softer one. */
+function edHitAt(peak) {
+    const t = Math.round(video().currentTime * 1000), f = edFrameMs(), a = Math.round(t - 2 * f), b = Math.round(t + 3 * f);
+    const before = edPosAt(a), base = Math.min(before == null ? 10 : before, 20), fall = peak >= 90 ? 40 : 30;
+    edChange(() => {
+        ed.pts = ed.pts.filter(p => p[0] < a - 1 || p[0] > b + 1);
+        const add = [[Math.max(0, a), Math.round(base)], [t, peak], [b, fall]];
+        ed.pts.push(...add); ed.sel = new Set(add);
+    });
+}
+/** Delete with nothing picked: the point at the playhead (within half a frame – or the nearest within 100 ms) */
+function edDeleteHere() {
+    const t = video().currentTime * 1000;
+    let best = null, d = Math.max(100, edFrameMs() / 2);
+    for (const p of ed.pts) { const dd = Math.abs(p[0] - t); if (dd <= d) { d = dd; best = p; } }
+    if (!best) { toast('No point here – pick some, or step onto one with ↑ / ↓'); return; }
+    edChange(() => { ed.pts = ed.pts.filter(p => p !== best); ed.sel.delete(best); });
+}
+/** The one picked point – or the nearest to the playhead (within 1 s) */
+function edTarget() {
+    const sel = edSelSorted(); if (sel.length === 1) return sel[0];
+    const t = video().currentTime * 1000; let best = null, d = 1000;
+    for (const p of ed.pts) { const dd = Math.abs(p[0] - t); if (dd < d) { d = dd; best = p; } }
+    return best;
+}
+/** End: that point to the playhead */
+function edMoveHere() {
+    const p = edTarget(); if (!p) return;
+    const t = Math.round(video().currentTime * 1000);
+    edChange(() => { ed.pts = ed.pts.filter(q => q === p || Math.abs(q[0] - t) >= 1); p[0] = t; ed.sel = new Set([p]); });
+}
+/** Home: the last stroke again, from the playhead on (the two points before it, same distance and heights) */
+function edRepeatStroke() {
+    const t = Math.round(video().currentTime * 1000), before = ed.pts.filter(p => p[0] < t - 1);
+    if (before.length < 2) { toast('Place a stroke first – then Home repeats it here'); return; }
+    const [a, b] = before.slice(-2), add = [[t, a[1]], [Math.round(t + (b[0] - a[0])), b[1]]];
+    edChange(() => { ed.pts = ed.pts.filter(p => p[0] < t - 1 || p[0] > add[1][0] + 1); ed.pts.push(...add); ed.sel = new Set(add); });
+    video().currentTime = (add[1][0] + (b[0] - a[0])) / 1000;   // ready for the next one
+}
+/** E: the picked points evenly in time between the first and the last */
+function edEqualize() {
+    const sel = edSelSorted(); if (sel.length < 3) { toast('Pick three points or more to space them evenly'); return; }
+    const a = sel[0][0], b = sel[sel.length - 1][0];
+    edChange(() => sel.forEach((p, i) => p[0] = Math.round(a + (b - a) * i / (sel.length - 1))));
+}
+/** R: isolate – the points right before and after that one go */
+function edIsolate() {
+    const p = edTarget(); if (!p) return;
+    const i = ed.pts.indexOf(p), drop = new Set([ed.pts[i - 1], ed.pts[i + 1]].filter(Boolean));
+    if (!drop.size) return;
+    edChange(() => { ed.pts = ed.pts.filter(q => !drop.has(q)); ed.sel = new Set([p]); });
+}
+/** Ctrl+Alt+←/→: everything left / right of the playhead */
+function edSelectSide(dir) {
+    const t = video().currentTime * 1000;
+    ed.sel = new Set(ed.pts.filter(p => dir < 0 ? p[0] <= t : p[0] >= t)); edRender();
+    toast(`${ed.sel.size} points ${dir < 0 ? 'before' : 'after'} the playhead picked`);
+}
+/** Ctrl+Shift+←/→: the picked points onto the next / previous beat line (one frame when there's no grid) */
+function edNudgeGrid(dir) {
+    const sel = edSelSorted(); if (!sel.length) return;
+    const t = sel[0][0], lines = edGridLines(t - 5000, t + 5000).map(l => l[0]);
+    const to = dir > 0 ? lines.find(x => x > t + 1) : [...lines].reverse().find(x => x < t - 1);
+    edNudge(to != null ? Math.round(to - t) : dir * edFrameMs(), 0);
+}
+/** Numpad + / −: the video 10 % faster / slower (0.1 … 2×) · Numpad *: back to 1× */
+function edRate(d) {
+    const v = video(); v.playbackRate = d === 0 ? 1 : clamp(Math.round((v.playbackRate + d) * 10) / 10, .1, 2);
+    if (typeof sync === 'function') sync();
+}
 function edKey(e) {
     if (!$('#v-edit').classList.contains('on') || !cur) return;
     if (e.target?.matches?.('input, select, textarea, [contenteditable]')) return;
     if (document.querySelector('.modal.on')) return;
-    const v = video(), k = e.key, ctrl = e.ctrlKey || e.metaKey;
-    if (/^[0-9]$/.test(k) && !ctrl && !ed.rec) { edAddPoint(edSnapT(v.currentTime * 1000), +k / 9 * 100); e.preventDefault(); return; }
+    const v = video(), k = e.key, c = e.code, ctrl = e.ctrlKey || e.metaKey, sh = e.shiftKey, alt = e.altKey;
+    // heights like OFS: Numpad (and the top row) 0–9 = 0 … 90 · Numpad / (or the key right of 0) = 100
+    const dig = /^(?:Digit|Numpad)([0-9])$/.exec(c), hundred = c === 'NumpadDivide' || c === 'Minus';
+    if ((dig || hundred) && !ctrl && !alt) {
+        e.preventDefault();
+        const val = hundred ? 100 : +dig[1] * 10;
+        if (ed.rec) { ed.rec.pos = val; edLivePos(); return; }
+        edPlace(val); return;
+    }
+    if (c === 'NumpadAdd') { e.preventDefault(); edRate(.1); return; }
+    if (c === 'NumpadSubtract') { e.preventDefault(); edRate(-.1); return; }
+    if (c === 'NumpadMultiply') { e.preventDefault(); edRate(0); return; }
     if (k === ' ') { e.preventDefault(); togglePlay(); return; }
-    if ((k === 'ArrowLeft' || k === 'ArrowRight') && e.shiftKey && ed.sel.size) { e.preventDefault(); edNudge(k === 'ArrowRight' ? (ctrl ? 100 : 10) : (ctrl ? -100 : -10), 0); return; }
-    if ((k === 'ArrowUp' || k === 'ArrowDown') && ed.sel.size) { e.preventDefault(); edNudge(0, (k === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 1 : 5)); return; }
-    if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); edStepBeat(k === 'ArrowRight' ? 1 : -1); return; }
-    if (k === 'Home' || k === 'End') { e.preventDefault(); v.currentTime = k === 'Home' ? 0 : Math.max(0, edDur() / 1000 - .05); ed.t0 = k === 'Home' ? 0 : Math.max(0, edDur() - ed.span * .85); ed.navAt = performance.now(); return; }
-    if (ctrl && (k === 'x' || k === 'X')) { e.preventDefault(); if (ed.sel.size) { edTool('copy'); edTool('delete'); } return; }
-    if (ctrl && (k === 'd' || k === 'D')) { e.preventDefault(); edTool('repeat'); return; }
-    if (!ctrl && (k === 'f' || k === 'F')) { edFrame2(); return; }
-    if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); if (ed.sel.size) edTool('delete'); return; }
-    if (ctrl && (k === 'z' || k === 'Z')) { e.preventDefault(); edUndo(!e.shiftKey); return; }
+    if (k === 'ArrowLeft' || k === 'ArrowRight') {
+        e.preventDefault(); const dir = k === 'ArrowRight' ? 1 : -1;
+        if (ctrl && alt) { edSelectSide(dir); return; }
+        if (sh && ed.sel.size) { ctrl ? edNudgeGrid(dir) : edNudge(dir * edFrameMs(), 0); return; }
+        if (alt) { edStepBeat(dir); return; }                       // a beat (steamyedit's own)
+        edStep(dir * (ctrl ? 6 : 1)); return;                       // a frame (Ctrl: 6)
+    }
+    if (k === 'ArrowUp' || k === 'ArrowDown') {
+        e.preventDefault(); const dir = k === 'ArrowUp' ? 1 : -1;
+        if (sh && ed.sel.size) { edNudge(0, dir * (ctrl ? 10 : 1)); return; }
+        edJump(dir); return;                                        // point to point
+    }
+    if (k === 'Home' || k === 'End') {
+        e.preventDefault();
+        if (ctrl) { v.currentTime = k === 'Home' ? 0 : Math.max(0, edDur() / 1000 - .05); return; }   // the video's start / end
+        k === 'Home' ? edRepeatStroke() : edMoveHere(); return;
+    }
+    if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); ed.sel.size ? edTool('delete') : edDeleteHere(); return; }
+    if (ctrl && (k === 'z' || k === 'Z')) { e.preventDefault(); edUndo(!sh); return; }
     if (ctrl && (k === 'y' || k === 'Y')) { e.preventDefault(); edUndo(false); return; }
     if (ctrl && (k === 'c' || k === 'C')) { e.preventDefault(); edTool('copy'); return; }
-    if (ctrl && (k === 'v' || k === 'V')) { e.preventDefault(); edTool('paste'); return; }
+    if (ctrl && (k === 'x' || k === 'X')) { e.preventDefault(); if (ed.sel.size) { edTool('copy'); edTool('delete'); } return; }
+    if (ctrl && (k === 'v' || k === 'V')) { e.preventDefault(); ed.pasteExact = sh; edTool('paste'); ed.pasteExact = false; return; }
+    if (ctrl && (k === 'd' || k === 'D')) { e.preventDefault(); if (sh) edTool('repeat'); else { ed.sel.clear(); edRender(); } return; }
     if (ctrl && (k === 'a' || k === 'A')) { e.preventDefault(); ed.sel = new Set(ed.pts); edRender(); toast(`All ${ed.pts.length} points picked`); return; }
     if (ctrl && (k === 's' || k === 'S')) { e.preventDefault(); edSave(!(ed.saveTo || (ed.src === 'fun' && edFunPath()))); return; }
-    if (ed.rec && /^[0-9]$/.test(k)) { ed.rec.pos = +k / 9 * 100; edLivePos(); return; }
-    if (k === 'r' || k === 'R') { edRecToggle(); return; }
-    if (k === 'm' || k === 'M') { edTool('mirror'); return; }
-    if (k === 'l' || k === 'L') { const s = edSelSorted(); ed.loop = ed.loop || s.length < 2 ? null : [s[0][0], s[s.length - 1][0]]; if (ed.loop) { v.currentTime = ed.loop[0] / 1000; v.play().catch(() => {}); } toast(ed.loop ? 'The selection plays in a loop (L again: off)' : 'Loop off'); return; }
+    if (ctrl || alt) return;
+    const K = k.toLowerCase();
+    if (K === 'h') { edHitAt(sh ? 70 : 100); return; }
+    if (K === 'e') { edEqualize(); return; }
+    if (K === 'i' || K === 'm') { edTool('mirror'); return; }
+    if (K === 'r') { edIsolate(); return; }
+    if (K === 'q') { edRecToggle(); return; }
+    if (K === 'f') { edFrame2(); return; }
+    if (K === 'l') { const s = edSelSorted(); ed.loop = ed.loop || s.length < 2 ? null : [s[0][0], s[s.length - 1][0]]; if (ed.loop) { v.currentTime = ed.loop[0] / 1000; v.play().catch(() => {}); } toast(ed.loop ? 'The selection plays in a loop – L again to stop' : 'Loop off'); edRender(); return; }
     if (k === '+' || k === '=') { edZoom(.7); return; }
-    if (k === '-') { edZoom(1.4); return; }
+    if (k === '-' || k === '_') { edZoom(1.4); return; }
     if (k === 'Escape') { ed.sel.clear(); ed.loop = null; edRender(); }
 }
 bindEdit();

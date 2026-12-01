@@ -26,7 +26,11 @@ pub struct ScanSummary {
     pub errors: Vec<String>,
     /// steamyscripts whose Eagle item is in Eagle's trash (they don't count until restored in Eagle)
     pub auto_in_trash: usize,
+    /// 1.3.26 – steamyscripts that found their video again (it was renamed): renamed along
+    pub relinked: usize,
 }
+/// Counted while folders are read (one scan at a time).
+static RELINKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 #[derive(Deserialize, Clone, Debug)]
 struct EagleItem {
@@ -226,8 +230,10 @@ fn pair_eagle(lib: &Path, items: &[EagleItem], db: &Db, scan_gen: i64, all_video
         let script_path = item_file(lib, s);
         if let (Some(v), (_, Some(kind))) = (video, crate::autoscript::parse_name(&s.name)) {
             let list = autos.entry(v.id.clone()).or_default();
-            if !list.iter().any(|x| x.0 == kind) {
-                list.push((kind.to_string(), script_path.to_string_lossy().into_owned()));
+            let sp = script_path.to_string_lossy().into_owned();
+            let slot = crate::autoscript::slot(kind, &sp);   // (1.3.18) a Classic and a Pro version of each kind
+            if !list.iter().any(|x| x.0 == slot) {
+                list.push((slot, sp));
             }
         }
         match video {
@@ -281,7 +287,7 @@ fn pair_eagle(lib: &Path, items: &[EagleItem], db: &Db, scan_gen: i64, all_video
     for vs in videos.values() {
         for v in vs.iter().filter(|v| paired.contains(&v.id)) {
             let mut list = autos.remove(&v.id).unwrap_or_default();
-            list.sort_by_key(|(k, _)| crate::autoscript::KINDS.iter().position(|x| x == k).unwrap_or(9));
+            list.sort_by_key(|(k, _)| (crate::autoscript::KINDS.iter().position(|x| *x == crate::autoscript::kind_of_slot(k)).unwrap_or(9), crate::autoscript::slot_is_pro(k)));
             db.set_autos(&format!("eagle:{}", v.id), &list)?;
         }
     }
@@ -311,6 +317,9 @@ pub fn script_for_file(video: &Path) -> Option<(PathBuf, bool)> {
     if real.exists() {
         return Some((real, false));
     }
+    // (1.4.4) only a script made for vibrators (Clip.vib.funscript)
+    let vib = video.with_extension("vib.funscript");
+    if vib.exists() && !crate::autoscript::is_ours(&vib) { return Some((vib, false)); }
     let autos = autos_for_file(video);
     crate::autoscript::pick_version(&autos, "vibrate").map(|(_, p)| (PathBuf::from(p), true))
 }
@@ -319,12 +328,70 @@ pub fn script_for_file(video: &Path) -> Option<(PathBuf, bool)> {
 pub fn autos_for_file(video: &Path) -> Vec<(String, String)> {
     let Some(stem) = video.file_stem().and_then(|s| s.to_str()) else { return vec![] };
     let fb = crate::autoscript::fallback_dir();
-    crate::autoscript::KINDS.iter().filter_map(|kind| {
+    // (1.3.26) your steamyscript folder ("One folder")
+    let nm = crate::autoscript::naming();
+    let own_dir = (nm.place == "folder" && !nm.dir.trim().is_empty()).then(|| PathBuf::from(nm.dir.trim()));
+    // (1.3.18) per kind a Classic and a Pro version can exist side by side – the first found of each
+    let mut out: Vec<(String, String)> = vec![];
+    for kind in crate::autoscript::KINDS {
         let names = crate::autoscript::file_names_for(stem, kind);
-        let p = names.iter().map(|n| video.with_file_name(n)).find(|p| p.exists())
-            .or_else(|| names.iter().map(|n| fb.join(n)).find(|p| p.exists()))?;
-        Some((kind.to_string(), p.to_string_lossy().into_owned()))
-    }).collect()
+        let mut cands: Vec<PathBuf> = names.iter().map(|n| video.with_file_name(n)).collect();
+        if let Some(d) = &own_dir { cands.extend(names.iter().map(|n| d.join(n))); }
+        cands.extend(names.iter().map(|n| fb.join(n)));
+        for p in cands {
+            if !p.exists() { continue; }
+            // only names of exactly this kind (the "any" names would also find nothing else – they carry no toy word)
+            if p.file_stem().and_then(|s| s.to_str()).map(|s| crate::autoscript::parse_name(s).1 != Some(kind)).unwrap_or(true) { continue; }
+            let ps = p.to_string_lossy().into_owned();
+            let slot = crate::autoscript::slot(kind, &ps);
+            if !out.iter().any(|x| x.0 == slot) { out.push((slot, ps)); }
+        }
+    }
+    // (1.3.26) "Works in other players": the one under the video's own name – known by what's inside; (1.4.4) and the
+    // vibrator version as Clip.vib.funscript
+    if nm.mode == "players" {
+        for f in [video.with_extension("funscript"), video.with_extension("vib.funscript")] {
+            if let Some((k, pro)) = f.is_file().then(|| crate::autoscript::kind_of_file(&f)).flatten() {
+                let slot = if pro { format!("{k}+pro") } else { k.to_string() };
+                if !out.iter().any(|x| x.0 == slot) { out.push((slot, f.to_string_lossy().into_owned())); }
+            }
+        }
+    }
+    out
+}
+
+/// 1.3.26 – the folder's steamyscripts whose video isn't there by name: the ID card says which video (its size) – one
+/// video of that size in the same folder (renamed) → the steamyscript is renamed along. Returns old → new.
+fn relink_orphans(files: &[PathBuf], db: &Db) -> Vec<(PathBuf, PathBuf)> {
+    use crate::autoscript::{read_card, is_ours, fit_name, name_tail, kind_of_file};
+    let mut moved = vec![];
+    let vids: Vec<(&PathBuf, u64)> = files.iter()
+        .filter(|p| p.extension().and_then(|x| x.to_str()).is_some_and(|x| VIDEO_EXTS.contains(&x.to_lowercase().as_str())))
+        .map(|p| (p, std::fs::metadata(p).map(|m| m.len()).unwrap_or(0))).collect();
+    for p in files.iter().filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("funscript"))) {
+        let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let (base, _) = crate::autoscript::base_name(stem);
+        if VIDEO_EXTS.iter().any(|x| p.with_file_name(format!("{base}.{x}")).exists()) { continue; }
+        let Some(card) = read_card(p) else { continue };
+        let (Some(vname), Some(size)) = (card["video"]["name"].as_str(), card["video"]["size"].as_u64()) else { continue };
+        if size == 0 || p.with_file_name(vname).exists() || !is_ours(p) { continue; }   // its video is there (a "– Wild" or shortened name)
+        let dir = p.parent().unwrap_or(Path::new(""));
+        let same: Vec<&PathBuf> = vids.iter().filter(|(v, s)| *s == size && v.parent() == Some(dir)).map(|(v, _)| *v).collect();
+        let [v] = same.as_slice() else { continue };
+        let vstem = v.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let old_vstem = Path::new(vname).file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let new = if stem == old_vstem { v.with_extension("funscript") } else {
+            let tail = stem.strip_prefix(old_vstem).map(|t| t.to_string()).unwrap_or_else(|| { let (k, pro) = kind_of_file(p).unwrap_or(("any", false)); name_tail(k, pro) });
+            dir.join(fit_name(dir, vstem, &tail))
+        };
+        if new.exists() { continue; }
+        if std::fs::rename(p, &new).is_ok() {
+            log::info!("[library] a steamyscript found its video again: {} → {}", p.display(), new.display());
+            let _ = db.rename_script(&p.to_string_lossy(), &new.to_string_lossy());
+            moved.push((p.clone(), new));
+        }
+    }
+    moved
 }
 
 fn scan_folder(dir: &Path, db: &Db, scan_gen: i64, all_videos: bool, progress: Progress, found: &mut usize) -> Result<(usize, Vec<(String, String)>)> {
@@ -332,11 +399,14 @@ fn scan_folder(dir: &Path, db: &Db, scan_gen: i64, all_videos: bool, progress: P
     let mut orphans = vec![];
     let label = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| dir.to_string_lossy().into_owned());
     progress(&label, *found);
-    for e in walkdir::WalkDir::new(dir).follow_links(false).into_iter().flatten() {
-        let p = e.path();
-        if !p.is_file() {
-            continue;
-        }
+    let mut files: Vec<PathBuf> = walkdir::WalkDir::new(dir).follow_links(false).into_iter().flatten().map(|e| e.path().to_path_buf()).filter(|p| p.is_file()).collect();
+    // (1.3.26) steamyscripts of renamed videos go along first
+    for (old, new) in relink_orphans(&files, db) {
+        if let Some(f) = files.iter_mut().find(|f| **f == old) { *f = new; }
+        RELINKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+    for pb in &files {
+        let p = pb.as_path();
         let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_lowercase();
         if ext == "funscript" {
             // multi-axis files like name.twist.funscript are not the main script
@@ -345,7 +415,9 @@ fn scan_folder(dir: &Path, db: &Db, scan_gen: i64, all_videos: bool, progress: P
             if Path::new(stem).extension().is_some() && ["twist", "roll", "pitch", "surge", "sway", "vib", "pump", "valve", "suck"].iter().any(|a| stem.to_lowercase().ends_with(&format!(".{a}"))) {
                 continue;
             }
-            let has_video = VIDEO_EXTS.iter().any(|x| p.with_file_name(format!("{base}.{x}")).exists());
+            let has_video = VIDEO_EXTS.iter().any(|x| p.with_file_name(format!("{base}.{x}")).exists())
+                // (1.3.26) a "– Wild" or shortened steamyscript: its ID card names a video that's there
+                || crate::autoscript::read_card(p).and_then(|c| c["video"]["name"].as_str().map(|n| p.with_file_name(n).exists())).unwrap_or(false);
             if !has_video {
                 orphans.push((p.to_string_lossy().into_owned(), stem.to_string()));
             }
@@ -354,7 +426,17 @@ fn scan_folder(dir: &Path, db: &Db, scan_gen: i64, all_videos: bool, progress: P
         if !VIDEO_EXTS.contains(&ext.as_str()) {
             continue;
         }
-        let (script, auto_name) = match script_for_file(p) {
+        // (1.3.26) the versions: the ones the library knows (a "– Wild" one, a shortened name, your folder) first, then
+        // those found by name – a sync no longer forgets what was saved
+        let key = format!("file:{}", p.to_string_lossy().to_lowercase());
+        let mut autos = db.autos(&key);
+        for a in autos_for_file(p) { if !autos.iter().any(|x| x.0 == a.0) { autos.push(a); } }
+        let real = p.with_extension("funscript");
+        let vibf = p.with_extension("vib.funscript");
+        let picked = if real.exists() { Some((real, false)) }
+            else if vibf.exists() && !crate::autoscript::is_ours(&vibf) { Some((vibf, false)) }   // (1.4.4) a script made for vibrators
+            else { crate::autoscript::pick_version(&autos, "vibrate").map(|(_, s)| (PathBuf::from(s), true)) };
+        let (script, auto_name) = match picked {
             Some((s, a)) => (s.to_string_lossy().into_owned(), a),
             None if all_videos => (String::new(), false), // shown in the library without a script
             None => continue,
@@ -366,10 +448,9 @@ fn scan_folder(dir: &Path, db: &Db, scan_gen: i64, all_videos: bool, progress: P
         let vp = p.to_string_lossy().into_owned();
         let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
         let auto = !script.is_empty() && (auto_name || is_auto_script(Path::new(&script)));
-        let key = format!("file:{}", vp.to_lowercase());
         db.upsert(&key, "folder", "", &name, &vp, &script, "",
                   0.0, meta.map(|m| m.len() as i64).unwrap_or(0), added, auto, scan_gen)?;
-        db.set_autos(&key, &autos_for_file(p))?;
+        db.set_autos(&key, &autos)?;
         *found += 1;
         progress(&label, *found);
         if !script.is_empty() {
@@ -389,7 +470,7 @@ pub async fn delete_auto(path: &Path, bin: &Path) -> std::result::Result<String,
     let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
     if !path.is_file() { return Err("That steamyscript isn't there anymore.".into()); }
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-    if !is_auto_script(path) || !crate::autoscript::base_name(stem).1 { let _ = &name; return Err("That isn't a steamyscript – nothing was deleted.".into()); }
+    if !is_auto_script(path) || !(crate::autoscript::base_name(stem).1 || crate::autoscript::read_card(path).is_some()) { let _ = &name; return Err("That isn't a steamyscript – nothing was deleted.".into()); }
     if let Some(dir) = path.parent().filter(|d| d.extension().is_some_and(|e| e == "info")) {
         let id = dir.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
         let body = serde_json::json!({ "itemIds": [id] });
@@ -424,6 +505,7 @@ pub fn in_eagle_trash(path: &Path) -> bool {
 
 pub async fn scan(settings: &SettingsStore, db: &Db, progress: Progress<'_>) -> ScanSummary {
     TRASHED_AUTOS.store(0, std::sync::atomic::Ordering::Relaxed);
+    RELINKED.store(0, std::sync::atomic::Ordering::Relaxed);
     let scan_gen = now_secs();
     let mut found = 0usize;
     let mut sum = ScanSummary::default();
@@ -495,6 +577,7 @@ pub async fn scan(settings: &SettingsStore, db: &Db, progress: Progress<'_>) -> 
         }
     }
     sum.orphans += folder_orphans.len();
+    sum.relinked = RELINKED.load(std::sync::atomic::Ordering::Relaxed);
     let _ = db.set_orphans("folder", &folder_orphans);
     let _ = db.remove_unseen("folder", scan_gen);
     settings.update(|s| s.library.last_sync = scan_gen);
@@ -569,6 +652,16 @@ pub async fn resolve(path: &str, db: &Db) -> VideoInfo {
 
 /// Which Eagle folder new scripts go into (0.25.2). `setting`: an Eagle folder id; "" = find one by name (`names`,
 /// at any depth) and, with `create`, make it at the top when there's none; "video" = the video's own folder.
+/// 1.3.19 – a new file (an upscaled copy) into Eagle, in the same folder as the Eagle video it was made from. false =
+/// Eagle isn't running (the file stays where it is).
+pub async fn eagle_add_beside(video: &Path, file: &Path, name: &str) -> bool {
+    let meta = video.parent().map(|p| p.join("metadata.json")).unwrap_or_default();
+    let it: Option<EagleItem> = std::fs::read_to_string(&meta).ok().and_then(|s| serde_json::from_str(&s).ok());
+    let folder = it.as_ref().and_then(|i| i.folders.first().cloned()).unwrap_or_default();
+    let body = serde_json::json!({ "path": file.to_string_lossy(), "name": name, "annotation": "Upscaled ×2 by steamytoy (Real-ESRGAN x2plus)", "folderId": folder });
+    client().post(format!("{EAGLE}/api/item/addFromPath")).json(&body).send().await.ok().is_some_and(|r| r.status().is_success())
+}
+
 pub async fn eagle_target_folder(lib: &Path, setting: &str, names: &[&str], create: Option<&str>, video_folders: &[String]) -> Option<String> {
     if setting == "video" { return video_folders.first().cloned(); }
     let all = eagle_folders(lib);
@@ -641,16 +734,23 @@ pub async fn save_edit_eagle(video_path: &str, tmp: &Path, folder_setting: &str,
 /// - folder video → next to the video (not writable → steamytoy's auto-gen folder)
 /// Returns (path, where).
 pub async fn save_auto(video_path: &str, name: &str, actions: &[(f64, f64)], params: &crate::autoscript::AutoParams,
-                       existing: Option<String>, db: &Db, auto_folder: &str) -> Result<(String, String)> {
-    use crate::autoscript::{fallback_dir, write_funscript, parse_name};
+                       existing: Option<String>, db: &Db, auto_folder: &str, vref: &crate::autoscript::VideoRef, label: Option<&str>, extra: &crate::autoscript::Extra) -> Result<(String, String)> {
+    use crate::autoscript::{fallback_dir, parse_name, is_ours, fit_name, name_tail, naming, kind_of_file};
+    let write_funscript = |p: &Path, t: &str, a: &[(f64, f64)], pr: &crate::autoscript::AutoParams| crate::autoscript::write_funscript_full(p, t, a, pr, Some(vref), Some(extra));
+    let nm = naming();
+    let keep = nm.again == "keep";
+    let label = label.map(|l| l.trim()).filter(|l| !l.is_empty()).unwrap_or("2").replace(|c: char| r#"<>:"/\|?*"#.contains(c), "");
     // the version this is: for vibrators or for strokers (an older one without a kind stays as it is)
     let kind: &str = if params.toy == "stroke" || params.toy == "vibrate" { &params.toy } else { "any" };
-    let file_name = |n: &str| crate::autoscript::file_name_new(n, kind);
+    let pro = params.engine == "gen";   // (1.3.18) a Pro version is its own file next to the Classic one
+    let file_name = |n: &str| crate::autoscript::file_name_for(n, kind, pro);
+    let slot = if pro { format!("{kind}+pro") } else { kind.to_string() };
     let video = Path::new(video_path);
     // 1. re-save (only the same version – the other one gets its own file)
     if let Some(ex) = existing.filter(|e| {
         let p = Path::new(e);
         p.exists() && !in_eagle_trash(p) && p.file_stem().and_then(|s| s.to_str()).map(|s| parse_name(s).1 == Some(kind)).unwrap_or(false)
+            && crate::autoscript::is_pro_path(e) == pro
     }) {
         write_funscript(Path::new(&ex), name, actions, params)?;
         return Ok((ex, "updated".into()));
@@ -665,11 +765,13 @@ pub async fn save_auto(video_path: &str, name: &str, actions: &[(f64, f64)], par
         None
     };
     if let (Some(it), Some(lib)) = (eagle_item, parent.parent().and_then(|x| x.parent())) {
-        let tmp = fallback_dir().join(file_name(&it.name));
+        // (1.3.26) "Keep both": a version of this kind there already → the new one gets the style's name
+        let had = db.autos(&format!("eagle:{}", it.id)).iter().any(|(k, _)| *k == slot);
+        let script_name = if keep && had { format!("{} – {label}", crate::autoscript::script_name_for(&it.name, kind, pro)) } else { crate::autoscript::script_name_for(&it.name, kind, pro) };
+        let tmp = fallback_dir().join(format!("{script_name}.funscript"));
         write_funscript(&tmp, &it.name, actions, params)?;
         let mut final_path = tmp.to_string_lossy().into_owned();
         let mut place = "steamytoy's auto-gen folder (Eagle is closed)".to_string();
-        let script_name = crate::autoscript::script_name_new(&it.name, kind);
         // your steamyscript folder in Eagle (0.25.2) – "steamyscripts", made if it isn't there
         let folder = eagle_target_folder(lib, auto_folder, &["steamyscripts", "steamyscript"], Some("steamyscripts"), &it.folders).await;
         let body = serde_json::json!({
@@ -708,19 +810,67 @@ pub async fn save_auto(video_path: &str, name: &str, actions: &[(f64, f64)], par
         db.add_auto(&key, kind, &final_path)?;
         return Ok((final_path, place));
     }
-    // 3. a video in a normal folder
+    // 3. a video in a normal folder (1.3.26: where and how it's named from the settings; never over a file that isn't
+    // steamytoy's; a long name shortened to fit)
     let stem = video.file_stem().and_then(|s| s.to_str()).unwrap_or("video").to_string();
-    let next = video.with_file_name(file_name(&stem));
+    let key = format!("file:{}", video_path.to_lowercase());
+    let to_folder = nm.place == "folder" && !nm.dir.trim().is_empty();
+    let dir: PathBuf = if to_folder { let d = PathBuf::from(nm.dir.trim()); let _ = std::fs::create_dir_all(&d); d } else { parent.clone() };
+    let tail = name_tail(kind, pro);
+    let named = |t: &str| dir.join(fit_name(&dir, &stem, t));
+    let same_video = |p: &Path| crate::autoscript::read_card(p).and_then(|c| c["video"]["size"].as_u64()).map(|s| s == vref.size || vref.size == 0).unwrap_or(true);
+    // "Works in other players": the chosen one gets the video's own name – only where no real funscript is
+    let real = video.with_extension("funscript");
+    let mut main = false;
+    if nm.mode == "players" && !to_folder && (kind == nm.main_kind || kind == "any") && (!real.exists() || is_ours(&real)) {
+        match real.is_file().then(|| kind_of_file(&real)).flatten() {
+            None => main = true,
+            Some((k2, p2)) if k2 == kind && p2 == pro => main = true,          // the same version again
+            Some((k2, p2)) if (pro && nm.main == "pro") || (!pro && nm.main == "classic") => {
+                // the preferred one takes the name over; the one there gets its steamytoy name
+                let out = named(&name_tail(k2, p2));
+                if !out.exists() && std::fs::rename(&real, &out).is_ok() { let _ = db.rename_script(&real.to_string_lossy(), &out.to_string_lossy()); main = true; }
+            }
+            _ => {}
+        }
+    }
+    // (1.4.4) "Works in other players": a vibrator version that doesn't get the video's name becomes Clip.vib.funscript –
+    // the name players use for a vibrator's script (MultiFunPlayer's V0) – when that name is free or already this version
+    let vibf = video.with_extension("vib.funscript");
+    let as_vib = !main && nm.mode == "players" && !to_folder && kind == "vibrate"
+        && (!vibf.exists() || (is_ours(&vibf) && kind_of_file(&vibf) == Some(("vibrate", pro))));
+    let mut next = if main { real.clone() } else if as_vib { vibf.clone() } else { named(&tail) };
+    if next.exists() {
+        if !is_ours(&next) {
+            // someone else's file: never written over – the steamytoy name, numbered if that's taken too
+            next = named(&tail);
+            let mut n = 2;
+            while next.exists() && !is_ours(&next) { next = named(&format!("{tail} {n}")); n += 1; }
+        }
+        if next.exists() && is_ours(&next) && !same_video(&next) {
+            // your steamyscript folder: another video with the same name – its folder's name added
+            let pf = parent.file_name().and_then(|s| s.to_str()).unwrap_or("video").to_string();
+            next = named(&format!("{tail} – {pf}"));
+        }
+        if next.exists() && keep && db.autos(&key).iter().any(|(k, _)| *k == slot) {
+            next = named(&format!("{tail} – {label}"));
+            let mut n = 2;
+            while next.exists() { next = named(&format!("{tail} – {label} {n}")); n += 1; }
+        } else if next.exists() && is_ours(&next) {
+            // replace: the one there goes to "deleted steamyscripts" first – you can get it back
+            let _ = delete_auto(&next, &crate::store::data_dir().join("deleted steamyscripts")).await;
+        }
+    }
     let (path, place) = match write_funscript(&next, &stem, actions, params) {
-        Ok(()) => (next, "next to the video".to_string()),
+        Ok(()) => (next, if to_folder { "in your steamyscript folder".to_string() } else if main { "under the video's own name – other players load it".to_string() }
+                         else if as_vib { "as the video's script for vibrators (.vib) – other players load it".to_string() } else { "next to the video".to_string() }),
         Err(_) => {
             let fb = fallback_dir().join(file_name(&stem));
             write_funscript(&fb, &stem, actions, params)?;
-            (fb, "steamytoy's auto-gen folder (the video's folder isn't writable)".to_string())
+            (fb, "steamytoy's auto-gen folder (the folder isn't writable)".to_string())
         }
     };
     let size = std::fs::metadata(video).map(|m| m.len() as i64).unwrap_or(0);
-    let key = format!("file:{}", video_path.to_lowercase());
     let ps = path.to_string_lossy().into_owned();
     keep_real_script(db, &key, video_path, &ps, |sp| {
         db.upsert(&key, "folder", "", &stem, video_path, sp, "", 0.0, size, now, sp == ps, now)
@@ -804,6 +954,106 @@ mod tests {
         let _ = std::fs::remove_dir_all(&lib);
     }
 
+    /// 1.3.26 – a file that isn't steamytoy's is never written over; the ID card goes in; a renamed video gets its
+    /// steamyscript back (renamed along)
+    #[tokio::test]
+    async fn names_safe_and_relinked() {
+        let _turn = crate::autoscript::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        crate::autoscript::set_suffixes(crate::autoscript::DEFAULT_SUFFIX, &[]);
+        let dir = std::env::temp_dir().join(format!("steamytoy-names-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let video = dir.join("clip.mp4");
+        std::fs::write(&video, b"twelve bytes").unwrap();
+        // someone else's file under the steamytoy name
+        let theirs = dir.join("clip steamyscript vibe.funscript");
+        std::fs::write(&theirs, r#"{"actions":[{"at":0,"pos":0}]}"#).unwrap();
+        let db = Db::open(&dir).unwrap();
+        let acts = vec![(0.0, 0.0), (500.0, 90.0), (1000.0, 0.0)];
+        let p = AutoParams { toy: "vibrate".into(), ..Default::default() };
+        let vref = crate::autoscript::VideoRef::of(&video, 12.5);
+        let (mine, _) = save_auto(&video.to_string_lossy(), "clip", &acts, &p, None, &db, "", &vref, None, &crate::autoscript::Extra::default()).await.unwrap();
+        assert!(mine.ends_with("clip steamyscript vibe 2.funscript"), "{mine}");
+        assert_eq!(std::fs::read_to_string(&theirs).unwrap(), r#"{"actions":[{"at":0,"pos":0}]}"#, "theirs untouched");
+        let card = crate::autoscript::read_card(Path::new(&mine)).unwrap();
+        assert_eq!((card["type"].as_str(), card["toy"].as_str(), card["video"]["size"].as_u64()), (Some("steamyscript"), Some("vibrate"), Some(12)));
+        // the video renamed: its steamyscript follows (by the size on its ID card)
+        std::fs::remove_file(&theirs).unwrap();
+        let ok = dir.join("clip steamyscript vibe.funscript");
+        std::fs::rename(&mine, &ok).unwrap();
+        std::fs::rename(&video, dir.join("beach.mp4")).unwrap();
+        let files: Vec<PathBuf> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
+        let moved = relink_orphans(&files, &db);
+        assert_eq!(moved.len(), 1, "{moved:?}");
+        assert!(dir.join("beach steamyscript vibe.funscript").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 1.4.4 – "Works in other players": the vibrator version becomes Clip.vib.funscript next to a real funscript (which
+    /// stays untouched); a video with only a .vib script has a script; what a funscript says about itself is read
+    #[tokio::test]
+    async fn vib_scripts_and_metadata() {
+        let _turn = crate::autoscript::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("steamytoy-vib-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let video = dir.join("clip.mp4");
+        std::fs::write(&video, b"video").unwrap();
+        let real = dir.join("clip.funscript");
+        let real_text = r#"{"actions":[{"at":0,"pos":0},{"at":500,"pos":90}],"metadata":{"creator":"someone","tags":["handy"," pov "],"title":""}}"#;
+        std::fs::write(&real, real_text).unwrap();
+        let mut lib = crate::store::LibrarySettings::default();
+        lib.auto_names = "players".into();
+        crate::autoscript::set_naming(&lib);
+        let db = Db::open(&dir).unwrap();
+        let acts = vec![(0.0, 0.0), (500.0, 90.0), (1000.0, 0.0)];
+        let p = AutoParams { toy: "vibrate".into(), ..Default::default() };
+        let (path, _) = save_auto(&video.to_string_lossy(), "clip", &acts, &p, None, &db, "", &crate::autoscript::VideoRef::default(), None, &crate::autoscript::Extra::default()).await.unwrap();
+        assert!(path.to_lowercase().ends_with("clip.vib.funscript"), "{path}");
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), real_text, "the real funscript is untouched");
+        let v: serde_json::Value = serde_json::from_str(real_text).unwrap();
+        assert_eq!(crate::engine::meta_of(&v), serde_json::json!({"creator": "someone", "tags": ["handy", "pov"]}));
+        // only a vibrator script made by someone else: the video has a script
+        std::fs::remove_file(&real).unwrap(); std::fs::remove_file(&path).unwrap();
+        let vib = dir.join("clip.vib.funscript");
+        std::fs::write(&vib, r#"{"actions":[{"at":0,"pos":10},{"at":400,"pos":80}]}"#).unwrap();
+        assert_eq!(script_for_file(&video).map(|x| x.0), Some(vib.clone()));
+        crate::autoscript::set_naming(&crate::store::LibrarySettings::default());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 1.3.18 – a Classic and a Pro version of the same kind stay side by side (Pro used to overwrite Classic)
+    #[tokio::test]
+    async fn classic_and_pro_side_by_side() {
+        let _turn = crate::autoscript::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("steamytoy-swap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let video = dir.join("clip.mp4");
+        std::fs::write(&video, b"not really a video").unwrap();
+        let db = Db::open(&dir).unwrap();
+        let acts = vec![(0.0, 0.0), (500.0, 90.0), (1000.0, 0.0)];
+        let classic = AutoParams { toy: "vibrate".into(), ..Default::default() };
+        let pro = AutoParams { toy: "vibrate".into(), engine: "gen".into(), ..Default::default() };
+        let (c, _) = save_auto(&video.to_string_lossy(), "clip", &acts, &classic, None, &db, "", &crate::autoscript::VideoRef::default(), None, &crate::autoscript::Extra::default()).await.unwrap();
+        let (g, _) = save_auto(&video.to_string_lossy(), "clip", &acts, &pro, Some(c.clone()), &db, "", &crate::autoscript::VideoRef::default(), None, &crate::autoscript::Extra::default()).await.unwrap();
+        assert_ne!(c, g, "Pro gets its own file");
+        assert!(g.ends_with(" steamyproscript vibe.funscript"), "{g}");   // (1.3.26: the brand word)
+        assert!(Path::new(&c).is_file() && Path::new(&g).is_file(), "the Classic one is still there");
+        let found = autos_for_file(&video);
+        assert!(found.iter().any(|x| x.0 == "vibrate" && x.1 == c) && found.iter().any(|x| x.0 == "vibrate+pro" && x.1 == g), "{found:?}");
+        let key = format!("file:{}", video.to_string_lossy().to_lowercase());
+        let known = db.autos(&key);
+        assert_eq!(crate::autoscript::pick_version(&known, "vibrate+pro").unwrap().1, g);
+        assert_eq!(crate::autoscript::pick_version(&known, "vibrate+classic").unwrap().1, c);
+        // re-saving the Pro one updates it, not the Classic one
+        let (g2, how) = save_auto(&video.to_string_lossy(), "clip", &acts, &pro, Some(g.clone()), &db, "", &crate::autoscript::VideoRef::default(), None, &crate::autoscript::Extra::default()).await.unwrap();
+        assert_eq!((g2.as_str(), how.as_str()), (g.as_str(), "updated"));
+        // an older Pro file named like a Classic one (0.28.13 – 1.3.17) is still known as Pro by what's inside
+        assert!(crate::autoscript::is_pro_path(&g) && !crate::autoscript::is_pro_path(&c));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[tokio::test]
     async fn auto_script_next_to_a_folder_video() {
         let _turn = crate::autoscript::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -815,7 +1065,7 @@ mod tests {
         let acts = vec![(0.0, 0.0), (500.0, 90.0), (1000.0, 0.0)];
         let p = AutoParams { depth: 0.9, ..Default::default() };
 
-        let (path, place) = save_auto(&video.to_string_lossy(), "clip", &acts, &p, None, &db, "").await.unwrap();
+        let (path, place) = save_auto(&video.to_string_lossy(), "clip", &acts, &p, None, &db, "", &crate::autoscript::VideoRef::default(), None, &crate::autoscript::Extra::default()).await.unwrap();
         assert_eq!(place, "next to the video");
         assert!(path.ends_with(&format!("clip {}.funscript", crate::autoscript::suffix())), "{path}");   // 0.28.13: no "how" word
         assert_eq!(crate::autoscript::read_params(Path::new(&path)).unwrap().depth, 0.9);
@@ -824,15 +1074,15 @@ mod tests {
 
         // tuning + save again overwrites the same file
         let p2 = AutoParams { depth: 0.5, ..Default::default() };
-        let (path2, place2) = save_auto(&video.to_string_lossy(), "clip", &acts, &p2, Some(path.clone()), &db, "").await.unwrap();
+        let (path2, place2) = save_auto(&video.to_string_lossy(), "clip", &acts, &p2, Some(path.clone()), &db, "", &crate::autoscript::VideoRef::default(), None, &crate::autoscript::Extra::default()).await.unwrap();
         assert_eq!((path2.as_str(), place2.as_str()), (path.as_str(), "updated"));
         assert_eq!(crate::autoscript::read_params(Path::new(&path)).unwrap().depth, 0.5);
 
         // two versions: one for vibrators, one for strokers – each its own file, the older one stays
         let pv = AutoParams { toy: "vibrate".into(), ..Default::default() };
         let ps = AutoParams { toy: "stroke".into(), shape: "beats".into(), ..Default::default() };
-        let (vib, _) = save_auto(&video.to_string_lossy(), "clip", &acts, &pv, Some(path.clone()), &db, "").await.unwrap();
-        let (stk, _) = save_auto(&video.to_string_lossy(), "clip", &acts, &ps, Some(vib.clone()), &db, "").await.unwrap();
+        let (vib, _) = save_auto(&video.to_string_lossy(), "clip", &acts, &pv, Some(path.clone()), &db, "", &crate::autoscript::VideoRef::default(), None, &crate::autoscript::Extra::default()).await.unwrap();
+        let (stk, _) = save_auto(&video.to_string_lossy(), "clip", &acts, &ps, Some(vib.clone()), &db, "", &crate::autoscript::VideoRef::default(), None, &crate::autoscript::Extra::default()).await.unwrap();
         assert!(vib.ends_with(" vibe.funscript") && stk.ends_with(" stroke.funscript"), "{vib} / {stk}");
         let kinds: Vec<String> = autos_for_file(&video).into_iter().map(|x| x.0).collect();
         assert_eq!(kinds, vec!["vibrate", "stroke", "any"]);

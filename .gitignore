@@ -3,6 +3,7 @@ release/*
 !release/RELEASE-NOTES-*.md
 node_modules/
 app/src-tauri/target/
+app/src-tauri/target-learn/
 build-busy.json
 *.log
 
@@ -10,6 +11,7 @@ build-busy.json
 IDEA.md
 PLAN.md
 TODO.md
+TODO-pro.md
 TESTING.md
 mockup/
 publish/
@@ -23,6 +25,8 @@ analysis/
 # the release desk (local tool – webhooks live in %APPDATA%\steamytoy-desk, never here)
 desk/
 steamytoy Desk.bat
+steamytoy Fresh start.bat
+steamytoy New-user test.bat
 
 # steamytoy Pro: the local AI model (private, never in the repository)
 pro-models/

@@ -45,6 +45,58 @@ struct Toy {
     handle: Handle,
     since: i64,
     plan: OutputPlan,
+    /// 1.4.2 – its air pump (Constrict), if it has one – only ever driven through the AirGate
+    air: Option<ClientDeviceFeature>,
+}
+
+// ------------------------------------------------------------ the air pump (1.4.2)
+//
+// The Lovense Max / Max 2 squeeze with an air pump: Buttplug's Constrict, 4 levels (0 = off … 3), "Air:Level:n".
+// User: "Does the Lovense max 2 work well with our setup?" → "Yes, plan it" → "I have ordered it now". Off unless the
+// toy's switch is on. The page says which level the music wants (song parts / intensity, every second); these rules
+// sit here, right before Bluetooth, whatever the page asks:
+//   · never above the toy's top level (1–3) · a change at most every 2.5 s (the pump needs seconds) – letting go always
+//     at once · squeezed at most 30 s in a row, then 10 s let go · no word from the page for 3 s → let go (a hang, a
+//     closed window) · every stop, a disconnect and closing steamytoy let go (d.stop() covers every function).
+pub const AIR_GAP: Duration = Duration::from_millis(2500);
+pub const AIR_HOLD: Duration = Duration::from_secs(30);
+pub const AIR_REST: Duration = Duration::from_secs(10);
+pub const AIR_QUIET: Duration = Duration::from_secs(3);
+#[derive(Default, Clone, Debug)]
+pub struct AirGate {
+    /// the level the toy has now
+    pub sent: i32,
+    changed: Option<std::time::Instant>,
+    on_since: Option<std::time::Instant>,
+    rest_until: Option<std::time::Instant>,
+    heard: Option<std::time::Instant>,
+}
+impl AirGate {
+    /// The page asks for `want` (0 when the switch is off); Some(level) = send it now.
+    pub fn ask(&mut self, want: i32, top: i32, now: std::time::Instant) -> Option<i32> {
+        self.heard = Some(now);
+        let mut lv = want.clamp(0, top.clamp(0, 3));
+        if self.rest_until.is_some_and(|r| now < r) { lv = 0; } else { self.rest_until = None; }
+        if lv > 0 && self.on_since.is_some_and(|s| now.duration_since(s) >= AIR_HOLD) { self.rest_until = Some(now + AIR_REST); lv = 0; }
+        self.apply(lv, now)
+    }
+    /// Every second, whether the page speaks or not: the hold limit and the quiet page.
+    pub fn tick(&mut self, now: std::time::Instant) -> Option<i32> {
+        if self.sent <= 0 { return None; }
+        let quiet = self.heard.map_or(true, |h| now.duration_since(h) > AIR_QUIET);
+        let held = self.on_since.is_some_and(|s| now.duration_since(s) >= AIR_HOLD);
+        if held { self.rest_until = Some(now + AIR_REST); }
+        if quiet || held { self.apply(0, now) } else { None }
+    }
+    fn apply(&mut self, lv: i32, now: std::time::Instant) -> Option<i32> {
+        if lv == self.sent { return None; }
+        if lv != 0 && self.changed.is_some_and(|c| now.duration_since(c) < AIR_GAP) { return None; }
+        self.sent = lv; self.changed = Some(now);
+        if lv > 0 { self.on_since.get_or_insert(now); } else { self.on_since = None; }
+        Some(lv)
+    }
+    /// after a stop (the toy let go of everything)
+    pub fn reset(&mut self) { let r = self.rest_until; *self = Self::default(); self.rest_until = r; }
 }
 
 // ------------------------------------------------------------ what steamytoy drives on a toy
@@ -291,6 +343,8 @@ struct Mailbox {
     vibe: Option<f64>,
     stroke: Option<(f64, u32, std::time::Instant)>,
     stop: bool,
+    /// 1.4.2 – the air pump's level (already through the AirGate)
+    air: Option<i32>,
 }
 
 /// The last stroke move that went to the toy: from, to (0..1), when, how long (ms).
@@ -326,6 +380,8 @@ pub struct ToyManager {
     slow_warned: Mutex<Option<std::time::Instant>>,
     /// Only one task at a time may change the scan state.
     scan_lock: tokio::sync::Mutex<()>,
+    /// 1.4.2 – the air pump's rules (see AirGate)
+    air: Mutex<AirGate>,
 }
 
 impl ToyManager {
@@ -333,9 +389,21 @@ impl ToyManager {
         let me = Arc::new(Self {
             app, settings, inner: Mutex::new(Inner::default()), log: Mutex::new(VecDeque::new()), scan_lock: tokio::sync::Mutex::new(()),
             mailbox: Mutex::new(Mailbox::default()), stroke_gate: Mutex::new(None), wake: tokio::sync::Notify::new(), slow_warned: Mutex::new(None),
+            air: Mutex::new(AirGate::default()),
         });
         let w = me.clone();
         tauri::async_runtime::spawn(async move { w.command_worker().await });
+        // the air pump's watchdog: the hold limit and a quiet page, every second
+        let w = me.clone();
+        tauri::async_runtime::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                if let Some(lv) = w.air.lock().tick(std::time::Instant::now()) {
+                    if lv == 0 { w.log("", "Air pump: let go"); }
+                    w.mailbox.lock().air = Some(lv); w.wake.notify_one();
+                }
+            }
+        });
         me
     }
 
@@ -666,7 +734,8 @@ impl ToyManager {
         }
         // start from a clean state: anything still running from another app (rotation, a motor …) stops
         let _ = tokio::time::timeout(Duration::from_millis(1500), d.stop()).await;
-        let toy = Toy { id: d.index().to_string(), name, kind: plan.kind, handle: Handle::Bp(d, targets), since: now_secs(), plan };
+        let air = d.outputs(OutputType::Constrict).into_iter().next();
+        let toy = Toy { id: d.index().to_string(), name, kind: plan.kind, handle: Handle::Bp(d, targets), since: now_secs(), plan, air };
         self.add_toy(toy).await;
     }
 
@@ -716,7 +785,10 @@ impl ToyManager {
             });
             e.kind = kind.as_str().into();
             e.last_connected = now_secs();
+            e.has_air = toy.air.is_some();
+            if e.air_top == 0 { e.air_top = 1; }
         });
+        self.air.lock().reset();
         {
             let mut i = self.inner.lock();
             i.by_you = false;
@@ -901,7 +973,7 @@ impl ToyManager {
                     kind, output: if kind == Kind::Stroke { OutputType::HwPositionWithDuration } else { OutputType::Vibrate },
                     features: vec![0], uses: format!("{} (simulated)", if kind == Kind::Stroke { "stroke" } else { "vibration" }), unused: vec![],
                 };
-                self.add_toy(Toy { id: "sim".into(), name: name.into(), kind, handle: Handle::Sim, since: now_secs(), plan }).await;
+                self.add_toy(Toy { id: "sim".into(), name: name.into(), kind, handle: Handle::Sim, since: now_secs(), plan, air: None }).await;
             }
             None if present => self.on_removed("sim").await,
             _ => {}
@@ -925,11 +997,11 @@ impl ToyManager {
         loop {
             self.wake.notified().await;
             loop {
-                let (vibe, stroke, stop) = {
+                let (vibe, stroke, stop, air) = {
                     let mut m = self.mailbox.lock();
-                    (m.vibe.take(), m.stroke.take(), std::mem::take(&mut m.stop))
+                    (m.vibe.take(), m.stroke.take(), std::mem::take(&mut m.stop), m.air.take())
                 };
-                if vibe.is_none() && stroke.is_none() && !stop {
+                if vibe.is_none() && stroke.is_none() && !stop && air.is_none() {
                     break;
                 }
                 let Some((kind, Handle::Bp(d, targets), output)) = self.handle() else { continue };
@@ -965,9 +1037,30 @@ impl ToyManager {
                     };
                     self.send(&targets, &cmd, limit).await;
                 }
+                // 1.4.2 – the air pump (its level went through the AirGate)
+                if let Some(lv) = air {
+                    let f = self.inner.lock().active.as_ref().and_then(|t| t.air.clone());
+                    if let Some(f) = f {
+                        self.send(&[f], &ClientDeviceOutputCommand::Constrict(ClientDeviceCommandValue::Steps(lv.clamp(0, 3))), limit).await;
+                    }
+                }
             }
         }
     }
+
+    /// 1.4.2 – the page asks for an air pump level (every second while a video plays; 0 = let go). Nothing happens unless
+    /// the toy has an air pump and its switch is on; the AirGate's rules always apply.
+    pub fn air(&self, want: i32) {
+        let (has, t) = (self.inner.lock().active.as_ref().is_some_and(|x| x.air.is_some()), self.active_settings());
+        let want = if has && t.air_on { want } else { 0 };
+        let r = self.air.lock().ask(want, t.air_top.max(1) as i32, std::time::Instant::now());
+        if let Some(lv) = r {
+            self.mailbox.lock().air = Some(lv);
+            self.wake.notify_one();
+        }
+    }
+    /// the level the air pump has now (for the window)
+    pub fn air_now(&self) -> i32 { self.air.lock().sent }
 
     /// One command to each planned function – all at once; one that fails doesn't hold up the others.
     async fn send(&self, targets: &[ClientDeviceFeature], cmd: &ClientDeviceOutputCommand, limit: Duration) {
@@ -1002,8 +1095,10 @@ impl ToyManager {
             let mut m = self.mailbox.lock();
             m.vibe = None;
             m.stroke = None;
+            m.air = None;
             m.stop = true;
         }
+        self.air.lock().reset();   // the stop lets go of the air pump too
         self.wake.notify_one();
     }
 
@@ -1168,6 +1263,32 @@ mod tests {
         assert!(specs.contains_key("lovense"), "Lovense (Gush 2) missing");
         assert!(specs.contains_key("thehandy-v3"), "The Handy 2 Pro missing");
         assert!(specs.len() > 100, "only {} protocols loaded", specs.len());
+    }
+}
+
+#[cfg(test)]
+mod air_tests {
+    use super::*;
+    use std::time::Instant;
+    /// 1.4.2 – the air pump never goes past the top level, changes at most every 2.5 s (letting go at once), lets go after
+    /// 30 s squeezed (10 s rest) and when the page goes quiet
+    #[test]
+    fn the_air_pump_keeps_its_rules() {
+        let t0 = Instant::now(); let s = |x: f64| t0 + Duration::from_secs_f64(x);
+        let mut g = AirGate::default();
+        assert_eq!(g.ask(3, 1, s(0.0)), Some(1), "never above the top level");
+        assert_eq!(g.ask(3, 2, s(1.0)), None, "the next rise waits for the gap");
+        assert_eq!(g.ask(3, 2, s(2.6)), Some(2));
+        assert_eq!(g.ask(0, 2, s(3.0)), Some(0), "letting go is at once");
+        assert_eq!(g.ask(2, 2, s(6.0)), Some(2));
+        for k in 0..28 { g.ask(2, 2, s(7.0 + k as f64)); }
+        assert_eq!(g.tick(s(36.1)), Some(0), "30 s squeezed → let go");
+        assert_eq!(g.ask(2, 2, s(40.0)), None, "resting – stays at 0");
+        assert_eq!(g.ask(2, 2, s(46.5)), Some(2), "after the rest it may squeeze again");
+        assert_eq!(g.tick(s(47.0)), None);
+        assert_eq!(g.tick(s(50.0)), Some(0), "the page went quiet → let go");
+        assert_eq!(g.ask(5, 9, s(60.0)), Some(3), "never past the pump's 3 levels");
+        g.reset(); assert_eq!(g.sent, 0);
     }
 }
 

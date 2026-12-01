@@ -4,7 +4,7 @@
 use crate::store::{Pattern, SettingsStore, VideoSettings};
 use crate::toy::{Kind, ToyManager};
 use parking_lot::Mutex;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
@@ -28,23 +28,33 @@ const VIBE_PEAK_KEEP: Duration = Duration::from_millis(260);
 
 /// Should a vibration level go out now? `last` / `next` are already in steps. Off always goes out at once
 /// (that's the brake); other changes wait for the gap.
-fn vibe_should_send(last: f64, next: f64, since_last: Option<Duration>) -> bool {
+fn vibe_should_send(last: f64, next: f64, since_last: Option<Duration>, lim: &SendLimits) -> bool {
     if next == last { return false; }
-    next == 0.0 || since_last.map(|d| d >= VIBE_GAP).unwrap_or(true)
+    next == 0.0 || since_last.map(|d| d >= lim.gap).unwrap_or(true)
+}
+
+/// 1.3.6 – how fast a vibrator gets new levels. SAFE is what every toy had (Lovense toys queued commands at 20 a second
+/// and ran on into quiet parts); FAST is for a toy whose sync & speed test showed it keeps up and stops at once
+/// (user: "they all feel like separate hits … I picked 8 because 10 was feeling the same" – the limits, not the Gush).
+#[derive(Clone, Copy, Debug)]
+pub struct SendLimits { pub gap: Duration, pub min_on: Duration, pub peak_keep: Duration, pub lookahead_ms: f64 }
+impl SendLimits {
+    pub const SAFE: SendLimits = SendLimits { gap: VIBE_GAP, min_on: VIBE_MIN_ON, peak_keep: VIBE_PEAK_KEEP, lookahead_ms: VIBE_LOOKAHEAD_MS };
+    pub const FAST: SendLimits = SendLimits { gap: Duration::from_millis(60), min_on: Duration::from_millis(80), peak_keep: Duration::from_millis(140), lookahead_ms: 30.0 };
 }
 /// What to send now instead of `q` (0.27.1): a short hit between two sends used to get lost – its rise had to wait for
 /// the gap, and by then the line was back at 0 (= what was sent last, so nothing went out). Now the peak waits and goes
 /// out as soon as it may (at most VIBE_PEAK_KEEP late), and a hit stays on at least VIBE_MIN_ON. Stop is unaffected
 /// (stop_all sends 0 directly).
-fn vibe_target(o: &mut Out, q: f64, since: Option<Duration>, now: Instant) -> f64 {
-    let gap_ok = since.map(|d| d >= VIBE_GAP).unwrap_or(true);
-    if o.peak_at.map(|t| now.duration_since(t) > VIBE_PEAK_KEEP).unwrap_or(false) { o.peak = 0.0; o.peak_at = None; }
+fn vibe_target(o: &mut Out, q: f64, since: Option<Duration>, now: Instant, lim: &SendLimits) -> f64 {
+    let gap_ok = since.map(|d| d >= lim.gap).unwrap_or(true);
+    if o.peak_at.map(|t| now.duration_since(t) > lim.peak_keep).unwrap_or(false) { o.peak = 0.0; o.peak_at = None; }
     if q > o.last_vibe && !gap_ok && q > o.peak { o.peak = q; o.peak_at = Some(now); }
     let mut want = q;
     if gap_ok && o.peak > q.max(o.last_vibe) { want = o.peak; }
     if want >= o.peak && gap_ok { o.peak = 0.0; o.peak_at = None; }
     // a hit stays on long enough to be felt
-    if want < o.last_vibe && o.last_vibe > 0.0 && o.on_since.map(|t| now.duration_since(t) < VIBE_MIN_ON).unwrap_or(false) { want = o.last_vibe; }
+    if want < o.last_vibe && o.last_vibe > 0.0 && o.on_since.map(|t| now.duration_since(t) < lim.min_on).unwrap_or(false) { want = o.last_vibe; }
     want
 }
 
@@ -77,17 +87,6 @@ fn must_wait(o: &Out, now: Instant, target: f64) -> bool {
 
 // ---------------------------------------------------------------- funscript
 
-#[derive(Deserialize)]
-struct RawAction {
-    at: f64,
-    pos: f64,
-}
-#[derive(Deserialize)]
-struct RawScript {
-    actions: Vec<RawAction>,
-    #[serde(default)]
-    inverted: bool,
-}
 
 #[derive(Clone, Debug)]
 pub struct Funscript {
@@ -98,13 +97,74 @@ pub struct Funscript {
     pub holds: Vec<(f64, f64)>,
 }
 
+// ---- 1.4.3 – the funscript format, all of it (user: "dig deep into the .funscript extension, what can it do more for
+// us?"). No official spec – EroScripts' funlib schema and OFS-SE agree: 1.0 = top-level "actions"; 1.1 = "axes"
+// [{id: "L0" | "R0" …, actions}]; 2.0 = top-level "actions" (what a one-axis toy plays) + "channels" {stroke, roll …:
+// {actions}}. metadata: title, creator, description, tags, performers, license, notes, type, duration (s),
+// durationTime, script_url / video_url / topic_url, chapters [{name, startTime, endTime}], bookmarks [{name, time}] –
+// times as "HH:MM:SS.mmm" or plain seconds. "inverted" / "range" are deprecated (inverted is still honoured).
+
+/// The stroke from any layout: the top-level actions, else 2.0's channels.stroke (or L0), else 1.1's axes L0.
+pub fn stroke_actions(v: &serde_json::Value) -> Vec<(f64, f64)> {
+    let read = |a: &serde_json::Value| -> Vec<(f64, f64)> {
+        a.as_array().map(|arr| arr.iter().filter_map(|x| Some((x["at"].as_f64()?, x["pos"].as_f64()?))).collect()).unwrap_or_default()
+    };
+    let root = read(&v["actions"]);
+    if !root.is_empty() { return root; }
+    for k in ["stroke", "L0"] { let c = read(&v["channels"][k]["actions"]); if !c.is_empty() { return c; } }
+    if let Some(axes) = v["axes"].as_array() {
+        for a in axes {
+            if a["id"].as_str().is_some_and(|i| i.eq_ignore_ascii_case("L0")) { let c = read(&a["actions"]); if !c.is_empty() { return c; } }
+        }
+    }
+    vec![]
+}
+/// "HH:MM:SS.mmm", "MM:SS.mmm" or seconds → seconds
+pub fn time_span(s: &str) -> Option<f64> {
+    let mut t = 0.0;
+    for part in s.trim().split(':') { t = t * 60.0 + part.trim().parse::<f64>().ok()?; }
+    (t.is_finite() && t >= 0.0).then_some(t)
+}
+pub fn time_text(sec: f64) -> String {
+    let ms = (sec.max(0.0) * 1000.0).round() as u64;
+    format!("{:02}:{:02}:{:02}.{:03}", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
+}
+/// 1.4.4 – what a funscript says about itself (metadata): title, creator, description, tags, performers, license,
+/// script_url – only what's there. A steamyscript's own say nothing (steamytoy made it).
+pub fn meta_of(v: &serde_json::Value) -> serde_json::Value {
+    let m = &v["metadata"];
+    let mut out = serde_json::Map::new();
+    if !m.is_object() || !m["steamytoy_auto"].is_null() { return serde_json::Value::Object(out); }
+    for k in ["title", "creator", "description", "license", "script_url"] {
+        if let Some(s) = m[k].as_str().map(str::trim).filter(|s| !s.is_empty()) { out.insert(k.into(), s.chars().take(400).collect::<String>().into()); }
+    }
+    for k in ["tags", "performers"] {
+        let list: Vec<String> = m[k].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).take(30).collect()).unwrap_or_default();
+        if !list.is_empty() { out.insert(k.into(), list.into()); }
+    }
+    serde_json::Value::Object(out)
+}
+/// metadata.chapters → (name, start s, end s), bookmarks → (name, s)
+pub fn chapters_of(v: &serde_json::Value) -> (Vec<(String, f64, f64)>, Vec<(String, f64)>) {
+    let m = &v["metadata"];
+    let t = |x: &serde_json::Value| x.as_str().and_then(time_span).or_else(|| x.as_f64());
+    let mut ch: Vec<(String, f64, f64)> = m["chapters"].as_array().map(|a| a.iter().filter_map(|c| {
+        let (s, e) = (t(&c["startTime"])?, t(&c["endTime"])?);
+        (e > s).then(|| (c["name"].as_str().unwrap_or("").trim().to_string(), s, e))
+    }).collect()).unwrap_or_default();
+    ch.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let mut bm: Vec<(String, f64)> = m["bookmarks"].as_array().map(|a| a.iter().filter_map(|b| Some((b["name"].as_str().unwrap_or("").trim().to_string(), t(&b["time"])?))).collect()).unwrap_or_default();
+    bm.sort_by(|a, b| a.1.total_cmp(&b.1));
+    (ch, bm)
+}
+
 impl Funscript {
     pub fn load(path: &str) -> anyhow::Result<Self> {
-        let raw: RawScript = serde_json::from_str(&std::fs::read_to_string(path)?)?;
-        let mut actions: Vec<(f64, f64)> = raw
-            .actions
+        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+        let inverted = v["inverted"].as_bool().unwrap_or(false);
+        let mut actions: Vec<(f64, f64)> = stroke_actions(&v)
             .into_iter()
-            .map(|a| (a.at, if raw.inverted { 100.0 - a.pos } else { a.pos }.clamp(0.0, 100.0)))
+            .map(|(at, pos)| (at, if inverted { 100.0 - pos } else { pos }.clamp(0.0, 100.0)))
             .collect();
         actions.sort_by(|a, b| a.0.total_cmp(&b.0));
         actions.dedup_by(|a, b| a.0 == b.0);
@@ -244,6 +304,11 @@ struct Player {
     /// the video repeats (its length in ms, 0 = it doesn't): the script time goes round in a circle – no gap at the
     /// end, no "seek" at the start (a loop PMV hung for a moment there and broke the loop feel)
     loop_ms: f64,
+    /// the video repeats: the script (and the stroker's version) as a ring – the last point glides into the next
+    /// round's first one, the first is reached from the round before's last. None = it doesn't repeat (0.28.23: it
+    /// held the last point, then jumped to the first – "look where it starts and where it ends")
+    ring: Option<Funscript>,
+    ring_shaped: Option<Funscript>,
     last_seg: Option<usize>,
     smoothed: f64,
     /// "close call": the toy calms down for a while, then comes back in
@@ -330,6 +395,8 @@ pub struct Engine {
     /// watchdog: tick counter + what the loop is doing right now
     ticks: std::sync::atomic::AtomicU64,
     phase: std::sync::atomic::AtomicU8,
+    /// 1.3.6: the sync & speed test's "faster sending" switch – 0 = as saved for the toy, 1 = on, 2 = off
+    fast_test: std::sync::atomic::AtomicU8,
 }
 
 const PHASES: [&str; 7] = ["idle", "sync test", "script (vibrate)", "script (stroke)", "pattern", "pattern (stroke)", "sound"];
@@ -338,6 +405,8 @@ const PHASES: [&str; 7] = ["idle", "sync test", "script (vibrate)", "script (str
 /// the toy gets its command "toy timing" ms before/after – the user shifts the timing until both match.
 struct Calib {
     start: Instant,
+    /// 1.3.2: the speed test – half of each period on (not a short pulse)
+    square: bool,
     period_ms: f64,
     next_beat: u64,
     next_stroke: u64,
@@ -359,6 +428,7 @@ impl Engine {
             live_until: Mutex::new(None),
             ticks: std::sync::atomic::AtomicU64::new(0),
             phase: std::sync::atomic::AtomicU8::new(0),
+            fast_test: std::sync::atomic::AtomicU8::new(0),
         })
     }
 
@@ -449,6 +519,29 @@ impl Engine {
         let _ = self.app.emit("vibe", self.vibe_running());
     }
 
+    /// 1.3.2, the speed test: hits at `per_s` a second – on for half of each, off for the other half – so you feel from
+    /// when the toy only buzzes. Uses the same send limits as a script plays with.
+    /// 1.3.6: the limits for the active toy – the test's switch first (not saved), else what's saved for the toy
+    pub fn send_limits(&self) -> SendLimits {
+        let fast = match self.fast_test.load(std::sync::atomic::Ordering::Relaxed) { 1 => true, 2 => false, _ => self.toys.active_settings().fast_send };
+        if fast { SendLimits::FAST } else { SendLimits::SAFE }
+    }
+    /// the sync & speed test's switch: Some(true / false) tries it, None = what's saved for the toy again
+    pub fn set_fast_test(&self, on: Option<bool>) {
+        self.fast_test.store(match on { Some(true) => 1, Some(false) => 2, None => 0 }, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn rate_test_start(&self, per_s: f64) {
+        // a vibrator: a hit every period (1.3.5: up to 10 a second – the user picked 5, the top). A stroker (1.3.12):
+        // `per_s` full strokes a second – up or down every half of it (still inside the range and the speed limit)
+        let stroke = self.toys.active_settings().kind == "stroke";
+        let period_ms = if stroke { 500.0 / per_s.clamp(0.25, 6.0) } else { 1000.0 / per_s.clamp(0.5, 12.0) };
+        *self.manual.lock() = None;
+        if let Some(p) = self.player.lock().as_mut() { p.playing = false; }
+        *self.calib.lock() = Some(Calib { start: Instant::now() + Duration::from_millis(300), period_ms, next_beat: 0, next_stroke: 0, square: true });
+        self.emit_vibe();
+    }
+
     pub fn calib_start(&self, bpm: u32) {
         let period_ms = 60_000.0 / bpm.clamp(30, 180) as f64;
         *self.manual.lock() = None;
@@ -456,7 +549,7 @@ impl Engine {
             p.playing = false;
         }
         // first beat a moment later, so even a large negative timing has room
-        *self.calib.lock() = Some(Calib { start: Instant::now() + Duration::from_millis(800), period_ms, next_beat: 0, next_stroke: 0 });
+        *self.calib.lock() = Some(Calib { start: Instant::now() + Duration::from_millis(800), period_ms, next_beat: 0, next_stroke: 0, square: false });
         self.out.lock().stroke_busy_until = None;
         self.emit_vibe();
     }
@@ -485,7 +578,7 @@ impl Engine {
             Kind::Vibrate => {
                 // a short pulse that starts at beat + timing
                 let phase = (el - lat).rem_euclid(c.period_ms);
-                let on = el - lat >= 0.0 && phase < 130.0;
+                let on = el - lat >= 0.0 && phase < if c.square { c.period_ms * 0.5 } else { 130.0 };
                 let cap = self.toys.active_settings().max_vibe;
                 drop(g);
                 self.send_vibe(if on { 0.75f64.min(cap) } else { 0.0 }, "calib", now);
@@ -497,8 +590,11 @@ impl Engine {
                 if el >= send_at {
                     c.next_stroke += 1;
                     let t = self.toys.active_settings();
-                    let target = if k % 2 == 0 { t.stroke_max } else { t.stroke_min };
                     let dur = (c.period_ms - (el - send_at)).max(60.0);
+                    // (1.3.12, user: "they can however test the latency with the dick in the toy") – only inside the
+                    // range, never faster than the speed limit: a move that wouldn't fit gets shorter, around the middle
+                    let (lo, hi) = calib_span(t.stroke_min, t.stroke_max, t.speed_limit, dur);
+                    let target = if k % 2 == 0 { hi } else { lo };
                     drop(g);
                     self.toys.stroke(target / 100.0, dur as u32);
                     self.out.lock().stroke_pos = target;
@@ -607,6 +703,7 @@ impl Engine {
         let shaped = stroke_script(&script, &params);
         let speed_ref = top_speed(&script);
         let range = pos_range(&script);
+        let script = self.for_this_toy(script);
         *self.player.lock() = Some(Player {
             speed_ref,
             range,
@@ -618,6 +715,8 @@ impl Engine {
             rate: 1.0,
             params,
             loop_ms: 0.0,
+            ring: None,
+            ring_shaped: None,
             last_seg: None,
             smoothed: 0.0,
             calm: None,
@@ -652,9 +751,19 @@ impl Engine {
             p.shaped = stroke_script(&script, &p.params);
             p.speed_ref = top_speed(&script);
             p.range = pos_range(&script);
-            p.script = script;
+            p.script = self.for_this_toy(script);
+            p.make_rings();
             p.last_seg = None;
         }
+    }
+
+    /// 1.3.2: a vibrator with a speed test result plays parts faster than it can show in half time – 1.3.12 a stroker
+    /// too (every second stroke, full length)
+    fn for_this_toy(&self, script: Funscript) -> Funscript {
+        let ts = self.toys.active_settings();
+        if ts.max_rate <= 0.0 { return script; }
+        let actions = if ts.kind == "stroke" { half_time_strokes(&script.actions, ts.max_rate) } else { half_time(&script.actions, ts.max_rate) };
+        Funscript { holds: script.holds.clone(), actions }
     }
 
     pub fn player_loaded(&self) -> bool {
@@ -670,6 +779,7 @@ impl Engine {
         if let Some(p) = self.player.lock().as_mut() {
             if p.params.stroke_shape != params.stroke_shape || p.params.fill_range != params.fill_range || p.params.min_move != params.min_move {
                 p.shaped = stroke_script(&p.script, &params);
+                p.ring_shaped = ring_of(&p.shaped, p.loop_ms);
             }
             p.params = params;
             p.last_seg = None;
@@ -686,7 +796,7 @@ impl Engine {
             // a repeating video: back at the start isn't a jump (the distance the short way round the circle)
             let mut off = (predicted - media_ms).abs();
             if loop_ms > 0.0 { off = off.rem_euclid(loop_ms); off = off.min(loop_ms - off); }
-            p.loop_ms = loop_ms.max(0.0);
+            if (p.loop_ms - loop_ms.max(0.0)).abs() > 0.5 { p.loop_ms = loop_ms.max(0.0); p.make_rings(); }
             if off > 250.0 || playing != p.playing {
                 p.last_seg = None;
                 if playing {
@@ -703,7 +813,7 @@ impl Engine {
         }
         // After a seek or on play: glide the stroker to where the script is now.
         if let (Some(t), Some(Kind::Stroke)) = (seek_to, self.toys.active_kind()) {
-            let pos = self.player.lock().as_ref().map(|p| Self::map_pos(&ts, p.script.pos_at(t), &p.params)).unwrap_or(50.0);
+            let pos = self.player.lock().as_ref().map(|p| Self::map_pos(&ts, p.ring.as_ref().unwrap_or(&p.script).pos_at(t), &p.params)).unwrap_or(50.0);
             self.toys.stroke(pos / 100.0, 350);
             let mut o = self.out.lock();
             o.stroke_pos = pos;
@@ -998,8 +1108,9 @@ impl Engine {
         let mut o = self.out.lock();
         let q = (v.clamp(0.0, 1.0) * VIBE_STEPS).round() / VIBE_STEPS;
         let since = o.last_send.map(|t| now.duration_since(t));
-        let want = vibe_target(&mut o, q, since, now);
-        if vibe_should_send(o.last_vibe, want, since) {
+        let lim = self.send_limits();
+        let want = vibe_target(&mut o, q, since, now, &lim);
+        if vibe_should_send(o.last_vibe, want, since, &lim) {
             if want > o.last_vibe { o.on_since = Some(now); }
             o.last_vibe = want;
             o.last_send = Some(now);
@@ -1040,10 +1151,12 @@ impl Engine {
         let media = p.media_ms + p.synced_at.elapsed().as_secs_f64() * 1000.0 * p.rate;
         Self::wrap(p, media - p.params.offset_ms as f64 - toy_latency_ms as f64)
     }
-    /// a repeating video: the script time round the circle, and never outside the script (its first … last point)
+    /// a repeating video: the script time round the circle. With the ring (the script fits into the video) every
+    /// moment of the round has a value; without it never outside the script (its first … last point)
     fn wrap(p: &Player, t: f64) -> f64 {
         if p.loop_ms <= 0.0 { return t; }
         let t = t.rem_euclid(p.loop_ms);
+        if p.ring.is_some() { return t; }
         let (first, last) = (p.script.actions.first().map(|a| a.0).unwrap_or(0.0), p.script.duration_ms());
         t.clamp(first, last.max(first))
     }
@@ -1054,26 +1167,27 @@ impl Engine {
         let v = {
             let mut g = self.player.lock();
             let Some(p) = g.as_mut() else { return };
-            let t = Self::wrap(p, Self::script_time(p, lat) + VIBE_LOOKAHEAD_MS);
-            let first = p.script.actions[0].0;
-            let last = p.script.duration_ms();
+            let t = Self::wrap(p, Self::script_time(p, lat) + self.send_limits().lookahead_ms);
+            let sc = p.ring.as_ref().unwrap_or(&p.script);
+            let first = sc.actions[0].0;
+            let last = sc.duration_ms();
             let raw = if t < first || t > last {
                 0.0
-            } else if p.params.skip_holds && p.script.in_hold(t, p.params.hold_secs.max(0.5) * 1000.0) {
+            } else if p.params.skip_holds && sc.in_hold(t, p.params.hold_secs.max(0.5) * 1000.0) {
                 // long level stretch (e.g. a minute at 100 %): stay quiet
                 0.0
             } else {
                 let full = if p.params.speed_fit { p.speed_ref } else { FULL_VIBE_SPEED };
-                let speed = (p.script.speed_at(t) / full).min(1.0);
+                let speed = (sc.speed_at(t) / full).min(1.0);
                 // "line": the vibration strength follows the height of the script line ("Use the full range": the
                 // script's own lowest … highest point is 0 … 100 %)
-                let mut pos = p.script.pos_at(t);
+                let mut pos = sc.pos_at(t);
                 if p.params.fill_range { pos = fill(pos, p.range); }
                 let pos = pos / 100.0;
                 let line = if p.params.invert { 1.0 - pos } else { pos };
                 match p.params.follow.as_str() { "speed" => speed, "both" => line.max(speed), _ => line }
             };
-            let moving = raw > 0.0 || (t >= first && t <= last && !(p.params.skip_holds && p.script.in_hold(t, p.params.hold_secs.max(0.5) * 1000.0)));
+            let moving = raw > 0.0 || (t >= first && t <= last && !(p.params.skip_holds && sc.in_hold(t, p.params.hold_secs.max(0.5) * 1000.0)));
             // Quiet below: low parts of the line are off, not a low hum (low steps already feel strong)
             let raw = quiet_cut(raw, p.params.quiet_below);
             let curved = match p.params.curve.as_str() {
@@ -1081,6 +1195,7 @@ impl Engine {
                 "punchy" => raw.powf(0.55),
                 _ => raw,
             };
+            let curved = contrast(curved, p.params.contrast);
             let mut target = curved * p.params.strength;
             // Pulse when strong: above ~55 % the vibration throbs about 4 times a second
             if p.params.pulse > 0.0 && target > 0.55 {
@@ -1115,7 +1230,7 @@ impl Engine {
             let Some(p) = g.as_mut() else { return };
             let t = Self::script_time(p, lat);
             // the stroker's version of the script: tiny wiggles out, the Stroke shape in
-            let s = &p.shaped;
+            let s = p.ring_shaped.as_ref().unwrap_or(&p.shaped);
             let Some(i) = s.segment(t) else { return };
             let (t1, p1) = s.actions[i + 1];
             // close call: the strokes shrink towards the top (and wait there), then grow back
@@ -1281,6 +1396,26 @@ pub fn pos_range(s: &Funscript) -> (f64, f64) {
     (q(0.05), q(0.95))
 }
 
+/// The script as one round of a ring (the video repeats every `loop_ms`): the round before's last point in front, the
+/// next round's first point behind – so the end glides into the start. None when the video doesn't repeat or the script
+/// doesn't fit into one round.
+fn ring_of(f: &Funscript, loop_ms: f64) -> Option<Funscript> {
+    let (first, last) = (*f.actions.first()?, *f.actions.last()?);
+    if loop_ms <= 0.0 || last.0 > loop_ms + 50.0 || first.0 < 0.0 { return None; }
+    let mut a = Vec::with_capacity(f.actions.len() + 2);
+    a.push((last.0 - loop_ms, last.1));
+    a.extend_from_slice(&f.actions);
+    a.push((first.0 + loop_ms, first.1));
+    a.dedup_by(|x, y| x.0 <= y.0);
+    Some(Funscript::from_actions(a))
+}
+impl Player {
+    fn make_rings(&mut self) {
+        self.ring = ring_of(&self.script, self.loop_ms);
+        self.ring_shaped = ring_of(&self.shaped, self.loop_ms);
+    }
+}
+
 fn stroke_script(script: &Funscript, params: &VideoSettings) -> Funscript {
     let shape = params.stroke_shape.as_str();
     let range = pos_range(script);
@@ -1355,8 +1490,10 @@ mod loop_tests {
     use super::*;
     fn player(loop_ms: f64) -> Player {
         let script = Funscript::from_actions(vec![(20.0, 0.0), (500.0, 100.0), (980.0, 0.0)]);
-        Player { speed_ref: 1.0, range: (0.0, 100.0), shaped: script.clone(), script, playing: true, media_ms: 0.0, synced_at: Instant::now(),
-                 rate: 1.0, params: VideoSettings::default(), loop_ms, last_seg: None, smoothed: 0.0, calm: None }
+        let mut p = Player { speed_ref: 1.0, range: (0.0, 100.0), shaped: script.clone(), script, playing: true, media_ms: 0.0, synced_at: Instant::now(),
+                 rate: 1.0, params: VideoSettings::default(), loop_ms, ring: None, ring_shaped: None, last_seg: None, smoothed: 0.0, calm: None };
+        p.make_rings();
+        p
     }
     #[test]
     fn a_repeating_video_goes_round_in_a_circle() {
@@ -1365,11 +1502,27 @@ mod loop_tests {
         assert!((Engine::wrap(&p, 1500.0) - 500.0).abs() < 0.01);
         // the toy's timing pulls it before 0: the end of the round before
         assert!((Engine::wrap(&p, -100.0) - 900.0).abs() < 0.01);
-        // between the last point and the end (and before the first): held at the script's edge, never "nothing"
-        assert_eq!(Engine::wrap(&p, 995.0), 980.0);
-        assert_eq!(Engine::wrap(&p, 5.0), 20.0);
+        // between the last point and the end (and before the first): the ring goes on there, nothing is held
+        assert_eq!(Engine::wrap(&p, 995.0), 995.0);
+        assert_eq!(Engine::wrap(&p, 5.0), 5.0);
         // no repeat: as it is
         assert_eq!(Engine::wrap(&player(0.0), 1500.0), 1500.0);
+    }
+    #[test]
+    fn the_end_glides_into_the_start() {
+        // user: "it is still not a clean loop … look where it starts and where it ends" – a script that ends at 40 and
+        // starts at 80: across the loop point it goes 40 → 80 in a line, it doesn't hold 40 and jump
+        let script = Funscript::from_actions(vec![(33.0, 80.0), (3000.0, 10.0), (7233.0, 40.0)]);
+        let ring = ring_of(&script, 7296.0).expect("fits");
+        let (a, b) = (ring.pos_at(7233.0), ring.pos_at(7296.0 + 33.0));
+        assert_eq!((a, b), (40.0, 80.0));
+        let mid = ring.pos_at(7264.5);   // halfway from 7233 to 7329 (the next round's 33)
+        assert!((mid - 53.0).abs() < 1.0, "{mid}");
+        // and the start is reached from the round before's end
+        assert!((ring.pos_at(0.0) - 66.0).abs() < 1.5, "{}", ring.pos_at(0.0));
+        // a script longer than the video: no ring
+        assert!(ring_of(&script, 5000.0).is_none());
+        assert!(ring_of(&script, 0.0).is_none());
     }
 }
 
@@ -1452,12 +1605,14 @@ mod smooth_tests {
     #[test]
     fn vibration_commands_are_few_but_off_is_instant() {
         let ms = |x| Some(Duration::from_millis(x));
-        assert!(!vibe_should_send(0.5, 0.5, ms(500)), "same step: nothing to send");
-        assert!(!vibe_should_send(0.5, 0.55, ms(50)), "too soon after the last one");
-        assert!(vibe_should_send(0.5, 0.55, ms(120)));
-        assert!(vibe_should_send(0.5, 0.0, ms(10)), "off goes out at once");
-        assert!(vibe_should_send(-1.0, 0.0, ms(10)), "forced send after a pause");
-        assert!(vibe_should_send(0.0, 0.3, None));
+        let l = &SendLimits::SAFE;
+        assert!(!vibe_should_send(0.5, 0.5, ms(500), l), "same step: nothing to send");
+        assert!(!vibe_should_send(0.5, 0.55, ms(50), l), "too soon after the last one");
+        assert!(vibe_should_send(0.5, 0.55, ms(120), l));
+        assert!(vibe_should_send(0.5, 0.0, ms(10), l), "off goes out at once");
+        assert!(vibe_should_send(-1.0, 0.0, ms(10), l), "forced send after a pause");
+        assert!(vibe_should_send(0.0, 0.3, None, l));
+        assert!(vibe_should_send(0.5, 0.55, ms(70), &SendLimits::FAST), "fast: 60 ms are enough");
     }
 
     #[test]
@@ -1688,8 +1843,8 @@ mod vibe_peak_tests {
         let mut sent: Vec<(u64, f64)> = vec![];
         let mut step = |o: &mut Out, at: u64, q: f64| {
             let since = o.last_send.map(|t| ms(at).duration_since(t));
-            let want = vibe_target(o, q, since, ms(at));
-            if vibe_should_send(o.last_vibe, want, since) { if want > o.last_vibe { o.on_since = Some(ms(at)); } o.last_vibe = want; o.last_send = Some(ms(at)); sent.push((at, want)); }
+            let want = vibe_target(o, q, since, ms(at), &SendLimits::SAFE);
+            if vibe_should_send(o.last_vibe, want, since, &SendLimits::SAFE) { if want > o.last_vibe { o.on_since = Some(ms(at)); } o.last_vibe = want; o.last_send = Some(ms(at)); sent.push((at, want)); }
         };
         step(&mut o, 0, 0.3);                       // something was just sent
         for at in (10..400).step_by(10) {            // a 60 ms hit at 20 … 80 ms, then nothing
@@ -1699,5 +1854,180 @@ mod vibe_peak_tests {
         let hit = sent.iter().find(|x| x.1 >= 0.9).expect("the hit went out");
         let off = sent.iter().find(|x| x.0 > hit.0 && x.1 == 0.0).expect("and off again");
         assert!(off.0 - hit.0 >= 190, "it stayed on long enough: {sent:?}");
+    }
+}
+
+/// Contrast (1.3.0): an S-curve around 40 % – below it lower, above it higher, the stronger the more (c 0 … 1). Each
+/// level is changed on its own at its own moment, so nothing moves in time. 0 = as it is. (vibeLevels in app.js too)
+pub fn contrast(x: f64, c: f64) -> f64 {
+    let c = c.clamp(0.0, 1.0);
+    if c <= 0.0 { return x; }
+    let (p, g) = (0.4, 1.0 + 3.0 * c);
+    let x = x.clamp(0.0, 1.0);
+    if x < p { p * (x / p).powf(g) } else { 1.0 - (1.0 - p) * ((1.0 - x) / (1.0 - p)).powf(g) }
+}
+
+#[cfg(test)]
+mod contrast_tests {
+    #[test]
+    fn contrast_spreads_low_and_high() {
+        assert_eq!(super::contrast(0.3, 0.0), 0.3);
+        let (lo, hi) = (super::contrast(0.25, 1.0), super::contrast(0.6, 1.0));
+        assert!(lo < 0.1 && hi > 0.8, "{lo} {hi}");
+        assert!((super::contrast(0.4, 1.0) - 0.4).abs() < 1e-9 && super::contrast(1.0, 1.0) == 1.0 && super::contrast(0.0, 1.0) == 0.0);
+    }
+}
+
+/// 1.3.2 – half time for a vibrator that can't show a quick rhythm (the speed test, user: "I think it's an issue with the
+/// toy and not the script" – the Gush blurred a twerk's 4 hits a second into an even buzz). The hits (a rise of at least
+/// 12 over the dips on both sides) closer than 0.85 / max_rate s after the last one kept are taken out – flat at the
+/// lower dip – so the ones that stay come with real pauses. Every kept hit stays exactly where it was. (thinForRate in
+/// app.js draws the same.)
+pub fn half_time(a: &[(f64, f64)], max_rate: f64) -> Vec<(f64, f64)> {
+    if max_rate <= 0.0 || a.len() < 5 { return a.to_vec(); }
+    let min_gap = 850.0 / max_rate;
+    // the peaks, with the lowest point before (since the last peak) and after (until the next)
+    let peaks: Vec<usize> = (1..a.len() - 1).filter(|&i| a[i].1 > a[i - 1].1 && a[i].1 >= a[i + 1].1 && a[i].1 >= 15.0).collect();
+    if peaks.len() < 3 { return a.to_vec(); }
+    let low = |from: usize, to: usize| -> usize { (from..=to).min_by(|&x, &y| a[x].1.total_cmp(&a[y].1)).unwrap_or(from) };
+    let mut out = a.to_vec();
+    let mut last_kept: Option<f64> = None;
+    for (k, &pk) in peaks.iter().enumerate() {
+        let before = low(if k == 0 { 0 } else { peaks[k - 1] }, pk);
+        let after = low(pk, if k + 1 < peaks.len() { peaks[k + 1] } else { a.len() - 1 });
+        let rise = a[pk].1 - a[before].1.max(a[after].1);
+        if rise < 12.0 { continue; }   // a wobble, not a hit
+        match last_kept {
+            Some(t) if a[pk].0 - t < min_gap => {
+                let floor = a[before].1.min(a[after].1);
+                for x in out.iter_mut().take(after).skip(before + 1) { x.1 = floor; }
+            }
+            _ => last_kept = Some(a[pk].0),
+        }
+    }
+    out
+}
+
+/// 1.3.12 – the sync test on a stroker: the part of the range one move of `dur_ms` may cover without going past the
+/// speed limit (FULL_STROKE_SPEED · limit) – the whole range when it fits, else a shorter stroke around its middle
+pub fn calib_span(lo: f64, hi: f64, speed_limit: f64, dur_ms: f64) -> (f64, f64) {
+    let allowed = speed_limit.max(0.05) * FULL_STROKE_SPEED * dur_ms / 1000.0;
+    if hi - lo <= allowed { return (lo, hi); }
+    let mid = (lo + hi) / 2.0;
+    (mid - allowed / 2.0, mid + allowed / 2.0)
+}
+
+/// 1.3.12 – half time for a stroker (user: "We can build the same test for the stroker"): where the strokes come
+/// faster than the toy's top speed (`max_rate` full strokes a second, from the speed test), every second stroke goes –
+/// the toy turns at every second turn of the script instead, at full length. Turning points t0 (one way), t1, t2, t3,
+/// t4 that come too quickly become t0 → (t2's time, the deepest of t1 and t3) → t4: half the speed, the same depth,
+/// every kept turn exactly where it was. Slow parts keep every point.
+pub fn half_time_strokes(a: &[(f64, f64)], max_rate: f64) -> Vec<(f64, f64)> {
+    if max_rate <= 0.0 || a.len() < 5 { return a.to_vec(); }
+    let min_half = 0.85 * 500.0 / max_rate;   // ms one way (up or down) may take at the least
+    // the turning points: the first, every change of direction (a flat part turns where it starts), the last
+    let mut tp = vec![0usize];
+    let mut dir = 0.0f64;
+    for i in 1..a.len() {
+        let d = (a[i].1 - a[i - 1].1).signum();
+        if d == 0.0 { continue; }
+        if dir != 0.0 && d != dir {
+            // the turn: the point where the move stopped (the start of a flat part before it)
+            let mut j = i - 1;
+            while j > *tp.last().unwrap() && a[j - 1].1 == a[j].1 { j -= 1; }
+            if j > *tp.last().unwrap() { tp.push(j); }
+        }
+        dir = d;
+    }
+    if *tp.last().unwrap() != a.len() - 1 { tp.push(a.len() - 1); }
+    if tp.len() < 5 { return a.to_vec(); }
+    let mut out = vec![a[0]];
+    let mut k = 0usize;
+    while k + 1 < tp.len() {
+        let fast = a[tp[k + 1]].0 - a[tp[k]].0 < min_half;
+        if fast && k + 4 < tp.len() {
+            let deep_a = a[tp[k + 1]].1; let deep_b = a[tp[k + 3]].1;
+            // t1 goes up or down from t0 – the deepest of t1 / t3 in that direction
+            let deep = if deep_a > a[tp[k]].1 { deep_a.max(deep_b) } else { deep_a.min(deep_b) };
+            out.push((a[tp[k + 2]].0, deep));
+            out.push(a[tp[k + 4]]);
+            k += 4;
+        } else {
+            out.extend_from_slice(&a[tp[k] + 1..=tp[k + 1]]);
+            k += 1;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod half_time_strokes_tests {
+    #[test]
+    fn fast_strokes_play_every_second_one_at_full_length() {
+        // 5 full strokes a second (a turn every 100 ms) for 2 s, 10 – 90
+        let a: Vec<(f64, f64)> = (0..=20).map(|k| (k as f64 * 100.0, if k % 2 == 1 { 90.0 } else { 10.0 })).collect();
+        let h = super::half_time_strokes(&a, 2.5);
+        // turns every 200 ms now, still 10 – 90, every kept turn on one of the script's turns
+        assert!(h.windows(2).all(|w| w[1].0 - w[0].0 >= 199.0), "{h:?}");
+        assert!(h.iter().all(|x| x.1 == 10.0 || x.1 == 90.0));
+        assert!(h.iter().all(|x| a.iter().any(|y| y.0 == x.0)));
+        assert!(h.windows(2).all(|w| w[0].1 != w[1].1), "it still goes up and down: {h:?}");
+        // a toy that keeps up: nothing changes
+        assert_eq!(super::half_time_strokes(&a, 6.0), a);
+    }
+    #[test]
+    fn slow_parts_keep_their_points() {
+        // a slow stroke with points in between (a curve), then fast ones
+        let mut a = vec![(0.0, 10.0), (200.0, 40.0), (400.0, 70.0), (600.0, 90.0), (800.0, 60.0), (1000.0, 10.0)];
+        a.extend((1..=12).map(|k| (1000.0 + k as f64 * 100.0, if k % 2 == 1 { 90.0 } else { 10.0 })));
+        let h = super::half_time_strokes(&a, 2.0);
+        assert_eq!(&h[..6], &a[..6], "the slow part stays as it was");
+        assert!(h.len() < a.len());
+    }
+    #[test]
+    fn the_sync_test_stays_in_the_range_and_under_the_limit() {
+        assert_eq!(super::calib_span(5.0, 95.0, 0.8, 500.0), (5.0, 95.0));   // 90 in 500 ms fits under 0.8
+        let (lo, hi) = super::calib_span(5.0, 95.0, 0.2, 333.0);              // 120 bpm with a low limit: shorter
+        assert!(hi - lo <= 0.2 * super::FULL_STROKE_SPEED * 0.333 + 1e-6 && lo >= 5.0 && hi <= 95.0 && ((lo + hi) / 2.0 - 50.0).abs() < 1e-9);
+    }
+}
+
+#[cfg(test)]
+mod half_time_tests {
+    #[test]
+    fn half_time_keeps_every_other_fast_hit() {
+        // 4 hits a second for 3 s: 0 – 100 – 0 …
+        let a: Vec<(f64, f64)> = (0..=24).map(|k| (k as f64 * 125.0, if k % 2 == 1 { 100.0 } else { 0.0 })).collect();
+        let h = super::half_time(&a, 2.0);
+        let hits = h.iter().filter(|x| x.1 >= 90.0).count();
+        assert!((5..=7).contains(&hits), "about half of the 12 hits stay: {hits}");
+        // the ones that stay are where they were
+        assert!(h.iter().zip(&a).all(|(x, y)| x.0 == y.0 && (x.1 == y.1 || x.1 == 0.0)));
+        // slow enough: nothing changes
+        assert_eq!(super::half_time(&a, 5.0), a);
+    }
+}
+
+#[cfg(test)]
+mod funscript_format_tests {
+    use super::*;
+    /// 1.4.3 – every layout gives its stroke; chapters and bookmarks with "HH:MM:SS.mmm" or seconds
+    #[test]
+    fn every_funscript_layout_reads() {
+        let one = serde_json::json!({"version": "1.0", "actions": [{"at": 0, "pos": 10}, {"at": 500, "pos": 90}]});
+        assert_eq!(stroke_actions(&one).len(), 2);
+        let two = serde_json::json!({"version": "2.0", "channels": {"roll": {"actions": [{"at": 0, "pos": 50}]}, "stroke": {"actions": [{"at": 0, "pos": 1}, {"at": 9, "pos": 2}, {"at": 20, "pos": 3}]}}});
+        assert_eq!(stroke_actions(&two).len(), 3, "2.0 without top-level actions: channels.stroke");
+        let axes = serde_json::json!({"version": "1.1", "axes": [{"id": "R0", "actions": [{"at": 0, "pos": 5}]}, {"id": "L0", "actions": [{"at": 0, "pos": 7}, {"at": 5, "pos": 8}]}]});
+        assert_eq!(stroke_actions(&axes), vec![(0.0, 7.0), (5.0, 8.0)], "1.1: the L0 axis");
+        assert!(stroke_actions(&serde_json::json!({"channels": {"roll": {"actions": [{"at": 0, "pos": 1}]}}})).is_empty(), "no stroke anywhere");
+        assert_eq!(time_span("00:01:02.500"), Some(62.5));
+        assert_eq!(time_span("90.25"), Some(90.25));
+        assert_eq!(time_text(62.5), "00:01:02.500");
+        let m = serde_json::json!({"metadata": {"chapters": [{"name": "Drop", "startTime": "00:00:30.000", "endTime": "00:00:45.5"}, {"name": "bad", "startTime": "x", "endTime": "1"}],
+            "bookmarks": [{"name": "here", "time": "00:00:10.000"}]}});
+        let (ch, bm) = chapters_of(&m);
+        assert_eq!(ch, vec![("Drop".to_string(), 30.0, 45.5)]);
+        assert_eq!(bm, vec![("here".to_string(), 10.0)]);
     }
 }

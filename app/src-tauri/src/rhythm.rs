@@ -507,6 +507,13 @@ pub fn analyse(env: &Envelope, p: &AutoParams) -> Option<(RhythmInfo, Analysis)>
         for part in parts.iter().filter(|x| x.beat) { for x in &mut v[part.start..part.end] { *x = true; } }
         v
     };
+    // steamytoy Pro ("Beats from the AI"): Beat This!'s beats are the grid – it keeps up with tempo changes and finds
+    // the beat where the grid above gives up. Where there's a beat: between two of them less than 1.5 s apart.
+    let ext = ext_beats(p, n);
+    let (beats, has_beat) = match &ext {
+        Some(e) => (e.clone(), { let mut v = vec![false; n]; for w in e.windows(2) { if w[1] - w[0] < 150.0 { for x in &mut v[w[0] as usize..(w[1] as usize).min(n)] { *x = true; } } } v }),
+        None => (beats, has_beat),
+    };
 
     // 2. sections (rough, per frame): breaks (the music drops out), the drive (how close the bass is to the
     //    loudest the video gets), and whether there's a beat at all
@@ -639,16 +646,26 @@ pub fn analyse(env: &Envelope, p: &AutoParams) -> Option<(RhythmInfo, Analysis)>
     let covered = has_beat.iter().filter(|&&x| x).count() as f64 / n as f64;
     let main = parts.iter().filter(|x| x.beat).max_by_key(|x| x.end - x.start);
     let confident = covered >= 0.15 && beats.len() >= 16;
+    // (Beat This!: the tempo from its beats)
+    let ext_per = ext.as_ref().map(|e| { let mut iv: Vec<f64> = e.windows(2).map(|w| w[1] - w[0]).filter(|&d| d < 150.0).collect(); iv.sort_by(|a, b| a.total_cmp(b)); iv.get(iv.len() / 2).copied().unwrap_or(50.0) });
     let info = RhythmInfo {
-        bpm: main.map(|x| 60.0 * FPS / x.period).unwrap_or(0.0),
-        period: main.map(|x| x.period).unwrap_or(0.0),
+        bpm: ext_per.map(|q| 60.0 * FPS / q).unwrap_or_else(|| main.map(|x| 60.0 * FPS / x.period).unwrap_or(0.0)),
+        period: ext_per.unwrap_or_else(|| main.map(|x| x.period).unwrap_or(0.0)),
         confident,
         drops: sections.iter().filter(|r| r.0 == "drop").map(|r| r.1 as f64 / FPS).collect(),
         sections: sections.iter().map(|r| (r.0, r.1 as f64 / FPS, r.2 as f64 / FPS)).collect(),
         tempos: tempo_summary(&parts),
         recipe: None,
     };
-    let periods: Vec<f64> = beat_part.iter().map(|&pi| parts[pi].period).collect();
+    let periods: Vec<f64> = match &ext {
+        // each beat's period: the gap to its neighbours (the shorter one, a pause between songs isn't a period)
+        Some(e) => (0..e.len()).map(|k| {
+            let a = if k > 0 { e[k] - e[k - 1] } else { f64::MAX };
+            let b = if k + 1 < e.len() { e[k + 1] - e[k] } else { f64::MAX };
+            let q = a.min(b); if q < 150.0 { q } else { ext_per.unwrap_or(50.0) }
+        }).collect(),
+        None => beat_part.iter().map(|&pi| parts[pi].period).collect(),
+    };
     let kick_hits = att;
     Some((info, Analysis { n, beats, periods, sections, drive, kick, kick_hits, peaks, drops, bass: bs, top }))
 }
@@ -792,6 +809,24 @@ impl Analysis {
 /// another sound or frequency range analyses again – for an hour-long video that takes a second or more).
 static LAST: std::sync::Mutex<Option<(u64, RhythmInfo, std::sync::Arc<Analysis>)>> = std::sync::Mutex::new(None);
 
+/// steamytoy Pro: Beat This!'s beats as frames – only with the switch on, enough of them and steady (a beat that
+/// wanders more than 15 % from bar to bar is no beat – moans and slaps don't make one)
+fn ext_beats(p: &AutoParams, n: usize) -> Option<Vec<f64>> {
+    if !p.beat_ai || p.ext_beats.len() < 8 { return None; }
+    let mut f: Vec<f64> = p.ext_beats.iter().map(|ms| ms / 10.0).filter(|&x| x >= 0.0 && x < n as f64).collect();
+    // faster than 185 BPM (an 11 s clip came out at 250): every second one – the same range (68–185) as steamytoy's own
+    // beat finder; slower than 68: one in the middle of each gap
+    let med = |f: &[f64]| { let mut g: Vec<f64> = f.windows(2).map(|w| w[1] - w[0]).filter(|&d| d < 150.0).collect(); g.sort_by(f64::total_cmp); g.get(g.len() / 2).copied().unwrap_or(0.0) };
+    let m = med(&f);
+    if m > 0.0 && m < 6000.0 / 185.0 { f = f.iter().step_by(2).copied().collect(); }
+    else if m > 6000.0 / 68.0 { f = f.windows(2).flat_map(|w| if w[1] - w[0] < 150.0 { vec![w[0], (w[0] + w[1]) / 2.0] } else { vec![w[0]] }).chain(f.last().copied()).collect(); }
+    let iv: Vec<f64> = f.windows(2).map(|w| w[1] - w[0]).filter(|&d| d < 150.0).collect();
+    if iv.len() < 7 { return None; }
+    // steadiness: how much each gap differs from its neighbour's
+    let steady = iv.windows(2).filter(|w| (w[1] - w[0]).abs() <= 0.15 * w[0].max(w[1])).count() as f64 / (iv.len() - 1).max(1) as f64;
+    (steady >= 0.7).then_some(f)
+}
+
 fn analysis_key(env: &Envelope, p: &AutoParams) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -800,6 +835,9 @@ fn analysis_key(env: &Envelope, p: &AutoParams) -> u64 {
     env.bands.len().hash(&mut h);
     p.freq_lo.to_bits().hash(&mut h);
     p.freq_hi.to_bits().hash(&mut h);
+    p.beat_ai.hash(&mut h);
+    p.ext_beats.len().hash(&mut h);
+    p.ext_beats.iter().take(64).for_each(|x| x.to_bits().hash(&mut h));
     // a fingerprint of the sound: 256 samples spread over it
     for k in 0..256usize {
         let i = k * n / 256;
@@ -834,6 +872,15 @@ fn looped(env: &Envelope) -> Option<(Envelope, usize, usize)> {
     let bands = env.bands.iter().map(|b| tile(&b[..n])).collect();
     Some((Envelope { full: tile(&env.full[..n]), low, bands }, copies / 2, n))
 }
+/// steamytoy Pro: a loop played several times in a row – Beat This!'s beats in every copy
+fn tile_beats(p: &AutoParams, copies: usize, n: usize) -> AutoParams {
+    let mut q = p.clone();
+    if !p.ext_beats.is_empty() {
+        let len = n as f64 * 1000.0 / FPS;
+        q.ext_beats = (0..copies).flat_map(|k| p.ext_beats.iter().filter(move |&&t| t < len).map(move |&t| t + k as f64 * len)).collect();
+    }
+    q
+}
 /// (start, end) in seconds of the long version → this clip's own time, only the part inside the middle copy.
 fn clip_span(s: f64, e: f64, c: usize, n: usize) -> Option<(f64, f64)> {
     let (a, b) = ((c * n) as f64 / FPS, ((c + 1) * n) as f64 / FPS);
@@ -843,7 +890,7 @@ fn clip_span(s: f64, e: f64, c: usize, n: usize) -> Option<(f64, f64)> {
 
 pub fn beat_grid(env: &Envelope, p: &AutoParams) -> Option<(Vec<f64>, Vec<(String, f64, f64)>)> {
     let Some((big, c, n)) = looped(env) else { return beat_grid_one(env, p) };
-    let (beats, secs) = beat_grid_one(&big, p)?;
+    let (beats, secs) = beat_grid_one(&big, &tile_beats(p, big.len() / n, n))?;
     let (a, b) = ((c * n) as f64 * 1000.0 / FPS, ((c + 1) * n) as f64 * 1000.0 / FPS);
     Some((beats.into_iter().filter(|&t| t >= a && t < b).map(|t| t - a).collect(),
           secs.into_iter().filter_map(|(k, s, e)| clip_span(s, e, c, n).map(|(s, e)| (k, s, e))).collect()))
@@ -896,7 +943,8 @@ pub fn generate(env: &Envelope, p: &AutoParams) -> Option<(Vec<(f64, f64)>, Rhyt
         return Some((pts, info));
     }
     let Some((big, c, n)) = looped(env) else { return generate_one(env, p) };
-    let (pts, info) = generate_one(&big, p)?;
+    let q = tile_beats(p, big.len() / n, n);
+    let (pts, info) = generate_one(&big, &q)?;
     let (a, b) = ((c * n) as f64 * 1000.0 / FPS, ((c + 1) * n) as f64 * 1000.0 / FPS);
     let mut out: Vec<(f64, f64)> = pts.iter().copied().filter(|x| x.0 >= a && x.0 < b).map(|(t, v)| (t - a, v)).collect();
     // seamless: the end goes back to where the start is (the next round begins there)
@@ -1434,6 +1482,18 @@ pub fn describe(info: &RhythmInfo) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn beat_this_keeps_to_the_beat_finders_tempo_range() {
+        // 250 BPM (an 11 s clip) → 125: every second beat
+        let p = AutoParams { beat_ai: true, ext_beats: (0..40).map(|k| 500.0 + k as f64 * 240.0).collect(), ..Default::default() };
+        let f = ext_beats(&p, 2000).expect("steady");
+        assert!((f[1] - f[0] - 48.0).abs() < 0.01, "{:?}", &f[..4]);
+        // 120 BPM stays as it is
+        let p = AutoParams { beat_ai: true, ext_beats: (0..40).map(|k| 500.0 + k as f64 * 500.0).collect(), ..Default::default() };
+        let f = ext_beats(&p, 3000).expect("steady");
+        assert!((f[1] - f[0] - 50.0).abs() < 0.01);
+    }
 
     /// A made-up song at 130 BPM: calm intro (0–20 s, soft kicks), build-up (20–25 s, busy drums), a break
     /// (25–27 s, almost silence), the drop (27–60 s, hard kicks on every beat + snares in between), calm outro.

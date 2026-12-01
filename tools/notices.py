@@ -177,6 +177,42 @@ def main():
     w("buttplug_server is used with one small change by steamytoy (the Handy's own stroke zone")
     w("is set to full when it connects); the changed source is in vendor/buttplug_server.")
     w("")
+    # 1.3.19 – the AI model files steamytoy downloads on demand (steamygen Pro, Upscale ×2): not in the exe, each
+    # with its maker and license (the same as the download windows show)
+    w("AI model files – not part of the exe; downloaded only when you ask for them (steamygen Pro,")
+    w("Upscale ×2), each checked against its SHA-256 fingerprint, each under its own license:")
+    w("")
+    for line in [
+        "RTMO-L body pose (OpenMMLab, MMPose)  –  Apache-2.0  –  https://github.com/open-mmlab/mmpose",
+        "NudeNet 640m / 320n (notAI-tech)  –  AGPL-3.0  –  https://github.com/notAI-tech/NudeNet",
+        "CoTracker3 (Meta AI), exported to ONNX by steamycorner  –  CC-BY-NC 4.0  –  https://github.com/facebookresearch/co-tracker",
+        "Beat This! (JKU Linz), ONNX by musetric  –  MIT  –  https://github.com/CPJKU/beat_this",
+        "Depth Anything V2 Small, ONNX by onnx-community  –  Apache-2.0  –  https://github.com/DepthAnything/Depth-Anything-V2",
+        "JoyCaption Beta One (fancyfeast), GGUF by mradermacher / concedo  –  Llama 3.1 Community License  –  https://huggingface.co/fancyfeast",
+        "llama.cpp (ggml.org)  –  MIT  –  https://github.com/ggml-org/llama.cpp",
+        "FFmpeg, build by BtbN  –  LGPL-2.1  –  https://github.com/BtbN/FFmpeg-Builds",
+        "Real-ESRGAN x2plus (Xintao Wang), half-precision ONNX by steamycorner  –  BSD-3-Clause  –  https://github.com/xinntao/Real-ESRGAN",
+    ]:
+        w("  " + line)
+    w("")
+    w("Real-ESRGAN – BSD 3-Clause License")
+    w("Copyright (c) 2021, Xintao Wang. All rights reserved.")
+    w("Redistribution and use in source and binary forms, with or without modification, are permitted")
+    w("provided that the following conditions are met: 1. Redistributions of source code must retain the")
+    w("above copyright notice, this list of conditions and the following disclaimer. 2. Redistributions in")
+    w("binary form must reproduce the above copyright notice, this list of conditions and the following")
+    w("disclaimer in the documentation and/or other materials provided with the distribution. 3. Neither")
+    w("the name of the copyright holder nor the names of its contributors may be used to endorse or")
+    w("promote products derived from this software without specific prior written permission.")
+    w("THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR")
+    w("IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND")
+    w("FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR")
+    w("CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL")
+    w("DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,")
+    w("DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER")
+    w("IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT")
+    w("OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.")
+    w("")
     w(f"{len(crates)} libraries compiled into steamytoy.exe, plus the Microsoft WebView2 loader:")
     w("")
     for p in crates:

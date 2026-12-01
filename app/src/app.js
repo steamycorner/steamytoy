@@ -92,6 +92,11 @@ function appLike() {
         }, true);
     }
     document.addEventListener('dragstart', e => { if (e.target?.tagName === 'IMG' || e.target?.tagName === 'A') e.preventDefault(); }, true);
+    smoothSeek($('#video'));
+    // 1.4.6 (user: "when a script is being generated, the clip in gen, edit, and 4k should not be able to be played. Only after
+    // it finished the script") – the one player refuses to play while this video's script is made (steamygen's Make, or
+    // steamylib's queue working on this very video); it plays again once it's ready
+    { let told = 0; $('#video').addEventListener('play', e => { if (!makingNow()) return; e.target.pause(); if (Date.now() - told > 4000) { told = Date.now(); msg('The script is being made – the video plays once it\'s ready'); } }); }
     // Alt pressed and let go on its own opens Windows' window menu (Restore / Move / Size …) in a window without a
     // normal title bar – steamyedit uses Alt (Alt + wheel), so it popped up there. A lone Alt is ours; Alt+F4 still works.
     for (const ev of ['keydown', 'keyup']) window.addEventListener(ev, e => { if (e.key === 'Alt') e.preventDefault(); }, true);
@@ -208,8 +213,9 @@ async function boot() {
     const b = await invoke('get_state');
     S = b.settings; toy = b.toy; vibeRunning = b.vibe; dataDir = b.data_dir; version = b.version;
     portable = !!b.portable;
-    $('#brand-ver').textContent = version ? `${version} alpha${portable ? ' · Portable' : ''}` : ''; // empty in the browser demo (no real version)
+    $('#brand-ver').textContent = version ? `${version} alpha${b.profile ? ' · NEW-USER TEST' : portable ? ' · Portable' : ''}` : ''; // empty in the browser demo (no real version)
     $('#brand-ver').title = portable ? 'The portable version – runs without installation. Your data is in %APPDATA%\steamytoy, like with the installer.' : '';
+    if (b.profile) { $('#brand-ver').classList.add('test-profile'); $('#brand-ver').title = `A test profile – everything starts empty and stays in ${b.profile}. Your real steamytoy isn't touched.`; }
     setupB2();
     bindStatic();
     // older settings without stroke patterns: add the built-ins (the backend does the same)
@@ -251,13 +257,14 @@ async function boot() {
     listen('library-progress', p => { $('#lib-sync-t').textContent = p.found ? `${p.what} · ${p.found.toLocaleString()} videos found so far` : p.what; });
     if (T) T.event.listen('log://log', ev => onEngineLog(ev.payload));
     if (T) {
-        T.event.listen('tauri://drag-enter', () => $('#player').classList.add('dropping'));
-        T.event.listen('tauri://drag-leave', () => $('#player').classList.remove('dropping'));
+        T.event.listen('tauri://drag-enter', () => { $('#player').classList.add('dropping'); if (lqOpen() && $('#v-lib').offsetParent) $('#lq').classList.add('drop-on'); });
+        T.event.listen('tauri://drag-leave', () => { $('#player').classList.remove('dropping'); $('#lq')?.classList.remove('drop-on'); });
         T.event.listen('tauri://drag-drop', () => $('#player').classList.remove('dropping'));
     }
     bindPrivacy();
     if ((S.welcome || 0) < WELCOME_VERSION) showWelcome();
     // extras: none of them may stop steamytoy from starting
+    try { if ((S.library?.script_setup || 0) < 1) afterModals(openSSetup); } catch (e) { console.warn('script setup', e); }
     try { maybeWhatsNew(); } catch (e) { console.warn('whats-new', e); }
     listen('update', i => { updInfo = i; renderUpdate(); });
     invoke('update_info').then(i => { updInfo = i; renderUpdate(); }).catch(() => {});
@@ -310,14 +317,127 @@ function setupB2() {
     $('#b2-rail-make').onclick = () => { setFunSide(true); b2Tab('feel'); $('#au-make')?.click(); };
     $('#b2-make').onclick = () => { if ($('#sc-also') && !$('#sc-also').classList.contains('hidden')) $('#sc-also').click(); else autogenFirst?.(); };
     $('#b2-change').onclick = () => { if (!cur) return; setFunShaped(cur.info.key, true); renderFine(); sendParams(true); toast('Your feel settings now change how this funscript plays – the file stays as it was made', 5000); };
+    bindGenMode();   // (0.30.0: one app – Classic first, Pro on its tab)
     b2Tab(localStorage.getItem('st-b2-tab') || 'feel', false);
     setInterval(b2Sums, 700);
 }
+/** steamytoy Pro: steamygen's sidebar (user picked mock-up 2B: "clearer separation", "no tabs", "don't close important
+ *  things"). One column in three chapters: 1 AI – what it made and how (the steamyproscript, who leads, the parts with
+ *  their scenes and reveals, what it follows, the engines) → 2 Toy – your toy and its timing → 3 Sound tools – they work
+ *  on top of the AI script. Nothing in it folds. The minimized rail jumps to a chapter. */
+let genHome = null, genTimer = 0;   // where the cards sat before Pro's chapters took them
+// 1.4.1 – Classic gets the same column (user: "redesign the classic tab in gen, so it is looking like pro with different
+// colors and normal non-AI script creator"): 1 steamyscript – from the music, no AI → 2 Toy → 3 Sound tools, in Classic's
+// own colours (violet, green, coral – Pro's are cyan, magenta, amber). `kind` = "pro" / "classic".
+function setupGenFlow(kind = 'pro') {
+    const st = $('#fun-studio'); if (!st) return;
+    if ($('#gen-flow')) { if (st.dataset.gf === kind) return; leaveGenFlow(); }
+    const classic = kind === 'classic';
+    st.dataset.gf = kind; st.classList.toggle('gf-classic', classic);
+    genHome = [];
+    const keep = n => { if (n && n.parentNode && !genHome.some(h => h[0] === n)) genHome.push([n, n.parentNode, n.nextSibling]); return n; };
+    const ch = (k, n, t, s) => `<div class="gch gch-${k}" id="gch-${k}"><div class="gch-hd"><span class="n">${n}</span><span class="t">${t}</span><span class="s">${s}</span></div><div class="gch-in b2-pane on"></div></div>`;
+    const flow = document.createElement('div'); flow.id = 'gen-flow';
+    flow.innerHTML = classic
+        ? ch('ai', 1, 'steamyscript', 'from the music · no AI') + '<div class="gch-div"></div>' + ch('toy', 2, 'Toy', 'how your toy plays it') + '<div class="gch-div"></div>' + ch('snd', 3, 'Sound tools', 'shape the steamyscript')
+        : ch('ai', 1, 'AI', 'what it made, and how') + '<div class="gch-div"></div>' + ch('toy', 2, 'Toy', 'how your toy plays it') + '<div class="gch-div"></div>' + ch('snd', 3, 'Sound tools', 'on top of the AI script');
+    $('#b2-tabs').after(flow);
+    const rg = $('#b2-rail [data-gch="ai"]'); if (rg) rg.textContent = classic ? 'Script' : 'AI';
+    const into = (k, ...n) => n.filter(Boolean).forEach(x => $(`#gch-${k} .gch-in`).append(keep(x)));
+    if (classic) {
+        into('ai', $('#sc-choice'), $('#b2-own'), $('#fsec-auto'), $('#fsec-video'));
+        into('toy', $('#fsec-feel'), $('#b2-timing'));
+        const none = document.createElement('div'); none.className = 'gch-none hint';
+        none.textContent = 'The sound tools work on a steamyscript – make one above, then tune it here while it plays.';
+        into('snd', $('#au-ctrl'), none);
+        $('#gch-snd .gch-in').classList.add('studio-card');
+        st.classList.add('gen-flow');
+        flow.querySelectorAll('details.b2-more, details.au-adv').forEach(d => { d.open = true; });
+        flow.querySelectorAll('.pcard.folded').forEach(c => c.classList.remove('folded'));
+        $$('#b2-rail [data-gch]').forEach(b => b.onclick = () => { setFunSide(true); requestAnimationFrame(() => $('#gch-' + b.dataset.gch)?.scrollIntoView({ block: 'start' })); });
+        clearInterval(genTimer);
+        return;
+    }
+    // the AI's long story and its list sit behind a one-line summary – they open on a click (0.30.0, user: "the pro gen
+    // tab should always minimize this long story and AI list and just have a sum up. only i open it it gets fully revealed")
+    const more = document.createElement('details'); more.className = 'gn-more'; more.id = 'gn-more';
+    more.innerHTML = '<summary><span class="gn-more-t">What the AI saw</span><em id="gn-sum"></em></summary>';
+    keep($('#b2-story')); keep($('#b2-ai'));
+    more.append(...[$('#b2-story'), $('#b2-ai')].filter(Boolean));
+    into('ai', $('#sc-choice'), $('#b2-own'), $('#fsec-auto'));   // (1.0.5: the switch on top – it sat in the folded part)
+    $('#gch-ai .gch-in').append(more);
+    into('toy', $('#fsec-feel'), $('#b2-timing'));
+    // the tools that only shape music parts (the song's parts, its recipes, the beat patterns, edge mode, fills, the
+    // stroker's beat strokes) – greyed out with a note when a video has no music part (a normal clip: the bodies lead
+    // all the way); everything else in the chapter shapes the bodies' pulses too (grind.rs: the sound tools)
+    [$('[data-card="recipe"]'), $('#au-shape'), $('#au-edge'), $('.ap-mix'), $('[data-ap="build_ramp"]')?.closest('.au-sl'),
+     $('[data-ap-seg="drop_impact"]')?.closest('.au-sl'), $('[data-ap-seg="breaks"]')?.closest('.au-sl'), $('[data-ap-seg="fills"]')?.closest('.au-sl'),
+     ...$$('#fun-studio .ap-str')].filter(Boolean).forEach(x => x.classList.add('mus-only', 'mus-was'));
+    const nomus = document.createElement('div'); nomus.className = 'gch-nomus';
+    // (always there once a steamyproscript is: it only changes its words – it used to appear and vanish as Balance
+    // reached or left "all the bodies", and the chapter below jumped)
+    nomus.innerHTML = '<span class="nm-yes"><b>No music parts in this video</b> – the bodies lead all the way. The greyed tools only change music parts; everything else shapes the bodies’ pulses.</span><span class="nm-no">The song tools (recipes, song parts, beat patterns, edge mode, fills) only change the music parts; everything else shapes the bodies’ pulses too.</span>';
+    const none = document.createElement('div'); none.className = 'gch-none hint';
+    none.textContent = 'The sound tools work on a steamyproscript – make one above, then tune it here while it plays.';
+    into('snd', nomus, $('#au-ctrl'), none);
+    $('#gch-snd .gch-in').classList.add('studio-card');   // (the sound cards keep their steamyscript-card look)
+    st.classList.add('gen-flow');
+    // the small "More" parts start open – nothing important behind a click
+    flow.querySelectorAll('details.b2-more, details.au-adv').forEach(d => { d.open = true; });
+    flow.querySelectorAll('.pcard.folded').forEach(c => c.classList.remove('folded'));
+    $$('#b2-rail [data-gch]').forEach(b => b.onclick = () => { setFunSide(true); requestAnimationFrame(() => $('#gch-' + b.dataset.gch)?.scrollIntoView({ block: 'start' })); });
+    // the AI part (what it follows, the engines) when the video or its steamyproscript changes – not on a timer (nvidia-smi)
+    let aiKey = '';
+    clearInterval(genTimer);
+    genTimer = setInterval(() => {
+        if (!isPro()) return;
+        const p = cur?.auto, k = [cur?.info?.key, p?.thrust_src, p?.ai_fps, p?.ai_clips?.length, p?.ai_seen?.length, cur?.autoMap?.leads?.length].join('|');
+        if (k !== aiKey && !$('#v-fun').classList.contains('noside')) { aiKey = k; renderAiTab(); const sm = $('#gn-sum'); if (sm) sm.textContent = genSummary(); }
+    }, 1000);
+}
+/** Back to Classic: the cards go back where they were (in reverse order – each one's neighbour is back first) */
+function leaveGenFlow() {
+    const flow = $('#gen-flow'); if (!flow) return;
+    clearInterval(genTimer);
+    for (const [n, par, next] of [...(genHome || [])].reverse()) { if (next && next.parentNode === par) par.insertBefore(n, next); else par.appendChild(n); }
+    flow.remove(); genHome = null;
+    $('#fun-studio').classList.remove('gen-flow', 'gf-classic'); delete $('#fun-studio').dataset.gf;
+    $$('#fun-studio .mus-was').forEach(x => x.classList.remove('mus-only', 'mus-was'));
+    aiViewSync();   // the live AI view stops with Pro (1.0.3: without writing "off" into its setting)
+}
+/** The one line on top of the AI's story: how many parts the bodies lead, what follows them, the scenes it saw */
+function genSummary() {
+    const p = cur?.auto;
+    if (!p && cur?.realPath && cur?.autoVersions?.length) return 'The video’s own funscript plays – its steamyscript is one click away, above';
+    if (!p || p.engine !== 'gen') return cur?.info ? 'Make a steamyproscript – the AI’s story shows here' : '';
+    const L = cur?.autoMap?.leads || [];
+    const bits = [L.length ? `${L.length} part${L.length > 1 ? 's' : ''} where the bodies lead` : 'the music leads all the way'];
+    const mv = typeof moveLabel === 'function' ? moveLabel(p.thrust_src) : ''; if (mv) bits.push(mv);
+    const acts = {}; (p.ai_seen || []).forEach(x => (x || '').split('+').forEach(q => { if (q.startsWith('#')) acts[q.slice(1)] = (acts[q.slice(1)] || 0) + 1; }));
+    const top = Object.entries(acts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(a => a[0]);
+    if (top.length) bits.push(top.join(', '));
+    return bits.join(' · ');
+}
+/** steamytoy Pro: steamygen (one tab, 0.28.11) – the open page and a script that needs the bodies (grind or gen) */
+const actK = () => ['grind', 'gen'].includes($('#v-fun')?.dataset.kind);
+const actE = p => p?.engine === 'grind' || p?.engine === 'gen';
 function b2Tab(t, persist = true) {
-    if (!['video', 'feel', 'timing'].includes(t)) t = 'feel';
+    if ($('#fun-studio')?.classList.contains('gen-flow')) {   // steamytoy Pro: one column, no tabs – everything shown
+        $$('#fun-studio .b2-pane').forEach(p => p.classList.add('on'));
+        $('#fun-studio').classList.add('b2-feel');
+        renderStory();
+        requestAnimationFrame(() => { drawAutoLine?.(); renderSpectrum?.(); });
+        return;
+    }
+    if (!['video', 'feel', 'timing', 'story', 'ai'].includes(t)) t = 'feel';
+    // steamygrind has Story / AI instead of Video (its video card lives in the AI tab), steamybeat the other way round
+    const grindK = actK();
+    if (grindK && t === 'video') t = 'story';
+    if (!grindK && (t === 'story' || t === 'ai')) t = 'feel';   // (1.0.3: Classic has no AI tab – user: "AI things are still visible")
     $$('#b2-tabs [data-b2]').forEach(b => b.classList.toggle('on', b.dataset.b2 === t));
     $$('.b2-pane').forEach(p => p.classList.toggle('on', p.dataset.b2p === t));
     $('#fun-studio').classList.toggle('b2-feel', t === 'feel');
+    if (t === 'story') renderStory(); if (t === 'ai') renderAiTab();
     if (persist) try { localStorage.setItem('st-b2-tab', t); } catch (_) {}
     requestAnimationFrame(() => { drawAutoLine?.(); renderSpectrum?.(); });
 }
@@ -329,8 +449,14 @@ function b2Sums() {
     put('#b2-s-feel', [cur?.auto ? (t('#tab-recipe-s') !== 'your own' ? t('#tab-recipe-s') : 'steamyscript') : '', t('#tab-feel-s')].filter(Boolean).join(' · '));
     put('#b2-s-timing', t('#tab-timing-s'));
     // a funscript as made: offer to make it your own, where the steamyscript would be
-    const own = !!cur?.script && !cur?.auto && typeof funPure === 'function' && funPure();
+    // (1.3.16, user: "now it plays your generated funscript, but i cant generate another steamyproscript" – the card hid as
+    // soon as a feel setting was changed (Invert); now it stays while the video has no steamyscript yet, and only "Change
+    // how the funscript plays" needs the file to play as made)
+    const pure = typeof funPure === 'function' && funPure();
+    const own = !!cur?.script && !cur?.auto && !(cur?.autoVersions || []).length;
     $('#b2-own')?.classList.toggle('hidden', !own);
+    $('#b2-change')?.classList.toggle('hidden', !pure);
+    { const mk = $('#b2-make'), w = isPro() ? 'steamyproscript' : 'steamyscript'; if (mk && !mk.textContent.includes(w)) mk.lastChild.textContent = `Make a ${w} for it`; }
     // "More": how many of its settings are on
     const on = (sel, test) => { const el = $(sel); return el ? test(el) : false; };
     const nv = [on('#ft-base', e => +e.value > 0), on('#ft-pulse', e => +e.value > 0), on('#ft-quiet', e => +e.value > 0), on('#ft-skip', e => e.classList.contains('s-on'))].filter(Boolean).length;
@@ -345,7 +471,7 @@ function bindStatic() {
     $('#dragzone').addEventListener('dblclick', () => invoke('win_toggle_max'));
     $('#w-min').onclick = () => invoke('win_minimize');
     $('#w-max').onclick = () => invoke('win_toggle_max');
-    $('#w-close').onclick = async () => { if (await confirmLeaveAuto()) invoke('win_close'); };
+    $('#w-close').onclick = async () => { if (await confirmLeaveAuto('close')) invoke('win_close'); };
     $('#panic').onclick = $('#panic2').onclick = () => invoke('stop_all');
     $$('.tab').forEach(t => t.onclick = () => show(t.dataset.view));
     $$('input[data-setn]').forEach(i => i.addEventListener('input', () => { setP(S, i.dataset.setn, +i.value); save(); renderSwitches(); }));
@@ -363,10 +489,32 @@ function bindStatic() {
     setInterval(() => { if (toy?.search_ends) { renderSearchState(); if (toy.looking) renderToy(); } }, 1000);
     $('#a-test').onclick = () => invoke('toy_test');
     $('#a-sync').onclick = openCalib;
+    // 1.3.6: the speed test is the sync test window's second tab
+    $$('#cb-tabs [data-t]').forEach(b => b.onclick = () => calibTab(b.dataset.t));
+    // 1.3.11 (mockup\\toy-test-v3.html, user: "I did like the sync test version that we first made way more … What about
+    // the speed test?"): one row – click a speed, the toy plays it; save what plays; Fast | Safe sending, no brake check
+    $('#rt-play').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; rateStart(+b.dataset.v === ratePlaying ? 0 : +b.dataset.v); };
+    // 1.3.12 – strokers: the gate before the speed test (an empty toy only), every time the tab opens
+    $('#rt-check').onclick = e => { e.preventDefault(); $('#rt-check').classList.toggle('on'); $('#rt-go').disabled = !$('#rt-check').classList.contains('on'); };
+    $('#rt-go').onclick = () => { if (!$('#rt-check').classList.contains('on')) return; rtGateOk = true; $('#rt-gate').classList.add('hidden'); renderRate(); };
+    $('#rt-stop').onclick = () => rateStart(0);
+    $('#rt-save').onclick = () => {
+        if (!ratePlaying) return;
+        const v = ratePlaying;
+        tset().max_rate = v; save();
+        rateStart(0);   // (1.3.12, user: "the toy is not stopping after i pressed save") – saving ends the test
+        toast(`Saved: up to ${v} ${toyKind() === "stroke" ? "strokes" : "hits"} a second on ${shortName(toyName())} – faster parts play every second ${toyKind() === "stroke" ? "stroke" : "hit"}, from the next video you open.`);
+    };
+    $('#rt-clear').onclick = () => { tset().max_rate = 0; save(); renderRate(); toast(`Saved: ${shortName(toyName())} plays every speed as it is.`); };
+    $$('#rt-send button').forEach(b => b.onclick = () => {
+        tset().fast_send = b.dataset.v === '1'; save(); invoke('toy_fast_test', { on: null });
+        if (ratePlaying) invoke('rate_test_start', { perS: ratePlaying });   // what plays now uses the new sending
+        renderRate();
+    });
     $('#a-disc').onclick = () => invoke('toy_disconnect');
     $('#n-yes').onclick = () => invoke('toy_switch', { accept: true });
     $('#n-no').onclick = () => invoke('toy_switch', { accept: false });
-    bindVibe(); bindFun(); bindSettings(); bindCalib(); bindAuto(); bindStrokeEditor(); bindMarker(); bindPaneTabs(); bindToySetup();
+    bindVibe(); bindFun(); bindSettings(); bindSwap(); bindK4(); bindCalib(); bindAuto(); bindStrokeEditor(); bindMarker(); bindPaneTabs(); bindToySetup();
     $('#censor-btn').onclick = () => {
         S.censor = { names: true, ...(S.censor || {}), on: !S.censor?.on };
         save(); renderSwitches(); applyCensor();
@@ -390,18 +538,218 @@ function locked() {
     return true;
 }
 
+// ---- 0.30.0: one steamytoy again. steamygen (04) has two tabs: Classic (steamybeat as it always was – from the music,
+// in seconds) and Pro (the local AI watches the video). Classic always comes first; a video whose steamyscript Pro made
+// opens in Pro. Pro can be hidden completely (user: "some people are VERY ALLERGIC when it comes to the word AI").
+let genMode = 'classic';
+const proHidden = () => { try { return localStorage.getItem('st-pro-hidden') === '1'; } catch (_) { return false; } };
+const proOk = () => { try { return localStorage.getItem('st-pro-ok') === '1'; } catch (_) { return false; } };
+const isPro = () => genMode === 'pro' && !proHidden();
+function bindGenMode() {
+    $$('#gen-mode [data-gm]').forEach(b => b.onclick = e => { if (e.target.closest('#gm-info')) return; setGenMode(b.dataset.gm); });
+    $('#gm-info').onclick = e => { e.stopPropagation(); openProPop(); };
+    $('#pp-stay').onclick = () => { closeProPop(); setGenMode('classic'); };
+    $('#pp-hide').onclick = () => {
+        try { localStorage.setItem('st-pro-hidden', '1'); } catch (_) {}
+        closeProPop(); setGenMode('classic'); applyProHidden();
+        toast('Pro is hidden – no AI anywhere. Settings → Playback brings it back.', 6000);
+    };
+    $('#pp-go').onclick = () => proGo($('#pp-go').dataset.act);
+    $('#pp-anyway').onclick = () => proGo('download');
+    $('#pp-stop').onclick = () => invoke('pro_models_stop').catch(() => {});
+    listen('pro-models', p => { proDl = p; if (p.state !== 'running') proAfterDownload(p); renderProPop(); proTabNote(); });
+    listen('pro-speed', x => { proSpeedPct = Math.round(x * 100); renderProPop(); });
+    $('#pro-pop').addEventListener('click', e => { if (e.target.id === 'pro-pop') closeProPop(); });
+    const sw = $('#set-pro-show');
+    if (sw) sw.onclick = e => {
+        e.preventDefault();
+        const hide = !proHidden();
+        try { localStorage.setItem('st-pro-hidden', hide ? '1' : '0'); } catch (_) {}
+        if (hide) setGenMode('classic');
+        applyProHidden();
+    };
+    applyProHidden();
+    // the tab you picked last time (Classic for everyone who never picked Pro)
+    let last = 'classic'; try { last = localStorage.getItem('st-gen-mode') || 'classic'; } catch (_) {}
+    if (last === 'pro' && proOk() && !proHidden()) setGenMode('pro', true);
+    else { setupGenFlow('classic'); gmChip(); }   // (1.4.1: Classic in its own column too)
+    // the sound behind the script (steamygen's script view)
+    $('#sv-wave').onclick = () => { svWave = !svWave; try { localStorage.setItem('st-sv-wave', svWave ? '1' : '0'); } catch (_) {} svWaveBtn(); if (svWave) svWaveLoad(); };
+    svWaveBtn();
+}
+/** Pro hidden: no tab, no AI view, no AI words – steamytoy as it was before Pro */
+function applyProHidden() {
+    const hid = proHidden();
+    document.getElementById('app')?.classList.toggle('pro-hidden', hid);
+    aiViewSync();
+    $('#set-pro-show')?.classList.toggle('s-on', !hid);
+}
+/** Classic ↔ Pro. Pro asks first (the pop-up) until it's set up; `quiet`: no pop-up (a video Pro made, "Use Pro") */
+function setGenMode(m, quiet = false) {
+    if (m === 'pro' && (proHidden() || (!quiet && !proOk()))) { if (!proHidden()) openProPop(); return; }
+    genMode = m === 'pro' ? 'pro' : 'classic';
+    try { localStorage.setItem('st-gen-mode', genMode); } catch (_) {}   // (1.0.0: the choice sticks – the next video, the next start)
+    if (genMode === 'pro') { setupGenFlow('pro'); const sm = $('#gn-sum'); if (sm) sm.textContent = genSummary(); } else { leaveGenFlow(); setupGenFlow('classic'); }
+    aiViewSync(); gmChip();
+    $$('#gen-mode [data-gm]').forEach(b => b.classList.toggle('on', b.dataset.gm === genMode));
+    if ($('#v-fun').classList.contains('on')) show('fun'); else { $('#v-fun').dataset.kind = isPro() ? 'gen' : 'beat'; renderKind?.(); }
+    b2Tab(localStorage.getItem('st-b2-tab') || 'feel', false);
+    if (cur) { renderAuto?.(); renderGen?.(cur.auto); }
+}
+/** 1.4.1 – which script maker is picked, seen from everywhere (user: "It needs to be clear what script creator is selected
+ *  at all times, even when you are not in the tab"): a chip on steamygen's tab at the top and a word on the folded rail */
+function gmChip() {
+    const tab = $('.tab[data-view="fun"]'); if (!tab) return;
+    let c = $('#gm-chip'); if (!c) { c = document.createElement('span'); c.id = 'gm-chip'; c.className = 'gm-chip'; tab.querySelector('.i.lock') ? tab.querySelector('.i.lock').before(c) : tab.append(c); }
+    const pro = genMode === 'pro' && !proHidden();
+    c.className = 'gm-chip ' + (pro ? 'pro' : 'classic'); c.textContent = pro ? 'PRO' : 'Classic';
+    c.title = pro ? 'steamygen makes steamyproscripts – a local AI watches the video' : 'steamygen makes steamyscripts from the music – no AI';
+    let r = $('#gm-rail'); if (!r) { r = document.createElement('span'); r.id = 'gm-rail'; $('#b2-rail')?.prepend(r); }
+    if (r) { r.className = 'gm-rail ' + (pro ? 'pro' : 'classic'); r.textContent = pro ? 'PRO' : 'CLASSIC'; }
+}
+/** A video Pro made a steamyscript for opens in Pro; otherwise the tab you picked stays (user: "if someone has selected
+ *  pro, it should also stick with pro when they open a new video") */
+function syncGenMode(o) {
+    if (o?.auto?.engine === 'gen' && proOk() && !proHidden() && genMode !== 'pro') setGenMode('pro', true);
+    if (svWave) svWaveLoad();
+}
+// ---- the pop-up: what Pro is, in plain words, what this PC can do, where every file comes from, the download, the
+// speed test (1.0.1, user: "No shady thoughts should come over the user when they see the pro popup")
+let proC = null, proDl = null, proSpeedPct = null, proSpeedBusy = false;
+const proSpeed = () => { try { return JSON.parse(localStorage.getItem('st-pro-speed') || 'null'); } catch (_) { return null; } };
+const gb = b => b >= 1e9 ? `${(b / 1e9).toFixed(b >= 1e10 ? 0 : 1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`;
+function closeProPop() { $('#pro-pop').classList.remove('on'); }
+async function openProPop() {
+    $('#pro-pop').classList.add('on');
+    $('#pp-pc').innerHTML = '<div class="r"><span>Your graphics card</span><b class="dim">looking…</b></div>';
+    proC = null; renderProPop();
+    try { proC = await invoke('pro_check'); } catch (_) {}
+    renderProPop();
+}
+/** The first guess from the graphics card's own memory (every brand, from Windows) – before anything is downloaded */
+function proGuess(c) {
+    const mb = c?.vram_total || 0, name = c?.gpu_name || '';
+    if (!name && !mb) return { cls: 'bad', short: '✗ No graphics card found', mins: 'many hours', why: 'steamytoy found no graphics card of its own – the AI would run on the processor.' };
+    if (mb && mb < 6000) return { cls: 'bad', short: '✗ Not strong enough', mins: 'several hours', why: (mb < 1024 ? 'It has no memory of its own (it shares the PC’s), so the AI would run on the processor.' : `It has ${Math.round(mb / 1024)} GB of its own memory.`) + ' Pro needs a graphics card with at least 6 GB of its own – 8 GB or more recommended (an NVIDIA RTX 3060 or better, or a similar AMD card).' };
+    if (mb && mb < 14000) return { cls: 'w', short: '✓ Works – slower, without scene words', mins: mb < 10000 ? 'about 30 minutes' : 'about 20 minutes', why: '' };
+    return { cls: '', short: '✓ Strong enough', mins: mb >= 20000 ? 'about 10 minutes' : 'about 15 minutes', why: '' };
+}
+function renderProPop() {
+    if (!$('#pro-pop').classList.contains('on')) return;
+    const c = proC, L = c?.list, rows = L?.rows || [], dl = proDl, running = !!(dl && dl.state === 'running') || !!c?.downloading;
+    const missing = rows.filter(r => !r.here), needCore = rows.some(r => !r.here && r.need === 'core') || (L && !L.ffmpeg_here);
+    const g = c ? proGuess(c) : null, sp = proSpeed(), measured = sp && c && sp.gpu === c.gpu_name ? sp : null;
+    // your PC
+    if (c) {
+        const mins = measured ? `<b class="v ${measured.cls}">${measured.text}</b> <span class="hint">(measured on this PC)</span>` : `<b>${g.mins}</b> <span class="hint">(a first guess – the speed test after the download measures it)</span>`;
+        $('#pp-pc').innerHTML = `<div class="r"><span>Your graphics card</span><b>${esc(c.gpu_name || 'none found')}${c.vram_total >= 1024 ? ` · ${Math.round(c.vram_total / 1024)} GB of its own` : c.vram_total ? ' · shares the PC’s memory' : ''}</b></div>`
+            + `<div class="r"><span>Free disk space</span><b>${L?.free_bytes ? gb(L.free_bytes) : '–'}</b>${L?.missing_bytes ? ` <span class="hint">(Pro needs about ${gb(L.missing_bytes)} more)</span>` : ''}</div>`
+            + `<div class="r"><span>A 1-minute clip</span>${mins}</div>`
+            + `<div class="r"><span>Verdict</span><b class="v ${measured ? measured.cls : g.cls === 'bad' ? 'w' : g.cls}" style="${g.cls === 'bad' && !measured ? 'color:#ff8a95!important' : ''}">${measured ? measured.short : g.short}</b></div>`;
+    }
+    // not strong enough – said plainly, before anything is downloaded
+    const bad = g?.cls === 'bad' && !measured;
+    $('#pp-bad').classList.toggle('hidden', !bad);
+    if (bad) $('#pp-bad').innerHTML = `<b>Pro would take ${g.mins} for a 1-minute clip on this PC.</b> ${esc(g.why)} <b style="color:#fff">Classic</b> works perfectly on this PC – best with music videos. You can still download Pro and run the speed test – then you know for sure.`;
+    // where every file comes from
+    const hostCls = h => /steamycorner/.test(h) ? 'sc' : /github/.test(h) ? 'gh' : /hugging/.test(h) ? 'hf' : /openmmlab/.test(h) ? 'mm' : '';
+    const total = rows.reduce((a, r) => a + r.size, 0);
+    $('#pp-src-sum').textContent = missing.length ? `${missing.length} file${missing.length > 1 ? 's' : ''} · ${gb(L.missing_bytes)}` : 'all here ✓';
+    $('#pp-src').innerHTML = !rows.length ? '' : `<table><tr><th>For</th><th>Made by</th><th>From</th><th>License</th><th style="text-align:right">Size</th></tr>`
+        + rows.map(r => `<tr><td><b>${esc(r.what)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</td><td><a data-link="model-page:${esc(r.id)}" title="${esc(r.page)}">${esc(r.maker)}</a></td><td><span class="pp-host ${hostCls(r.host)}">${esc(r.host)}</span></td><td><a data-link="model-license:${esc(r.id)}" title="${esc(r.license_url)}">${esc(r.license)}</a></td>${r.here ? '<td class="ok">✓ here</td>' : `<td class="sz">${gb(r.size)}</td>`}</tr>`).join('')
+        + `<tr><td><b>Reads the video</b><small>FFmpeg – the newest build, looked up when it's fetched</small></td><td><a data-link="ffmpeg-page" title="https://github.com/BtbN/FFmpeg-Builds">BtbN (FFmpeg builds)</a></td><td><span class="pp-host gh">github.com</span></td><td><a data-link="ffmpeg-license" title="https://ffmpeg.org/legal.html">LGPL-2.1</a></td>${L?.ffmpeg_here ? '<td class="ok">✓ here</td>' : '<td class="sz">≈ 90 MB</td>'}</tr>`
+        + `</table><div class="note">Every file comes from its maker (CoTracker3 as steamycorner's conversion for steamytoy, weights unchanged) and is checked against its fingerprint (SHA-256) before steamytoy uses it – a file that doesn't match is thrown away. Click a maker or a license to read it. The files go into <a data-link="models"><b>${esc(L?.dir || '')}</b></a> – delete them there any time. Total ≈ ${gb(total + (L?.ffmpeg_here ? 0 : 9e7))}.</div>`;
+    $$('#pp-src [data-link]').forEach(a => a.onclick = () => invoke('open_link', { target: a.dataset.link }).catch(fail));
+    // (1.3.10, user: "this thing should start minimized") – the list stays closed until you open it
+    // the download – in the same pop-up
+    $('#pp-dl').classList.toggle('hidden', !dl);
+    if (dl) {
+        const pct = dl.all_size ? Math.min(100, dl.all_got / dl.all_size * 100) : 0, left = dl.speed > 1 ? (dl.all_size - dl.all_got) / dl.speed : 0;
+        const nm = id => rows.find(r => r.id === id)?.what || (id === 'ffmpeg' ? 'Reads the video (FFmpeg)' : id);
+        $('#pp-dl').innerHTML = `<div class="tot"><span>${dl.state === 'running' ? 'Downloading' : dl.state === 'done' ? '✓ Downloaded and checked' : dl.state === 'stopped' ? 'Stopped – it goes on where it stopped' : 'Some files didn\u2019t come'} · <b>${gb(dl.all_got)}</b> of ${gb(dl.all_size)}${dl.state === 'running' && dl.speed > 1 ? ` · ${gb(dl.speed)}/s · about ${Math.max(1, Math.round(left / 60))} min left` : ''}</span></div>`
+            + `<div class="pp-bar"><i style="width:${pct.toFixed(1)}%"></i></div>`
+            + (dl.id && dl.state === 'running' ? `<div class="row"><span>${esc(nm(dl.id))}</span><span class="st">${gb(dl.got)} / ${gb(dl.size)}</span><div class="pp-bar"><i style="width:${dl.size ? (dl.got / dl.size * 100).toFixed(1) : 0}%"></i></div></div>` : '')
+            + (dl.done || []).map(id => `<div class="row done"><span>${esc(nm(id))}</span><span class="st">✓ checked</span></div>`).join('')
+            + (dl.errors || []).map(([id, e]) => `<div class="row err"><span>${esc(nm(id))}<small> – ${esc(e)}${rows.find(r => r.id === id)?.need === 'extra' ? ' · optional – Pro works without it, and it’s fetched next time' : ''}</small></span><span class="st">✗</span></div>`).join('')
+            + (dl.state === 'running' ? '<span class="hint">You can close this window – the download goes on (the Pro tab shows how far), and Classic works as usual meanwhile.</span>' : '');
+    }
+    // the speed test
+    const sbox = $('#pp-speed'); sbox.classList.toggle('hidden', !proSpeedBusy && !measured);
+    if (proSpeedBusy) sbox.innerHTML = `<b>Testing your PC…</b> the AI looks at a 10-second test picture and is timed. The picture is made on your PC right now (moving colour bars, no real video, nothing downloaded) and deleted afterwards ${proSpeedPct != null ? `· ${proSpeedPct} %` : ''}<div class="pp-bar"><i style="width:${proSpeedPct || 0}%"></i></div>`;
+    else if (measured) sbox.innerHTML = `<span class="big ${measured.cls}">${measured.text}</span><span>for a <b>1-minute clip</b> on this PC – measured once with a 10-second test picture made on your PC (moving colour bars, no real video) and kept. It's tested again when the graphics card changes.</span>`;
+    // the buttons
+    const ready = rows.length && !needCore;
+    let act = 'use', label = proOk() ? 'Open Pro' : 'Use Pro';
+    // (1.3.14) only optional files missing and they just failed (CoTracker not on GitHub yet): Pro goes on without them
+    const extrasFailed = ready && missing.length && missing.every(r => r.need !== 'core') && dl?.state === 'error';
+    if (running) { act = 'bg'; label = 'Close – keep downloading'; }
+    else if (!ready || (missing.length && !extrasFailed)) { act = 'download'; label = `Download ${gb(L?.missing_bytes || 0)} and test`; }
+    else if (!measured && !proSpeedBusy) { act = 'test'; label = 'Test the speed'; }
+    if (bad && act === 'download') { act = 'stay'; label = 'Stay with Classic'; }
+    $('#pp-go').dataset.act = act; $('#pp-go').textContent = label; $('#pp-go').disabled = proSpeedBusy || !c;
+    $('#pp-anyway').classList.toggle('hidden', !(bad && (!ready || missing.length) && !running));
+    $('#pp-stop').classList.toggle('hidden', !running);
+    $('#pp-stay').classList.toggle('hidden', act === 'stay');
+}
+function proGo(act) {
+    if (act === 'stay') { closeProPop(); setGenMode('classic'); return; }
+    if (act === 'bg') { closeProPop(); return; }
+    if (act === 'download') {
+        proDl = { state: 'running', all_got: 0, all_size: proC?.list?.missing_bytes || 0, done: [], errors: [] }; renderProPop(); proTabNote();
+        invoke('pro_models_download').catch(e => { proDl = { ...(proDl || {}), state: 'error', errors: [['', String(e?.message || e)]] }; renderProPop(); });
+        return;
+    }
+    if (act === 'test') { proSpeedTest(); return; }
+    try { localStorage.setItem('st-pro-ok', '1'); } catch (_) {}
+    closeProPop(); setGenMode('pro', true);
+}
+/** After the download: check again what's here, then the speed test right away */
+async function proAfterDownload(p) {
+    try { proC = await invoke('pro_check'); } catch (_) {}
+    if (p.state === 'done' && !proSpeedBusy) proSpeedTest();
+    renderProPop();
+}
+async function proSpeedTest() {
+    if (proSpeedBusy) return;
+    proSpeedBusy = true; proSpeedPct = 0; renderProPop();
+    try {
+        const secs = await invoke('pro_speedtest'), perMin = secs * 6, m = Math.round(perMin / 60);
+        const cls = perMin <= 25 * 60 ? '' : perMin <= 90 * 60 ? 'w' : 'bad';
+        const text = perMin < 3600 ? `≈ ${Math.max(1, m)} min` : `≈ ${(perMin / 3600).toFixed(1)} hours`;
+        const short = cls === '' ? '✓ Everything runs' : cls === 'w' ? '✓ Runs – slowly' : '✗ Too slow for Pro – Classic works best on this PC';
+        localStorage.setItem('st-pro-speed', JSON.stringify({ gpu: proC?.gpu_name || '', perMin, text, cls, short, at: Date.now() }));
+    } catch (e) { toast(`The speed test didn't run: ${String(e?.message || e)}`, 6000); }
+    proSpeedBusy = false; proSpeedPct = null; renderProPop();
+}
+/** The Pro tab shows how far the download is while the window is closed */
+function proTabNote() {
+    const b = $('#gen-mode [data-gm="pro"]'); if (!b) return;
+    let n = b.querySelector('.gm-dl');
+    const on = proDl?.state === 'running';
+    if (!on) { n?.remove(); return; }
+    if (!n) { n = document.createElement('span'); n.className = 'gm-dl'; b.append(n); }
+    n.textContent = `${proDl.all_size ? Math.round(proDl.all_got / proDl.all_size * 100) : 0} %`;
+}
+
 function show(v) {
     if (v === 'vibe' && locked()) { toast('Connect a toy first. steamyvibe unlocks as soon as one is found.'); return; }
-    const kind = v === 'fun' ? 'beat' : null;
+    const kind = v === 'fun' ? (isPro() ? 'gen' : 'beat') : null;   // steamytoy Pro: 04 is steamygen
+    // (steamygen's video card lives in its AI chapter)
+    if (kind === 'gen' && $('#v-fun').dataset.kind !== 'gen') { const vc = document.querySelector('#fun-studio [data-card="video"]'); if (vc) $('#b2-ai')?.append(vc); }
+    if (kind === 'beat') { const vc = document.querySelector('#fun-studio [data-card="video"]'); if (vc && vc.parentNode !== $('#b2-video')) $('#b2-video')?.append(vc); }
     if (kind) { $('#v-fun').dataset.kind = kind; if (cur?.info?.key) { try { localStorage.setItem('st-tab-' + cur.info.key, kind); } catch (_) {} } }
     $$('.tab').forEach(b => b.classList.toggle('on', b.dataset.view === v));
     $$('.view').forEach(m => m.classList.toggle('on', m.id === 'v-' + v));
+    { const tp = $('#tab-gen-prog'), tb = $('.tab[data-view="fun"]');   // (1.3.7) the making badge: only away from steamygen
+      if (tp && tb && !tp.classList.contains('done')) { const making = !!auFlow; tp.classList.toggle('hidden', !making || !tp.textContent); tb.classList.toggle('making', making); } }   // (1.3.22: also on the tab itself)
     if (kind && typeof renderKind === 'function') renderKind();
     if (v === 'lib') renderLibrary();
     if (v === 'fun') requestAnimationFrame(drawHeat);
     if (v === 'vibe') requestAnimationFrame(drawSed);
     // 05 steamyedit borrows the video (and the steamyhelper) while it's open
     if (typeof edEnter === 'function') { if (v === 'edit') edEnter(); else edLeave(); }
+    // 06 steamy4k borrows the whole player (the picture, the script view, the controls) – after steamyedit gave it back
+    if (typeof k4Enter === 'function') { if (v === 'k4') k4Enter(); else k4Leave(); }
 }
 
 // ------------------------------------------------------------------ 01 connect
@@ -1227,6 +1575,24 @@ function applyCensor() {
     renderLibrary();
 }
 
+// ------------------------------------------------------------------ steamytoy Pro: a music video? (steamygen's balance)
+// A PMV / music video, hentai or an animation (folder, tags, name) – a new steamygen script leans to the music. The long
+// words also without \b: "my_hentai_clip" (_ is a word character)
+const BEAT_WORDS = /\b(pmv|hmv|cock ?hero|music|musik|hentai|anime|animat\w*|sfm|mmd|blender)\b|pmv|hmv|cockhero|hentai|animat(ed|ion)/i;
+function eagleFolderNames(r) {
+    const ids = (r?.folders || '').split(',').filter(Boolean); if (!ids.length) return [];
+    const names = []; const walk = fs => fs.forEach(f => { if (ids.includes(f.id)) names.push(f.name); walk(f.children || []); });
+    eagleTrees.forEach(t => walk(t.folders || []));
+    return names;
+}
+/** steamygen's balance for a new script: a PMV / music video / hentai / animation leans to the music (0.3), the rest 0.5 */
+function genBalanceFor(info) {
+    if (!info) return .5;
+    const r = lib.find(x => x.id === info.id) || {};
+    const path = (info.video_path || r.video_path || '').split(/[\\/]/).slice(0, -1).join(' ');
+    const text = [info.name, r.name, path, (r.tags || '').replace(/,/g, ' '), ...eagleFolderNames(r)].join(' ');
+    return BEAT_WORDS.test(text) ? .3 : .5;
+}
 
 // Library and player are their own tabs now (03 steamylib, 04 steamybeat)
 function sub(x) { show(x === 'library' ? 'lib' : 'fun'); }
@@ -1247,7 +1613,9 @@ function autoFunSide() {
     if (!cur?.info) return;
     const has = !!cur.script?.points?.length || !!cur.auto;
     const key = cur.info.key;
-    if (key !== sideFor.key) { setFunSide(has && localStorage.getItem('st-funside') !== '0', false); }
+    // (1.0.0: open on the very first use too – before, it only opened for a video with a script)
+    // (1.0.3: open for every video unless you minimized it yourself – user: "it should be open by default")
+    if (key !== sideFor.key) { setFunSide(localStorage.getItem('st-funside') !== '0', false); const fs = $('#fun-studio'); if (fs) fs.scrollTop = 0; }   // (1.2.0: scrolled up again)
     else if (has && !sideFor.script && localStorage.getItem('st-funside') !== '0') setFunSide(true, false);
     sideFor = { key, script: has };
     $('#b2-rail-make')?.classList.toggle('hidden', has || !!cur.error);
@@ -1258,7 +1626,19 @@ async function loadLibrary() {
     try { lib = await invoke('library_list'); } catch (e) { lib = []; fail(e); }
     try { eagleTrees = await invoke('library_eagle_trees') || []; } catch (e) { eagleTrees = []; }
     libLoaded = true;
-    renderLibrary(); queueThumbs();
+    renderLibrary(); queueThumbs(); fillStatsSoon();
+}
+// (1.3.26, user: "the funscript bar line is not showing here. it is generated with the right sidebar") – the strip under a
+// tile and its intensity were measured only after a sync: a steamyscript made (or a funscript saved) since had none.
+// Now after every library load – only new or changed scripts are measured, then the tiles are drawn again
+let statsBusy = false, statsT = 0;
+function fillStatsSoon() {
+    clearTimeout(statsT);
+    statsT = setTimeout(async () => {
+        if (statsBusy || busy) return; statsBusy = true;
+        try { if (await invoke('library_fill_stats') > 0) { lib = await invoke('library_list'); renderLibrary(); } } catch (_) {}
+        statsBusy = false;
+    }, 1500);
 }
 let busy = false;
 function libBusy(b) {
@@ -1285,6 +1665,10 @@ async function resync(quiet) {
         if (!quiet || libSummary.errors.length) {
             toast(`Library synced · ${libSummary.videos} videos${libSummary.errors.length ? ' · ' + libSummary.errors[0] : ''}`, 4000);
         }
+        if (libSummary.relinked) {
+            const n = libSummary.relinked;
+            setTimeout(() => toast(`✓ ${n} steamyscript${n === 1 ? '' : 's'} found ${n === 1 ? 'its' : 'their'} video again – it was renamed`, 6000), 1200);
+        }
         if (libSummary.auto_in_trash) {
             const n = libSummary.auto_in_trash;
             setTimeout(() => toast(`${n} steamyscript${n === 1 ? ' is' : 's are'} in Eagle's trash and won't be used – to get ${n === 1 ? 'it' : 'them'} back: Eagle → Trash → Restore, then Resync library`, 9000), 4200);
@@ -1295,9 +1679,16 @@ async function resync(quiet) {
 function bindFun() {
     bindLibExtras();
     bindScriptScrub();
+    setupAiView();
+    setupPbMenus();
+    goblinCheck();
+    // steamygrind is Pro only: without it steamyedit is tab 05
+    if (!isPro()) { $('.tab[data-view="grind"]')?.remove(); const e = $('.tab[data-view="edit"] small'); if (e) e.textContent = '05'; }
     invoke('autogen_gen').then(g => { BEAT_GEN = g || 1; }).catch(() => {});   // which steamyscript engine this is
     $('#fun-side').onclick = toggleFunSide;
     $('#side-connect').onclick = () => show('connect');
+    // 1.0.3: everyone starts with the panel open once (before, a remembered "open" still started minimized without a script)
+    try { if (!localStorage.getItem('st-funside-103')) { localStorage.removeItem('st-funside'); localStorage.setItem('st-funside-103', '1'); } } catch (_) {}
     setFunSide(localStorage.getItem('st-funside') !== '0');
     ['#lib-q', '#lib-sort', '#lib-src', '#lib-kind'].forEach(id => $(id).addEventListener('input', renderLibrary));
     // sort order + direction are remembered in this window's storage
@@ -1321,13 +1712,16 @@ function intLevel(r) {
 }
 const LENGTHS = [['short', 'Under 5 min', d => d < 300], ['medium', '5 – 20 min', d => d >= 300 && d <= 1200], ['long', 'Over 20 min', d => d > 1200]];
 const tagsOf = r => (r.tags || '').split(',').filter(Boolean);
+/** 1.4.4 – what a funscript says about itself (title, creator, tags, performers …) – from the library row, parsed once */
+const scriptMetaOf = r => { if (r._meta === undefined) { try { r._meta = r.script_meta ? JSON.parse(r.script_meta) : {}; } catch (_) { r._meta = {}; } } return r._meta; };
+const metaText = r => { const m = scriptMetaOf(r); return [m.title, m.creator, ...(m.tags || []), ...(m.performers || [])].filter(Boolean).join(' ').toLowerCase(); };
 const allTags = () => [...new Set(lib.flatMap(tagsOf))].sort((a, b) => a.localeCompare(b));
 function libFiltered() {
     const q = $('#lib-q').value.trim().toLowerCase(), kind = $('#lib-kind').value;
     const inFolder = r => !libF.folder || (libTree.members.get(libF.folder)?.has(r.id) ?? false);
     const len = LENGTHS.find(l => l[0] === libF.len);
     return lib.filter(r => (kind === 'hidden' ? r.hidden : !r.hidden)
-        && (!q || r.name.toLowerCase().includes(q) || tagsOf(r).some(t => t.toLowerCase().includes(q))) && inFolder(r)
+        && (!q || r.name.toLowerCase().includes(q) || tagsOf(r).some(t => t.toLowerCase().includes(q)) || metaText(r).includes(q)) && inFolder(r)
         && (!kind || kind === 'hidden' || (kind === 'auto' ? hasSteamy(r) : kind === 'real' ? (r.script_path && !r.auto) : kind === 'none' ? !r.script_path : r.plays === 0))
         && (!len || (r.duration > 0 && len[2](r.duration)))
         && (!libF.int || intLevel(r)?.id === libF.int)
@@ -1371,6 +1765,7 @@ function renderLibrary() {
         $$('.tg b', t).forEach(b => b.onclick = e => { e.stopPropagation(); libF.tag = b.textContent; saveLibView(); renderLibrary(); });
         t.addEventListener('mouseenter', () => startPreview(t));
         t.addEventListener('mouseleave', () => stopPreview(t));
+        t.addEventListener('pointerdown', e => lqDragStart(e, t));
     });
     $$('#grid .listhead [data-sort]').forEach(s => s.onclick = () => {
         if ($('#lib-sort').value === s.dataset.sort) libReverse = !libReverse;
@@ -1386,14 +1781,15 @@ const CAPSULE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9.5" y
 const hasSteamy = r => !!r.auto || (r.autos || '').split(',').some(Boolean);
 // ---- 0.28.10: what a steamyscript is, at all times – the name says which app made it, the icon how:
 // bars = from the music (beat), hips = from the action (grind)
-const PRO_APP = () => !!document.querySelector('.pro-mark');
+const PRO_APP = () => !proHidden();   // (0.30.0: one app – Pro's scripts are named by how they were made)
 /** a steamyscript file (or the one being made) → { pro, grind } */
 function scriptLook(path, engine) {
     const n = (path || '').split(/[\\/]/).pop().toLowerCase();
-    return { pro: PRO_APP() && /(^| )steamyproscript( |\.)/.test(n), grind: engine === 'grind' || /(^| )grind( |\.)/.test(n) };
+    const gen = engine === 'gen' || /(^| )gen( |\.)/.test(n);
+    return { pro: PRO_APP() && (gen || /(^| )steamyproscript( |\.)/.test(n)), grind: !gen && (engine === 'grind' || /(^| )grind( |\.)/.test(n)), gen };
 }
 /** the word for a new one, in this app */
-const scriptWord = () => PRO_APP() ? 'steamyproscript' : 'steamyscript';
+const scriptWord = () => isPro() ? 'steamyproscript' : 'steamyscript';
 /** the label: icon + name (steamy<b>pro</b>script in Pro) */
 function scriptBadge(look) {
     return `<span class="sk-ic">${CAPSULE_SVG}</span>${look.pro ? '<span class="sk-n">steamy<b>pro</b>script</span>' : '<span class="sk-n">steamyscript</span>'}`;
@@ -1412,7 +1808,7 @@ function scriptMark(r) {
         const lk = scriptLook((r.auto_paths || '').split('|')[0]);
         return `<span class="mark auto${lk.pro ? ' pro' : ''}" title="${lk.pro ? 'steamyproscript' : 'steamyscript'} – made by steamytoy. ${says}${fits}">${scriptBadge(lk)}<span class="ak">${ic('vibrate')}${ic('stroke')}</span></span>`;
     }
-    if (hasSteamy(r)) { const lk = scriptLook((r.auto_paths || '').split('|')[0]); return `<span class="mark real" title="Has its own funscript and a ${lk.pro ? 'steamyproscript' : 'steamyscript'} – open it to choose which one plays">${icon('i-wave')}Funscript<span class="also">+ ${scriptBadge(lk)}</span></span>`; }
+    if (hasSteamy(r)) { const lk = scriptLook((r.auto_paths || '').split('|')[0]); return `<span class="mark real" title="Has its own funscript and a ${lk.pro ? 'steamyproscript' : 'steamyscript'} – open it to choose which one plays">${icon('i-wave')}Funscript<span class="also${lk.pro ? ' pro' : ''}">+ <span class="sk-ic">${CAPSULE_SVG}</span></span></span>`; }
     return `<span class="mark real" title="Has its own funscript">${icon('i-wave')}Funscript</span>`;
 }
 // Intensity as five little bars (+ the word): calm … wild
@@ -1434,7 +1830,7 @@ function tileHtml(r, resume) {
         const prog = r.duration > 0 && r.last_pos > 0 ? Math.min(100, r.last_pos / r.duration * 100) : 0;
         const tags = tagsOf(r);
         const meta = resume ? `Continue at ${fmt(r.last_pos)}` : r.plays ? r.plays + '× played' : 'new';
-        return `<button class="tile${r.hidden ? ' ishidden' : ''}" data-id="${r.id}"${resume ? ' data-resume="1"' : ''} ${S.censor?.on && S.censor?.names ? '' : `title="${esc(r.name)}"`}><div class="thumb">${r.thumb_path ? `<img class="th-bg" loading="lazy" src="${fileSrc(r.thumb_path)}" alt=""><img class="th" loading="lazy" src="${fileSrc(r.thumb_path)}" alt="">` : ''}
+        return `<button class="tile${r.hidden ? ' ishidden' : ''}" data-id="${r.id}"${resume ? ' data-resume="1"' : ''} ${S.censor?.on && S.censor?.names ? '' : `aria-label="${esc(r.name)}"`}><div class="thumb">${r.thumb_path ? `<img class="th-bg" loading="lazy" src="${fileSrc(r.thumb_path)}" alt=""><img class="th" loading="lazy" src="${fileSrc(r.thumb_path)}" alt="">` : ''}
             <span class="fav ${r.fav ? 'on' : ''}" role="button" aria-label="Favorite" title="${r.fav ? 'Remove from favorites' : 'Add to favorites'}">${icon('i-star')}</span>
             <span class="more" role="button" aria-label="More" title="Play next, queue, tags, hide">${icon('i-more')}</span>
             ${scriptMark(r)}
@@ -1591,7 +1987,9 @@ function openTileMenu(r, anchor, ev) {
         <button data-a="next">${icon('i-queue')}Play next</button>
         <button data-a="queue">${icon('i-plus')}${inQ ? 'Already in the queue' : 'Add to the queue'}</button>
         <button data-a="tags">${icon('i-tag')}Tags…</button>
-        <button data-a="hide">${icon(r.hidden ? 'i-eye' : 'i-eyeoff')}${r.hidden ? 'Show in the library again' : 'Hide from the library'}</button>`;
+        <button data-a="hide">${icon(r.hidden ? 'i-eye' : 'i-eyeoff')}${r.hidden ? 'Show in the library again' : 'Hide from the library'}</button>
+        <button data-a="upscale">${icon('i-plus')}Add to steamy4k</button>
+        <button data-a="lq">${icon('i-wave')}Make steamyscripts – into the queue</button>`;
     // its steamyscripts: delete one right here (asks first, like in its card)
     const autos = (r.auto_paths || '').split('|').filter(Boolean);
     if (autos.length) m.innerHTML += '<i class="tm-sep"></i>' + autos.map((pth, i) => {
@@ -1613,6 +2011,8 @@ async function tileAction(r, a, path) {
     m.classList.add('hidden');
     if (a === 'del' && path) askDeleteAuto({ key: r.key, id: r.id, path });
     if (a === 'play') openVideo({ id: r.id });
+    if (a === 'upscale') { k4Add(r); show('k4'); }
+    if (a === 'lq') { lqToggle(true); lqAdd(r); }
     if (a === 'resume') openVideo({ id: r.id, resume: true });
     if (a === 'next') { queue = [r.id, ...queue.filter(x => x !== r.id)]; saveQueue(); toast(`Plays next: ${r.name}`); }
     if (a === 'queue' && !queue.includes(r.id)) { queue.push(r.id); saveQueue(); toast(`Added to the queue (${queue.length})`); }
@@ -1625,6 +2025,255 @@ async function tileAction(r, a, path) {
         } catch (e) { fail(e); }
     }
 }
+// ---- 1.3.20 – steamy4k (user: "converting a 720p video into much better res as part of an optional button" → tested
+// three Real-ESRGAN models → "go for x2plus" → "maybe steamy4k? … everything above 4k just takes too long" → "Let's build
+// steamy4k but included with the funscript viewer and the video controls"). A queue on the left; the player in the
+// middle (the picture, the script view, the controls – borrowed from steamybeat like steamyedit does) with a before /
+// after on the paused frame; the settings for the picked video on the right. Up to 4K. The original stays as it is.
+const K4_LOOK = { natural: 'Natural', sharp: 'Sharp', clean: 'Clean' };
+let k4Q = (() => { try { return JSON.parse(localStorage.getItem('st-k4-queue') || '[]'); } catch (_) { return []; } })();
+let k4Sel = -1, k4Run = false, k4Stopping = false, k4Home = null, k4Ba = null, k4BaX = 50, k4Dl = null;
+k4Q.forEach(q => { if (q.state === 'running') q.state = 'waiting'; });
+const k4Save = () => { try { localStorage.setItem('st-k4-queue', JSON.stringify(k4Q.map(q => ({ ...q, pct: q.state === 'done' ? 100 : 0 })))); } catch (_) {} };
+const k4Opts = () => { try { return JSON.parse(localStorage.getItem('st-k4-opts') || 'null') || { size: 'x2', look: 'natural', quality: .65, dest: '' }; } catch (_) { return { size: 'x2', look: 'natural', quality: .65, dest: '' }; } };
+/** frames a second, measured on this PC (per look, for a 720p frame, one pass) – the time guesses learn */
+const k4Speed = () => { try { return { natural: 4.2, sharp: 6, clean: 6, ...JSON.parse(localStorage.getItem('st-k4-speed') || '{}') }; } catch (_) { return { natural: 4.2, sharp: 6, clean: 6 }; } };
+function k4Secs(q) {
+    const i = q.info; if (!i?.w || !i.dur) return 0;
+    const fps = k4Speed()[q.opts.look] * (921600 / (i.w * i.h)) / (i.passes === 2 ? 5 : 1);
+    return i.dur * (i.fps || 30) / Math.max(.05, fps);
+}
+const k4Dur = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)}` : s >= 90 ? `${Math.round(s / 60)} min` : `${Math.max(1, Math.round(s))} s`;
+/** a video into the queue (from a steamylib row) */
+function k4Add(r) {
+    if (!r?.video_path) return;
+    if (k4Q.some(q => q.path === r.video_path && q.state !== 'done')) { k4Sel = k4Q.findIndex(q => q.path === r.video_path && q.state !== 'done'); k4Render(); return; }
+    const scripts = [...(r.script_path && !r.auto ? [r.script_path] : []), ...(r.auto_paths || '').split('|').filter(Boolean)];
+    k4Q.push({ id: r.id, key: r.key, name: r.name, path: r.video_path, eagle: r.source === 'eagle', scripts, opts: { ...k4Opts() }, state: 'waiting', pct: 0, info: null });
+    k4Sel = k4Q.length - 1; k4Save(); k4Info(k4Q[k4Sel]); k4Render();
+    toast(`steamy4k: ${r.name} is in the queue`);
+}
+async function k4Info(q) {
+    try { q.info = await invoke('upscale_info', { path: q.path, opts: q.opts }); if (q.info?.why_not && q.state === 'waiting') q.state = 'skip'; else if (q.state === 'skip') q.state = 'waiting'; }
+    catch (e) { q.info = { why_not: String(e) }; }
+    k4Render();
+}
+function k4Render() {
+    const list = $('#k4-list'); if (!list) return;
+    $('#k4-n').textContent = k4Q.length ? `${k4Q.length} video${k4Q.length > 1 ? 's' : ''}` : '';
+    list.innerHTML = k4Q.map((q, i) => {
+        const inf = q.info || {}, sz = inf.w ? `<b>${Math.min(inf.w, inf.h)}p → ${Math.min(inf.out_w, inf.out_h) >= 2160 ? '4K' : Math.min(inf.out_w, inf.out_h) + 'p'}</b> · ${K4_LOOK[q.opts.look]}` : '…';
+        const st = q.state === 'done' ? `<span class="st ok">✓ done<br><button class="pl" data-play="${i}" title="Plays the upscaled copy here">▶ Play the copy</button></span>` : q.state === 'running' ? `<span class="st run">${Math.round(q.pct || 0)} %${q.left ? `<br>${k4Dur(q.left)} left` : ''}</span>`
+            : q.state === 'error' ? `<span class="st err">didn't work</span>` : q.state === 'skip' ? `<span class="st">skipped</span>` : `<span class="st">waiting${k4Secs(q) ? `<br>~${k4Dur(k4Secs(q))}` : ''}</span>`;
+        const note = q.state === 'skip' || q.state === 'error' ? `<span class="w">${esc(q.err || inf.why_not || '')}</span>` : `${sz}${inf.dur ? ` · ${fmt(inf.dur)}` : ''}`;
+        return `<div class="k4-r${i === k4Sel ? ' sel' : ''}" data-i="${i}"><span class="nm">${esc(q.name)}</span>${st.replace('</span>', `${q.state !== 'running' ? `<button class="x" data-x="${i}" title="Out of the queue">✕</button>` : ''}</span>`)}<span class="mt">${note}</span><span class="bar"><i style="width:${q.state === 'done' ? 100 : q.pct || 0}%"></i></span></div>`;
+    }).join('');
+    $$('#k4-list .k4-r').forEach(el => el.onclick = e => { if (e.target.dataset.x != null || e.target.dataset.play != null) return; k4Pick(+el.dataset.i); });
+    $$('#k4-list [data-play]').forEach(b => b.onclick = e => { e.stopPropagation(); k4PlayCopy(k4Q[+b.dataset.play]); });
+    $$('#k4-list [data-x]').forEach(b => b.onclick = e => { e.stopPropagation(); const i = +b.dataset.x; k4Q.splice(i, 1); if (k4Sel >= k4Q.length) k4Sel = k4Q.length - 1; k4Save(); k4Render(); });
+    const left = k4Q.filter(q => q.state === 'waiting' || q.state === 'running').reduce((a, q) => a + (q.state === 'running' ? q.left || 0 : k4Secs(q)), 0);
+    $('#k4-tot').innerHTML = left ? `All together <b>~${k4Dur(left)}</b>` : k4Q.length ? 'Nothing waiting' : '';
+    $('#k4-go').disabled = k4Run || !k4Q.some(q => q.state === 'waiting');
+    $('#k4-go').textContent = k4Run ? (k4Stopping ? 'Stops after this one…' : '● Running…') : '▶ Start the queue';
+    $('#k4-stop').disabled = !k4Run;
+    k4RenderSet();
+}
+function k4RenderSet() {
+    const q = k4Q[k4Sel]; $('#v-k4').classList.toggle('k4-empty', !q);
+    if (!q) { $('#k4-set-n').textContent = 'pick a video in the queue'; $('#k4-out').textContent = ''; $('#k4-model').innerHTML = ''; return; }
+    const o = q.opts, inf = q.info || {};
+    $('#k4-set-n').textContent = q.name;
+    $$('#k4-size button').forEach(b => b.classList.toggle('on', b.dataset.v === o.size));
+    $$('#k4-look button').forEach(b => b.classList.toggle('on', b.dataset.v === o.look));
+    $$('#k4-dest button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'pick') === !!o.dest));
+    $('#k4-dest-n').textContent = o.dest ? o.dest : q.eagle ? 'An Eagle video: the copy goes into Eagle, in the same folder.' : 'Next to the original.';
+    setRange($('#k4-q'), Math.round(o.quality * 100));
+    $('#k4-out').innerHTML = inf.w ? `${inf.w} × ${inf.h} → ${inf.out_w} × ${inf.out_h}<small>${inf.passes === 2 ? 'twice through the model' : ''}</small>` : inf.why_not ? `<small class="warn-t">${esc(inf.why_not)}</small>` : '…';
+    invoke('upscale_model_row', { look: o.look }).then(m => {
+        if (k4Q[k4Sel] !== q) return;
+        $('#k4-model').innerHTML = `${esc(m.maker.split(' – ')[0])} · <a data-link="model-license:${m.id}">${esc(m.license)}</a> · <a data-link="model-page:${m.id}">the maker's page</a><br>${m.here ? 'On your PC – nothing is uploaded.' : `Downloaded once when the queue starts (${Math.max(1, Math.round(m.size / 1e6))} MB, from steamytoy's GitHub, checked against its fingerprint).`}`;
+        $$('#k4-model [data-link]').forEach(a => a.onclick = () => invoke('open_link', { target: a.dataset.link }).catch(fail));
+    }).catch(() => {});
+}
+/** 1.3.22 – play the finished copy in the middle (user: "After upscale … Maybe have an option to re-generate the clip in
+ *  higher res?"): a copy next to the video opens from its file; one in Eagle from steamylib once it's synced */
+async function k4PlayCopy(q) {
+    if (!q) return;
+    if (q.out) { await openVideo({ path: q.out, stay: true }); k4Enter(); return; }
+    const stem = (q.info?.out_name || '').replace(/\.mp4$/i, '').toLowerCase();
+    const row = lib.find(r => (r.name || '').toLowerCase() === stem);
+    if (row) { await openVideo({ id: row.id, stay: true }); k4Enter(); return; }
+    toast('The copy is in Eagle – resync steamylib once, then it plays here.', 5000);
+}
+/** pick a queue row: its settings show, and it plays in the middle (without leaving the tab) */
+async function k4Pick(i) {
+    k4Sel = i; k4BaOff(); k4Render();
+    const q = k4Q[i]; if (!q) return;
+    if (!q.info) k4Info(q);
+    if (cur?.info?.video_path !== q.path) { await openVideo(q.id ? { id: q.id, stay: true } : { path: q.path, stay: true }); k4Enter(); }
+}
+function k4Set(ch) {
+    const q = k4Q[k4Sel]; if (!q || q.state === 'running' || q.state === 'done') return;
+    Object.assign(q.opts, ch); localStorage.setItem('st-k4-opts', JSON.stringify({ ...q.opts, dest: q.opts.dest }));
+    k4BaOff(); k4Save(); k4Info(q);
+}
+// ---- the player moves in (and back out)
+function k4Enter() {
+    const pl = $('#player'), slot = $('#k4-player'); if (!pl || !slot) return;
+    if (!k4Home) k4Home = { parent: pl.parentNode, next: pl.nextSibling };
+    $('#k4-none').classList.toggle('hidden', !!cur);
+    if (cur && pl.parentNode !== slot) { const v = video(), playing = !v.paused; slot.appendChild(pl); if (playing && v.paused) v.play().catch(() => {}); requestAnimationFrame(drawHeat); }
+    // (1.4.7, user: "If i already have a video in gen or edit, it should just be auto added into 4k when i click the tab. But
+    // the auto-add option should able to be toggled off in settings.") – once per video (not again after it's done or taken out)
+    if (cur?.info?.video_path && S?.playback?.k4_auto_add !== false && !k4Q.some(q => q.path === cur.info.video_path) && k4AutoFor !== cur.info.key) {
+        k4AutoFor = cur.info.key;
+        k4Add(k4RowOfCur());
+    }
+    if (k4Sel < 0 && k4Q.length) k4Sel = k4Q.findIndex(q => q.path === cur?.info?.video_path);
+    k4Render();
+}
+let k4AutoFor = '';
+/** the open video as a steamylib row (for steamy4k's queue) */
+function k4RowOfCur() { return lib.find(x => x.key === cur.info.key) || { id: cur.info.id, key: cur.info.key, name: cur.info.name, video_path: cur.info.video_path, source: cur.info.source, script_path: cur.realPath || '', auto: false, auto_paths: '' }; }
+function k4Leave() {
+    k4BaOff();
+    const pl = $('#player'); if (!pl || !k4Home || pl.parentNode === k4Home.parent) return;
+    const v = video(), playing = !v.paused;
+    k4Home.parent.insertBefore(pl, k4Home.next);
+    if (playing && v.paused) v.play().catch(() => {});
+}
+// ---- before / after on the paused frame
+function k4VideoRect() {
+    const st = $('#stage'), v = video(); if (!st || !v.videoWidth) return null;
+    const W = st.clientWidth, H = st.clientHeight, k = Math.min(W / v.videoWidth, H / v.videoHeight), w = v.videoWidth * k, h = v.videoHeight * k;
+    return { l: (W - w) / 2, t: (H - h) / 2, w, h };
+}
+function k4BaDraw() {
+    if (!k4Ba) return; const r = k4VideoRect(); if (!r) return;
+    const img = k4Ba.querySelector('img'), kn = k4Ba.querySelector('.kn'), x = r.w * k4BaX / 100;
+    Object.assign(img.style, { left: r.l + 'px', top: r.t + 'px', width: r.w + 'px', height: r.h + 'px', clipPath: `inset(0 0 0 ${k4BaX}%)` });
+    Object.assign(kn.style, { left: r.l + x - 1 + 'px', top: r.t + 'px', height: r.h + 'px' });
+    k4Ba.querySelector('.tg.l').style.cssText = `left:${r.l + 10}px;top:${r.t + 10}px`;
+    k4Ba.querySelector('.tg.r').style.cssText = `right:${$('#stage').clientWidth - r.l - r.w + 10}px;top:${r.t + 10}px`;
+}
+function k4BaOff() { if (k4Ba) { k4Ba.remove(); k4Ba = null; } $('#k4-ba-b')?.classList.remove('on'); }
+async function k4BaOn() {
+    const q = k4Q[k4Sel], v = video();
+    if (!q || !cur || cur.info?.video_path !== q.path) { toast('Pick the video in the queue first – it plays here.'); return; }
+    if (q.info?.why_not) { toast(q.info.why_not); return; }
+    const m = await invoke('upscale_model_row', { look: q.opts.look }).catch(() => null);
+    if (!m?.here) { $('#k4-ba-st').textContent = `The ${K4_LOOK[q.opts.look]} model comes first – start the queue once, or pick a look you have.`; return; }
+    v.pause(); k4BaOff(); $('#k4-ba-b').classList.add('on'); $('#k4-ba-st').textContent = 'Upscaling this frame…';
+    // (1.3.23, user: "The before and after keeps pressing play when i try to drag too early. the video should get blurry
+    // until it is done. and also the frames seem to me not the same") – right away: the picture blurred and the clicks
+    // caught; the frame comes from the player itself (exactly the one you see), not from a seek
+    k4Ba = document.createElement('div'); k4Ba.className = 'k4-ba busy';
+    k4Ba.innerHTML = `<div class="blur"><span><i class="au-spin"></i>Upscaling this frame…</span></div>`;
+    const stop = e => { e.stopPropagation(); e.preventDefault(); };
+    for (const ev of ['pointerdown', 'mousedown', 'click', 'dblclick']) k4Ba.addEventListener(ev, stop);
+    $('#stage').appendChild(k4Ba);
+    { const r = k4VideoRect(), b = k4Ba.querySelector('.blur'); if (r) Object.assign(b.style, { left: r.l + 'px', top: r.t + 'px', width: r.w + 'px', height: r.h + 'px' }); }
+    const busy = k4Ba;
+    try {
+        const w = v.videoWidth, h = v.videoHeight, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+        const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(v, 0, 0, w, h);
+        const d = g.getImageData(0, 0, w, h).data, rgb = new Uint8Array(w * h * 3);
+        for (let i = 0, j = 0; i < d.length; i += 4) { rgb[j++] = d[i]; rgb[j++] = d[i + 1]; rgb[j++] = d[i + 2]; }
+        let bin = ''; for (let i = 0; i < rgb.length; i += 0x8000) bin += String.fromCharCode.apply(null, rgb.subarray(i, i + 0x8000));
+        const png = await invoke('upscale_preview_frame', { rgb: btoa(bin), w, h, opts: q.opts });
+        if (k4Ba !== busy) return;   // closed meanwhile
+        k4BaOff(); $('#k4-ba-b').classList.add('on');
+        k4Ba = document.createElement('div'); k4Ba.className = 'k4-ba';
+        for (const ev of ['click', 'dblclick']) k4Ba.addEventListener(ev, stop);
+        const i = q.info || {};
+        k4Ba.innerHTML = `<img src="${fileSrc(png)}"><i class="kn"></i><span class="tg l">${Math.min(i.w, i.h)}p as it is</span><span class="tg r">${Math.min(i.out_w, i.out_h) >= 2160 ? '4K' : Math.min(i.out_w, i.out_h) + 'p'} · ${K4_LOOK[q.opts.look]}</span>`;
+        $('#stage').appendChild(k4Ba);
+        const drag = e => { const r = k4VideoRect(), b = $('#stage').getBoundingClientRect(); if (!r) return; k4BaX = clamp((e.clientX - b.left - r.l) / r.w * 100, 0, 100); k4BaDraw(); };
+        k4Ba.onmousedown = e => { drag(e); const mv = ev => drag(ev), up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); }; addEventListener('mousemove', mv); addEventListener('mouseup', up); };
+        k4Ba.querySelector('img').onload = k4BaDraw; k4BaDraw();
+        $('#k4-ba-st').textContent = `${fmt(v.currentTime)} – drag across the picture · it goes away when the video plays`;
+    } catch (e) { if (k4Ba === busy) k4BaOff(); $('#k4-ba-st').textContent = `Couldn't make the preview: ${e}`; }
+}
+// ---- the queue runs
+async function k4Start() {
+    if (k4Run) return;
+    k4Run = true; k4Stopping = false; k4Render();
+    while (!k4Stopping) {
+        const q = k4Q.find(x => x.state === 'waiting'); if (!q) break;
+        if (!q.info || q.info.why_not) { await k4Info(q); if (q.state === 'skip') continue; }
+        try {
+            const m = await invoke('upscale_model_row', { look: q.opts.look });
+            if (!m.here || !q.info.ffmpeg_here) {
+                q.state = 'running'; q.pct = 0; k4Render();
+                await invoke('upscale_get_model', { look: q.opts.look });
+                await new Promise((res, rej) => { k4Dl = { res, rej }; });
+                await k4Info(q); if (q.state === 'skip') continue;
+            }
+            q.state = 'running'; q.pct = 0; q.left = k4Secs(q); q.t0 = Date.now(); k4Render();
+            await invoke('upscale_start', { path: q.path, opts: q.opts, scripts: q.opts.scripts === false ? [] : (k4ScriptsOn() ? q.scripts : []) });
+            const r = await new Promise(res => { q.wait = res; });
+            if (r.state === 'done' || r.state === 'done-eagle') {
+                q.state = 'done'; q.pct = 100; q.out = r.state === 'done' ? r.out : ''; q.inEagle = r.state === 'done-eagle';
+                // the time guesses learn this PC's speed
+                const i = q.info, secs = (Date.now() - q.t0) / 1000, frames = i.dur * (i.fps || 30);
+                if (secs > 5 && frames) { const sp = k4Speed(); sp[q.opts.look] = frames / secs * (i.w * i.h / 921600) * (i.passes === 2 ? 5 : 1); localStorage.setItem('st-k4-speed', JSON.stringify(sp)); }
+                if ($('#k4-hide').classList.contains('s-on') && q.key) { invoke('set_hidden', { key: q.key, on: true }).then(() => { lib.filter(x => x.key === q.key).forEach(x => x.hidden = true); }).catch(() => {}); }
+                toast(`steamy4k: ${q.name} done${q.inEagle ? ' – in Eagle' : ''} · steamylib finds it after the next resync`, 5000);
+            } else if (r.state === 'stopped') { q.state = 'waiting'; q.pct = 0; break; }
+            else { q.state = 'error'; q.err = r.error || 'unknown'; }
+        } catch (e) { q.state = 'error'; q.err = String(e); }
+        k4Save(); k4Render();
+    }
+    const all = !k4Stopping && !k4Q.some(q => q.state === 'waiting');
+    k4Run = false; k4Stopping = false; k4Save(); k4Render(); k4TabProg(null);
+    if (all && k4Q.some(q => q.state === 'done') && $('#k4-shut').classList.contains('s-on')) {
+        invoke('upscale_shutdown', { cancel: false }).catch(fail);
+        toast('steamy4k is done – Windows shuts down in 60 s. Switch “Shut down when done” off to cancel.', 60000);
+    }
+}
+const k4ScriptsOn = () => $('#k4-scripts').classList.contains('s-on');
+function k4TabProg(pct) {
+    const el = $('#tab-k4-prog'), tab = $('.tab[data-view="k4"]'); if (!el || !tab) return;
+    const show = pct != null;   // (1.3.22: also while you're on steamy4k)
+    el.classList.toggle('hidden', !show); el.textContent = show ? `${Math.round(pct)} %` : '';
+    tab.classList.toggle('making', show); if (show) tab.style.setProperty('--p', pct / 100); else tab.style.removeProperty('--p');
+}
+function bindK4() {
+    $('#k4-addcur').onclick = () => { if (!cur) { toast('Open a video first – or right-click one in steamylib → Add to steamy4k.'); return; } k4Add(k4RowOfCur()); };
+    $('#k4-go').onclick = k4Start;
+    $('#k4-stop').onclick = () => { if (!k4Run) return; k4Stopping = true; invoke('upscale_cancel'); k4Render(); };
+    $$('#k4-size button').forEach(b => b.onclick = () => k4Set({ size: b.dataset.v }));
+    $$('#k4-look button').forEach(b => b.onclick = () => k4Set({ look: b.dataset.v }));
+    $$('#k4-dest button').forEach(b => b.onclick = async () => {
+        if (b.dataset.v !== 'pick') { k4Set({ dest: '' }); return; }
+        const f = await invoke('pick_folder', { title: 'Where should the upscaled copies go?' }).catch(() => null); if (f) k4Set({ dest: f });
+    });
+    $('#k4-q').addEventListener('input', e => { setRange(e.target, e.target.value); });
+    $('#k4-q').addEventListener('change', e => k4Set({ quality: +e.target.value / 100 }));
+    for (const id of ['#k4-scripts', '#k4-hide', '#k4-shut']) $(id).onclick = e => { e.preventDefault(); e.currentTarget.classList.toggle('s-on'); if (id === '#k4-shut' && !e.currentTarget.classList.contains('s-on')) invoke('upscale_shutdown', { cancel: true }).catch(() => {}); };
+    $('#k4-ba-b').onclick = () => (k4Ba ? k4BaOff() : k4BaOn());
+    const v = video(); ['play', 'seeking'].forEach(ev => v.addEventListener(ev, () => { if (k4Ba) { k4BaOff(); $('#k4-ba-st').textContent = 'Pause on a spot and compare – one frame takes a second or two'; } }));
+    addEventListener('resize', k4BaDraw);
+    listen('upscale-models', p => {
+        const q = k4Q.find(x => x.state === 'running');
+        if (p.state === 'running' && q) { q.pct = p.all_size ? p.all_got / p.all_size * 100 : 0; q.left = 0; k4Render(); }
+        if (p.state === 'done') k4Dl?.res();
+        if (p.state === 'error' || p.state === 'stopped') k4Dl?.rej((p.errors || []).map(e => e[1]).join(' · ') || p.state);
+    });
+    listen('upscale', p => {
+        const q = k4Q.find(x => x.state === 'running'); if (!q) return;
+        if (p.state === 'running') {
+            q.pct = p.total ? Math.min(100, p.done / p.total * 100) : 0; q.left = p.fps > 0 ? (p.total - p.done) / p.fps : q.left;
+            k4TabProg(q.pct);
+            const el = $(`#k4-list .k4-r[data-i="${k4Q.indexOf(q)}"]`);
+            if (el) { el.querySelector('.bar i').style.width = q.pct.toFixed(1) + '%'; const st = el.querySelector('.st'); if (st) st.innerHTML = `${Math.round(q.pct)} %${q.left ? `<br>${k4Dur(q.left)} left` : ''}`; }
+            return;
+        }
+        q.wait?.(p); q.wait = null;
+    });
+    k4Q.filter(q => !q.info).forEach(k4Info);
+}
+
 function tagEditor(r) {
     const m = $('#tilemenu');
     let tags = tagsOf(r);
@@ -1753,13 +2402,17 @@ function renderLibraryRest(rows, empty) {
 
 // thumbnails for folder videos: grab a frame in the background, one at a time
 let thumbBusy = false;
+// (0.28.21: saved by the video's key – the library can be loaded again while this runs, e.g. a rescan, and a row id can
+// belong to another video then; it went round until none is missing, so the rows of a new load get theirs too)
 async function queueThumbs() {
     if (thumbBusy || !T) return;
     thumbBusy = true;
-    for (const r of lib.filter(r => !r.thumb_path)) {
+    const tried = new Set();
+    for (let r; (r = lib.find(x => !x.thumb_path && !tried.has(x.key))); ) {
+        tried.add(r.key);
         try {
             const data = await grabFrame(r.video_path, r);
-            if (data) { r.thumb_path = await invoke('save_thumb', { id: r.id, data }); }
+            if (data) { const p = await invoke('save_thumb', { key: r.key, data }); lib.filter(x => x.key === r.key).forEach(x => x.thumb_path = p); }
         } catch (e) { /* unreadable video: keep the placeholder */ }
     }
     thumbBusy = false;
@@ -1772,18 +2425,24 @@ function grabFrame(path, row) {
         const done = (x) => { v.removeAttribute('src'); v.load(); resolve(x); };
         const to = setTimeout(() => done(null), 8000);
         v.onloadedmetadata = () => {
-            if (!row.duration && isFinite(v.duration)) { row.duration = v.duration; invoke('set_duration', { id: row.id, secs: v.duration }); }
-            v.currentTime = Math.min(v.duration * .2 || 1, 30);
+            if (!row.duration && isFinite(v.duration)) { row.duration = v.duration; invoke('set_duration', { key: row.key, secs: v.duration }); }
+            v.currentTime = spot(0);
         };
+        // a dark frame (a fade, a black scene) makes a black tile: then a later spot – the brightest one if all are dark
+        const spot = k => Math.min((v.duration || 5) * [.2, .45, .7][k], k ? 1e9 : 30);
+        let k = 0, best = null;
         v.onseeked = () => {
-            clearTimeout(to);
             const c = document.createElement('canvas'); c.width = 384; c.height = 216;
-            const g = c.getContext('2d');
+            const g = c.getContext('2d', { willReadFrequently: true });
             const r = Math.min(c.width / v.videoWidth, c.height / v.videoHeight) || 1;
             const w = v.videoWidth * r, h = v.videoHeight * r;
             g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
             g.drawImage(v, (c.width - w) / 2, (c.height - h) / 2, w, h);
-            done(c.toDataURL('image/jpeg', .78));
+            let lum = 255;
+            try { const d = g.getImageData((c.width - w) / 2, (c.height - h) / 2, Math.max(1, w), Math.max(1, h)).data; let s = 0; for (let i = 0; i < d.length; i += 64) s += d[i] + d[i + 1] + d[i + 2]; lum = s / 3 / (d.length / 64); } catch (_) {}
+            if (!best || lum > best.lum) best = { lum, url: c.toDataURL('image/jpeg', .78) };
+            if (lum < 24 && k < 2 && v.duration > 2) { k++; v.currentTime = spot(k); return; }
+            clearTimeout(to); done(best.url);
         };
         v.onerror = () => { clearTimeout(to); reject(new Error('cannot read video')); };
     });
@@ -1816,10 +2475,11 @@ function startPreview(tile) {
         const th = tile.querySelector('.thumb');
         const v = document.createElement('video');
         v.muted = true; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous'; v.src = fileSrc(row.video_path);
-        const spots = [.15, .35, .55, .75]; let k = 0;
-        v.onloadedmetadata = () => { v.currentTime = (v.duration || 0) * spots[0]; v.play().catch(() => {}); };
+        // (1.0.5: it used to jump to 15 / 35 / 55 / 75 % every 2.5 s – user: "jumping around when i hover over it")
+        v.loop = true; v.style.opacity = '0';
+        v.onloadedmetadata = () => { v.currentTime = (v.duration || 0) * .25; v.play().catch(() => {}); };
+        v.addEventListener('playing', () => { v.style.opacity = '1'; }, { once: true });
         clearInterval(prevJump);
-        prevJump = setInterval(() => { if (v.duration) { k = (k + 1) % spots.length; v.currentTime = v.duration * spots[k]; } }, 2500);
         th.appendChild(v);
     }, 350);
 }
@@ -1830,16 +2490,90 @@ function stopPreview(tile) {
 
 // ------------------------------------------------------------------ sync test (toy timing calibration)
 let calibOn = false, calibBpm = 90, audioCtx = null;
+/** 1.3.2 – the speed test: the toy plays hits at 1 … 5 a second (half on, half off, through the same send limits as a
+ *  script); you pick the fastest you still feel as separate hits – faster parts then play in half time (engine.rs
+ *  half_time). User: "I think it's an issue with the toy and not the script." */
+let ratePlaying = 0, rateT0 = 0, rateAnim = 0, rateLast = -1, rtGateOk = false;
+const RT_VIB = [1, 2, 3, 4, 5, 6, 8, 10], RT_STR = [1, 1.5, 2, 2.5, 3, 4];
+/** a stroker's fastest full strokes a second under its speed limit, over its range (engine FULL_STROKE_SPEED = 650) */
+function strokeCapRate() { const t = tset(); return (t.speed_limit ?? .8) * 650 / (2 * Math.max(5, (t.stroke_max ?? 95) - (t.stroke_min ?? 5))); }
+/** play a speed (0 = stop): the toy, and the square and strip (vibrator) or the rail (stroker) */
+function rateStart(v) {
+    const stroke = toyKind() === 'stroke';
+    if (v && stroke && !rtGateOk) return;   // (1.3.12) never past the gate
+    ratePlaying = v; rateT0 = performance.now(); rateLast = -1;
+    if (v) invoke('rate_test_start', { perS: v }); else invoke('calib_stop');
+    if (stroke) {
+        cancelAnimationFrame(rateAnim);
+        const knob = $('#rt-knob');
+        if (v) { const step = () => {
+                if (!ratePlaying) return;
+                const ph = ((performance.now() - rateT0) / 1000 * ratePlaying) % 1, up = ph < .5 ? ph * 2 : 2 - ph * 2;   // 0 bottom … 1 top
+                knob.style.top = `calc(${(1 - up).toFixed(4)} * (100% - 34px) + 6px)`;
+                rateAnim = requestAnimationFrame(step);
+            }; rateAnim = requestAnimationFrame(step); }
+        renderRate(); return;
+    }
+    $('#rt-strip').innerHTML = v ? Array.from({ length: v }, (_, i) => `<s style="left:${(i + .5) / v * 100}%"></s>`).join('') + '<i class="head"></i>' : '';
+    cancelAnimationFrame(rateAnim);
+    if (v) { const beat = $('#rt-beat'), head = $('#rt-strip .head'), hits = [...$$('#rt-strip s')];
+        const step = () => {
+            if (!ratePlaying) return;
+            const t = (performance.now() - rateT0) / 1000, ph = t % 1, k = Math.floor(t * ratePlaying);
+            if (k !== rateLast) { rateLast = k; beat.classList.add('hit'); setTimeout(() => beat.classList.remove('hit'), 25); }
+            head.style.left = ph * 100 + '%'; hits.forEach((h, i) => h.classList.toggle('lit', (i + .5) / ratePlaying <= ph));
+            rateAnim = requestAnimationFrame(step);
+        };
+        rateAnim = requestAnimationFrame(step); }
+    renderRate();
+}
+/** the sync & speed test's tabs (1.3.6) – switching stops whatever plays */
+function calibTab(t) {
+    calibStop(); if (ratePlaying) rateStart(0);
+    const speed = t === 'speed', stroke = toyKind() === 'stroke';
+    rtGateOk = false;   // (1.3.12) the gate asks again every time
+    if (speed) {
+        $$('#cb-speed .rt-vib').forEach(e => e.classList.toggle('hidden', stroke));
+        $$('#cb-speed .rt-str').forEach(e => e.classList.toggle('hidden', !stroke));
+        $('#rt-warn').classList.add('hidden');
+        const cap = stroke ? strokeCapRate() : 99;
+        $('#rt-play').innerHTML = (stroke ? RT_STR : RT_VIB).map(r => `<button data-v="${r}"${r > cap + 1e-6 ? ' disabled title="Faster than your speed limit allows over your range (Settings → Toys)"' : ''}>${r}</button>`).join('');
+        $('#rt-play-n').textContent = stroke ? 'full strokes a second' : 'click one – the toy plays it';
+        $('#rt-check').classList.remove('on'); $('#rt-go').disabled = true;
+        $('#rt-gate').classList.toggle('hidden', !stroke);
+    }
+    $$('#cb-tabs [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === (speed ? 'speed' : 'timing')));
+    $('#cb-timing').classList.toggle('hidden', speed); $('#cb-speed').classList.toggle('hidden', !speed);
+    if (speed) renderRate();
+}
+function openRate() { openCalib(); calibTab('speed'); }
+/** closing the window: the faster-sending try goes back to what's saved */
+function closeRate() { if (ratePlaying) rateStart(0); invoke('toy_fast_test', { on: null }); }
+function renderRate() {
+    const m = tset().max_rate || 0;
+    $$('#rt-play button').forEach(b => { const v = +b.dataset.v; b.classList.toggle('on', v === ratePlaying); b.classList.toggle('top', v === m); });
+    $('#rt-big').firstChild.textContent = ratePlaying || '–';
+    const stroke = toyKind() === 'stroke';
+    $('#rt-big-s').textContent = ratePlaying ? `${stroke ? 'strokes' : 'hits'} a second · playing` : 'click a speed';
+    $('#rt-warn').classList.toggle('hidden', !(stroke && ratePlaying));
+    $('#rt-save').disabled = !ratePlaying;
+    $('#rt-save').textContent = ratePlaying ? `Save ${ratePlaying} as my top speed` : 'Save as my top speed';
+    $('#rt-top').textContent = m ? `${m} a second` : 'not set';
+    $('#rt-clear').classList.toggle('hidden', !m);
+    $$('#rt-send button').forEach(b => b.classList.toggle('on', (b.dataset.v === '1') === !!tset().fast_send));
+    $('#rt-stop').disabled = !ratePlaying;
+}
 function openCalib() {
     if (toy?.state !== 'connected') { toast('Connect a toy first.'); return; }
     const stroke = toyKind() === 'stroke';
-    $('#cb-title').textContent = `Sync test · ${shortName(toyName())}`;
+    $('#cb-title').textContent = `Sync & speed test · ${shortName(toyName())}`;   // (1.3.12: strokers get the speed tab too)
     $('#cb-beat').classList.toggle('hidden', stroke);
     $('#cb-rail').classList.toggle('hidden', !stroke);
     $('#cb-how').innerHTML = stroke
-        ? `The marker reaches the <b>top or bottom</b> exactly on every beat (with a click). ${esc(shortName(toyName()))} should arrive at the same moment.<br>Toy late → move the timing to the left (more −). Toy early → to the right.`
+        ? `The marker reaches the <b>top or bottom</b> exactly on every beat (with a click). ${esc(shortName(toyName()))} should arrive at the same moment.<br>Toy late → move the timing to the left (more −). Toy early → to the right.<br><b>Fine with the toy on</b> – it stays inside your range and never goes past your speed limit.`
         : `The square flashes and clicks on every beat. ${esc(shortName(toyName()))} gives a <b>short pulse</b> – it should land exactly then.<br>Pulse late → move the timing to the left (more −). Pulse early → to the right.`;
     renderCalib();
+    calibTab('timing');   // (1.3.6) always opens on Timing
     $('#calib').classList.add('on');
 }
 function renderCalib() {
@@ -1855,7 +2589,7 @@ function setLatency(v) {
 }
 function calibStop() { if (calibOn) { calibOn = false; invoke('calib_stop'); } renderCalib(); }
 function bindCalib() {
-    $('#cb-close').onclick = () => { calibStop(); $('#calib').classList.remove('on'); };
+    $('#cb-close').onclick = () => { calibStop(); closeRate(); $('#calib').classList.remove('on'); };
     $('#calib').addEventListener('mousedown', e => { if (e.target.id === 'calib') $('#cb-close').click(); });
     $$('#cb-steps button, .cb-steps button').forEach(b => b.onclick = () => setLatency((tset().latency_ms ?? 0) + +b.dataset.d));
     $('#cb-rng').addEventListener('input', e => setLatency(+e.target.value));
@@ -1893,12 +2627,34 @@ function bindCalib() {
 
 // ------------------------------------------------------------------ 03 steamybeat: player
 const video = () => $('#video');
+/** 1.4.1 – scrubbing keeps up (user: "the video playback is lagging behind the timeline scrubbing. It needs to keep up"):
+ *  every move set currentTime again, and each new seek threw away the one still decoding – the picture only came once
+ *  you stopped. Now one seek at a time: a position asked for while one runs waits (only the newest), and goes as soon
+ *  as the picture is there – the frames follow the drag. Reading currentTime gives the newest position at once, so the
+ *  timelines stay where the mouse is. For the one player everything shares (steamyedit, steamygen, steamy4k). */
+function smoothSeek(v) {
+    if (!v || v._smooth) return; v._smooth = true;
+    const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+    let want = null;
+    v.addEventListener('seeked', () => { if (want != null) { const t = want; want = null; d.set.call(v, t); } });
+    for (const ev of ['emptied', 'loadstart']) v.addEventListener(ev, () => { want = null; });
+    Object.defineProperty(v, 'currentTime', {
+        configurable: true,
+        get() { return want ?? d.get.call(v); },
+        set(t) { if (v.seeking) want = t; else { want = null; d.set.call(v, t); } },
+    });
+}
 let syncIv = null, loopA = null, loopB = null;
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
-const FACTORY_FINE = { offset_ms: 0, stroke_min: null, stroke_max: null, speed_limit: null, strength: .8, curve: 'linear', smoothing: .25, invert: false, follow: 'line', speed_fit: true, fill_range: false, base_level: 0, pulse: 0, min_move: 6, skip_holds: true, hold_secs: 3, stroke_shape: 'straight', quiet_below: 0 };
+// (1.2.0: the user's first-time defaults – strength 100 %, smoothing off; were 80 % and light)
+const FACTORY_FINE = { offset_ms: 0, stroke_min: null, stroke_max: null, speed_limit: null, strength: 1, curve: 'linear', smoothing: 0, invert: false, follow: 'line', speed_fit: true, fill_range: false, base_level: 0, pulse: 0, min_move: 6, skip_holds: true, hold_secs: 3, stroke_shape: 'straight', quiet_below: 0, contrast: 0 };
 /** The active toy's fine-tune (saved per toy, used for every video). */
-function toyFine() { return { ...FACTORY_FINE, ...(tset().fine || {}), offset_ms: 0 }; }
+// 1.4.6 (user: "Let me choose in the setup if i want to reset the side bar settings for every new video. (should be enabled
+// by default, but changable in settings.)") – on: every new video starts with the default feel and a change in the sidebar
+// is for this video only; off: a change is kept for the toy, for all videos (as before)
+const resetFeel = () => S?.playback?.reset_feel !== false;
+function toyFine() { return { ...FACTORY_FINE, ...(resetFeel() ? {} : (tset().fine || {})), offset_ms: 0 }; }
 function defaults() { return toyFine(); }
 
 /** The version of a style for this toy kind. It has one: that one. A stroker and only a vibrator version: a big warning
@@ -1935,12 +2691,12 @@ function pickVersion(style, kind) {
     });
 }
 /** Unsaved steamyscript changes? Ask first: Save / Don't save / Cancel. Resolves true = go ahead. */
-async function confirmLeaveAuto() {
+async function confirmLeaveAuto(why = 'open') {
     // an unsaved edit in steamyedit first
     if (typeof edConfirmLeave === 'function' && !(await edConfirmLeave())) return false;
     // the steamyscript saves itself: a change still waiting is saved right now, nothing to ask
     if (cur?.auto && cur.dirty && cur.autoPath) { await autoSave(false, true); return true; }
-    if (auFlow && cur?.auto) return askStopMaking();
+    if (auFlow && cur?.auto) return askStopMaking(why);
     if (!cur?.auto || !cur.dirty) return true;
     return new Promise(resolve => {
         const box = $('#unsaved'), c = cur;
@@ -1960,8 +2716,25 @@ async function confirmLeaveAuto() {
     });
 }
 
+/** Where the player reads a video from. A short clip (up to a minute – loops, PMV snippets) is read into memory once
+ *  and played from there: from steamytoy's file server the player read the start again on every repeat, and the loop
+ *  had a short gap in picture and sound (0.28.22, user: "the gap happens in steamy, not the video itself").
+ *  Longer videos (and anything that can't be read) stream from the file as before. */
+let memSrcUrl = null;
+async function videoSrc(info) {
+    if (memSrcUrl) { URL.revokeObjectURL(memSrcUrl); memSrcUrl = null; }
+    const src = fileSrc(info.video_path), d = info.duration || 0, size = info.size || 0;
+    const small = size > 0 && ((d > 0 && d <= 60 && size <= 300e6) || (d <= 0 && size <= 40e6));
+    if (!small || !T) return src;
+    try {
+        const r = await fetch(src);
+        if (!r.ok) return src;
+        memSrcUrl = URL.createObjectURL(await r.blob());
+        return memSrcUrl;
+    } catch (_) { return src; }
+}
 async function openVideo(arg) {
-    if (!(await confirmLeaveAuto())) return;
+    if (!(await confirmLeaveAuto())) return false;
     try {
         const v = video();
         // close the old video FIRST – closing after loading would throw away the new script
@@ -1973,10 +2746,16 @@ async function openVideo(arg) {
         }
         const o = await invoke('open_video', { id: arg.id ?? null, path: arg.path ?? null, kind: wantedKind() });
         cur = o;
+        if (resetFeel()) cur.settings = { ...toyFine(), offset_ms: o.settings?.offset_ms || 0 };   // (1.4.6) a fresh feel – its own timing stays
+        // 1.3.0: a new video starts with steamygen's sidebar at its top – now, and once more after it's drawn
+        { const fs = $('#fun-studio'); if (fs) { fs.scrollTop = 0; requestAnimationFrame(() => requestAnimationFrame(() => { fs.scrollTop = 0; })); setTimeout(() => { if (cur === o) fs.scrollTop = 0; }, 400); } }
         loopA = loopB = null; $('#abmark').classList.add('hidden'); $('#pl-loop').classList.remove('on');
-        v.src = fileSrc(o.info.video_path);
+        v.src = await videoSrc(o.info);
+        if (cur !== o) return false;   // (another video was opened while this one was read)
+        if (resetFeel()) sendParams(true);
         // Continue watching: start where it stopped · queue / surprise me: start playing right away
-        const startAt = arg.resume ? (lib.find(r => r.id === o.info.id)?.last_pos || 0) : 0;
+        // (at: a given spot – e.g. reopened after its steamyscript was deleted in steamylib; 0.28.20: it was ignored)
+        const startAt = arg.at ?? (arg.resume ? (lib.find(r => r.id === o.info.id)?.last_pos || 0) : 0);
         if (startAt > 0 || arg.autoplay) v.addEventListener('loadedmetadata', () => {
             if (startAt > 0) v.currentTime = startAt;
             if (arg.autoplay) v.play().catch(() => {});
@@ -1987,6 +2766,7 @@ async function openVideo(arg) {
         $('#nowplaying').innerHTML = `<span class="dim">Now playing</span>&nbsp; ${esc(o.info.name)}`;
         $('#np-fav').classList.toggle('on', !!o.fav);
         renderScriptInfo(); renderFine();
+        syncGenMode(o);   // (0.30.0: Pro's own steamyscripts open in Pro, everything else in Classic)
         if (!arg.stay) show('fun');   // (stay: reopened in the background – e.g. its steamyscript deleted in steamylib)
         if (o.error) toast(o.error, 5000);
         const row = lib.find(r => r.id === o.info.id); if (row) { row.plays++; }
@@ -1995,6 +2775,7 @@ async function openVideo(arg) {
         cur.savedAuto = o.auto ? { ...o.auto } : null; cur.openAuto = cur.savedAuto ? { ...cur.savedAuto } : null;
         cur.autoKind = o.auto_kind || ''; cur.autoVersions = o.auto_versions || [];
         cur.realPath = o.real_path || null; cur.choice = o.choice || ''; cur.filled = null; cur.realPoints = null;
+        cur.playing = o.playing || ''; cur.alts = o.alts || [];   // (1.3.18) the quick swap
         cur.bandDb = savedBands(o.auto);
         cur.dirty = false;
         auFlow = null; auStatus('');                       // nothing left over from the last video
@@ -2006,25 +2787,35 @@ async function openVideo(arg) {
             if (v.duration) go(); else v.addEventListener('loadedmetadata', go, { once: true });
         }
         if (tmOn && !tmRaf) tmRaf = requestAnimationFrame(tmDraw);
-    } catch (e) { fail(e); }
+        return true;
+    } catch (e) { fail(e); return false; }
 }
 // ------------------------------------------------------------------ steamyscript (built from the audio)
 // new steamyscripts follow the music's beat and its drops ("On the beat", rhythm.rs); without a steady beat
 // steamytoy falls back to following the sound by itself
-const AUTO_DEFAULTS = { sensitivity: .5, density: .5, depth: 1, floor: 0, evenness: .3, freq_lo: 20, freq_hi: 200, shape: 'rhythm' };
+// (1.2.0, the user's first-time defaults: Dynamics 100 %, Detail "every kick, fast rolls", Quiet sounds "all count")
+const AUTO_DEFAULTS = { sensitivity: 1, density: 1, depth: 1, floor: 0, evenness: 0, freq_lo: 20, freq_hi: 200, shape: 'rhythm' };
 // a stroker wants clear up-and-down moves: one stroke per beat, full height, steadier heights
-const AUTO_DEFAULTS_STROKE = { sensitivity: .5, density: .5, depth: 1, floor: 0, evenness: .55, freq_lo: 20, freq_hi: 200, shape: 'rhythm' };
-const autoDefaults = kind => {
+// (1.3.4, learned from the user's 71 handmade funscripts – analysis\learning-stage1.md: Detail 0.75 brought the stroker
+// version closer to what people script – Classic's music scripts strong/calm 0.38 → 0.46, Pro's clips timing 0.84 → 0.80
+// of chance, the clips that were already close unchanged)
+const AUTO_DEFAULTS_STROKE = { sensitivity: .5, density: .75, depth: 1, floor: 0, evenness: .55, freq_lo: 20, freq_hi: 200, shape: 'rhythm' };
+const autoDefaults = kind => autoDefaultsFor(kind, $('#v-fun')?.dataset.kind === 'gen', cur?.info);   // steamytoy Pro: steamygen
+/** (1.3.25) the start settings for any video – steamylib's queue makes Classic or Pro for videos that aren't open */
+const autoDefaultsFor = (kind, pro, info) => {
     const toy = kind === 'stroke' || kind === 'vibrate' ? kind : '';
     const mine = defaultStyleFor(toy);          // your own default style for this kind of toy, if you set one
     const mv = styleVer(mine, toy);
-    if (mv) return { ...mv, toy };
-    return { ...(kind === 'stroke' ? AUTO_DEFAULTS_STROKE : AUTO_DEFAULTS), toy, auto_recipe: 'auto' };
+    const engine = pro ? 'gen' : '';
+    // steamygen: the bodies lock onto the beat, the balance from the video's folder / tags
+    const genSet = engine === 'gen' ? { beat_lock: true, beat_ai: true, gen_balance: genBalanceFor(info) } : {};
+    if (mv) return { ...mv, toy, engine, ...genSet };
+    return { ...(kind === 'stroke' ? AUTO_DEFAULTS_STROKE : AUTO_DEFAULTS), toy, auto_recipe: engine === '' ? 'auto' : '', engine, ...genSet };
 };
 // ---- your own styles (S.auto_styles) – saved settings under a name, shareable as one .steamystyle file
 // ---- the steamyscript's finer settings (0.24.0): song parts, groove, hit shape, layers – defaults play as before
 const AP_DEF = { mix_groove: 1, mix_build: 1, mix_drop: 1, mix_break: 1, spd_groove: 1, spd_build: 1, spd_drop: 1, build_ramp: .5, drop_impact: 'hit', breaks: 'auto',
-    progression: 0, rest_min: 0, accent: 0, push_ms: 0, fills: 0, variety: 0, cut_accent: .6, hit_soft: 0, tail: .5, stroke_tilt: 0, short_fast: 0, layers: false, layer_kick: 1, layer_snare: .5, layer_voice: 0 };
+    progression: 0, rest_min: 0, accent: 0, push_ms: 0, fills: 0, variety: 0, cut_accent: 0, hit_soft: 0, tail: .5, stroke_tilt: 0, short_fast: 0, layers: false, layer_kick: 1, layer_snare: .5, layer_voice: 0 };
 const AP_RANGE = { mix_groove: [0, 1.5], mix_build: [0, 1.5], mix_drop: [0, 1.5], mix_break: [0, 1.5], build_ramp: [0, 1], progression: [0, 1], accent: [0, 1], push_ms: [-40, 40],
     variety: [0, 1], cut_accent: [0, 1], hit_soft: [0, 1], tail: [0, 1], stroke_tilt: [-1, 1], layer_kick: [0, 1], layer_snare: [0, 1], layer_voice: [0, 1] };
 const apGet = (p, k) => p?.[k] ?? AP_DEF[k];
@@ -2089,40 +2880,912 @@ function drawOver(p) {
 // ------------------------------------------------------------------ the cuts in the picture (0.27.0)
 // PMVs cut on the beat. steamytoy plays the video once, hidden and fast (4×, muted), compares tiny frames and keeps the
 // hard cuts; the beats on them are accented (Groove → Feel the cuts). Once per video, in the background.
-// ------------------------------------------------------------------ the steamyscript card's first words (0.28.0)
 function renderKind() {
     const st = $('#fun-studio'); if (!st) return;
+    const gen = isPro();   // steamytoy Pro: 04 is steamygen
+    st.classList.toggle('k-gen', gen);
     // the first time on a video: what a steamyscript is
     const ask = !cur?.auto && !cur?.script;
     if (ask) {
         $('#au-make-t').textContent = `Make a ${scriptWord()} ${KIND_FOR[wantedKind()] || ''}`;
-        const txt = $('#au-ask > span'); if (txt) txt.innerHTML = 'steamytoy can write a <em>steamyscript</em> for it from the music: it finds the tempo, the build-ups, the breaks and the drops and turns them into moves – in a few seconds, saved next to the video. You can tune it while it plays.';
-        const noai = $('#au-ask .au-noai'); if (noai) noai.textContent = 'No AI: plain sound analysis, done on your PC. Nothing is uploaded.';
+        const txt = $('#au-ask > span'); if (txt) txt.innerHTML = gen
+            ? "steamygen writes a <em>steamyproscript</em> for it: <b>the music</b> where the picture has no rhythm of its own – dancing, teasing, fast cuts – and <b>the bodies</b> where they clearly move. Where she moves to the song, her swings land on its beat."
+            : (proHidden() ? '' : '<b>Classic</b> works best with <b>music videos</b> (PMVs) – for normal videos, try the <b>Pro</b> tab. ') + 'steamytoy can write a <em>steamyscript</em> for it from the music: it finds the tempo, the build-ups, the breaks and the drops and turns them into moves – in a few seconds, saved next to the video. You can tune it while it plays.';
+        const noai = $('#au-ask .au-noai'); if (noai) noai.textContent = gen ? 'A local AI watches the video – on your PC. Nothing is uploaded.' : 'No AI: plain sound analysis, done on your PC. Nothing is uploaded.';
     }
     const why = $('#gr-why');
     if (why) {
         const fromTab = cur?.info && !cur.auto && !cur.script;
-        why.classList.toggle('hidden', !fromTab);
+        why.classList.toggle('hidden', !fromTab || gen);
         if (fromTab) why.innerHTML = '♪ steamyscripts work best with <b>PMVs</b> and other music videos – the script follows the beat.';
     }
+    if (gen) renderGen(cur?.auto);
 }
+// ---------------------------------------------------------------- steamytoy Pro: steamygen (one tab)
+const LEAD_COL = { m: [255, 61, 242], a: [255, 181, 71] };
+/** a part of the who-leads lane as it plays: [from, to, AI's pick, bodies' share 0…1] → its share, the kind it shows
+ *  (m / a / g, or x = both mixed by the Balance slider), its colour and its label */
+function leadMix(l) {
+    const w = l[3] ?? (l[2] === 'm' ? 0 : 1);
+    const k = w <= .001 ? 'm' : w >= .999 ? (l[2] === 'm' ? 'a' : l[2]) : 'x';
+    const col = LEAD_COL.m.map((c, i) => Math.round(c + (LEAD_COL.a[i] - c) * w));
+    const pc = Math.round(w * 100);
+    const label = k === 'x' ? `♪ ${100 - pc} % · 〰 ${pc} %` : k === 'm' ? '♪ music' : k === 'a' ? '〰 bodies' : '⟲ both';
+    return { w, k, col, label, ic: k === 'm' ? '♪' : k === 'a' ? '〰' : k === 'g' ? '⟲' : '♪〰' };
+}
+/** a horizontal gradient: each part in its leader's colour (both = pink → amber across the part) */
+function leadGrad(g, leads, X, w, alpha) {
+    const gr = g.createLinearGradient(0, 0, w, 0), rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+    let any = false;
+    for (const l of leads) {
+        const [a, b] = l, mx = leadMix(l);
+        const x0 = X(a) / w, x1 = X(b) / w;
+        if (x1 < 0 || x0 > 1) continue;
+        const f0 = Math.min(1, Math.max(0, x0)), f1 = Math.min(1, Math.max(0, x1));
+        gr.addColorStop(f0, rgba(mx.k === 'g' ? LEAD_COL.m : mx.col, alpha));
+        gr.addColorStop(Math.max(f0, f1 - .0001), rgba(mx.k === 'g' ? LEAD_COL.a : mx.col, alpha));
+        any = true;
+    }
+    return any ? gr : rgba(LEAD_COL.m, alpha);
+}
+/** the parts' names: the scene the AI saw most in it (JoyCaption), else what leads */
+function leadName(p, a, b, k) {
+    const act = partInfo(p, a, b).act;
+    return act ? (ACT_NAME[act] || act) : k === 'm' ? 'the music' : 'the bodies';
+}
+/** what the AI saw in a part (from … to ms): its scene and clothing (the longest-running), the body parts on screen for
+ *  a quarter of it or more – from the per-clip looks (each clip counts by how long it runs in the part), else per second */
+function partInfo(p, a, b) {
+    const act = {}, wear = {}, parts = {};
+    const add = (tok, d) => (tok || '').split('+').forEach(q => {
+        if (q[0] === '#') act[q.slice(1)] = (act[q.slice(1)] || 0) + d;
+        else if (q[0] === '~') wear[q.slice(1)] = (wear[q.slice(1)] || 0) + d;
+        else if (PART_W[q]) parts[q] = (parts[q] || 0) + d;
+    });
+    const clips = (p?.ai_clips || []).filter(c => Math.min(c[1], b) - Math.max(c[0], a) > 0);
+    if (clips.length) clips.forEach(c => add(c[2], Math.min(c[1], b) - Math.max(c[0], a)));
+    else for (let s = Math.floor(a / 1000); s < Math.ceil(b / 1000); s++) add(p?.ai_seen?.[s], 1000);
+    const top = o => Object.entries(o).sort((x, y) => y[1] - x[1])[0]?.[0];
+    return { act: top(act), wear: top(wear), parts: Object.entries(parts).filter(([, d]) => d >= (b - a) * .25).map(([k]) => k).sort((x, y) => PART_W[y] - PART_W[x]) };
+}
+/** who leads, on top of the script view: pink = the music, amber = the bodies, both = locked onto the beat */
+function drawLeadLane(g, p, leads, X, w, dpr, from, to) {
+    g.font = `600 ${9.5 * dpr}px Inter, Segoe UI, sans-serif`;
+    for (const l of leads) {
+        const [a, b, k] = l, mx = leadMix(l);
+        const x0 = Math.max(0, X(a)), x1 = Math.min(w, X(b));
+        if (x1 <= 0 || x0 >= w) continue;
+        g.fillStyle = mx.k === 'g' ? (() => { const gr = g.createLinearGradient(x0, 0, x1, 0); gr.addColorStop(0, 'rgba(255,61,242,.32)'); gr.addColorStop(1, 'rgba(255,181,71,.32)'); return gr; })() : `rgba(${mx.col.join(',')},.28)`;
+        g.fillRect(x0, 2 * dpr, x1 - x0 - dpr, 13 * dpr);
+        if (x1 - x0 > 56 * dpr) { g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText(`${mx.k === 'x' ? mx.label : mx.ic} ${leadName(p, a, b, k)}`, x0 + 5 * dpr, 12 * dpr); }
+    }
+    if (p?.ai_seen?.length) drawStoryLane(g, { scenes: [], reveals: grindStory(p).reveals, turns: [] }, X, w, dpr, from, to);
+}
+/** the badge on the video: who leads right now */
+let genBadgeTxt = '';
+function genBadge() {
+    const el = $('#gen-badge'); if (!el) return;
+    const leads = $('#v-fun').dataset.kind === 'gen' && cur?.auto?.engine === 'gen' ? cur.autoMap?.leads : null;
+    let html = '';
+    if (leads?.length) {
+        const t = video().currentTime * 1000, l = leads.find(x => t >= x[0] && t < x[1]) || leads[leads.length - 1];
+        const bpm = (cur.autoMap?.tempos || []).find(x => t / 1000 >= x[0] && t / 1000 < x[1])?.[2];
+        const beat = bpm ? ` · ${Math.round(bpm)} BPM` : '';
+        const mx = leadMix(l);
+        html = mx.k === 'x' ? `now: <b class="g">${mx.label}</b>${beat}` : mx.k === 'm' ? `now: <b class="m">♪ the music</b>${beat}` : mx.k === 'g' ? `now: <b class="g">⟲ the bodies</b> · on the beat${beat}` : `now: <b class="a">〰 the bodies</b>`;
+    }
+    // (1.0.5: never on the video – user: "where is there stuff on the screen again on the right?"; the lane over the script view says it)
+    html = '';
+    if (html !== genBadgeTxt) { genBadgeTxt = html; el.innerHTML = html; el.classList.toggle('hidden', !html); }
+}
+/** steamygen's cards: the balance, the lock, the parts of this video */
+function renderGen(p) {
+    if (!$('#gn-bal')) return;
+    const bal = p?.gen_balance ?? .5;
+    setRange($('#gn-bal'), Math.round(bal * 100));
+    $('#gn-bal-v').textContent = bal <= .02 ? 'all the music' : bal >= .98 ? 'all the bodies' : Math.abs(bal - .5) <= .02 ? 'as the AI picked' : bal < .5 ? `music fades in · ${Math.round((.5 - bal) * 200)} %` : `bodies fade in · ${Math.round((bal - .5) * 200)} %`;
+    $('#gn-lock').classList.toggle('s-on', p?.beat_lock !== false);
+    $('#gn-beatai').classList.toggle('s-on', !!p?.beat_ai);
+    const nb = p?.ext_beats?.length || 0;
+    $('#gn-how-h').textContent = (p?.beat_ai ? (nb ? `Beat This! found ${nb} beats – they set the music's beat. ` : 'Beat This! listens next time it\'s made. ') : '')
+        + 'In the middle every part plays what the AI picked (action → the bodies, dancing, teasing and fast cuts → the beat). Slide left and the music fades in over the bodies\' parts, right and the bodies over the music\'s – a crossfade, both play in between.';
+    const leads = cur?.autoMap?.leads || [];
+    $('#fun-studio')?.classList.toggle('no-music', !!cur?.auto && leads.length > 0 && !leads.some(l => leadMix(l).w < 1));
+    // how much of the video each plays (a crossfaded part counts by its share)
+    const mus = leads.reduce((s, l) => s + (1 - leadMix(l).w) * (l[1] - l[0]) / 1000, 0), bod = leads.reduce((s, l) => s + leadMix(l).w * (l[1] - l[0]) / 1000, 0);
+    $('#tab-gnhow-s').textContent = leads.length ? `♪ ${fmt(mus)} · 〰 ${fmt(bod)}` : '';
+    $('#tab-gnparts-s').textContent = leads.length ? `${leads.length} part${leads.length === 1 ? '' : 's'}` : '';
+    const t = video().currentTime * 1000;
+    $('#gn-list').innerHTML = leads.length ? leads.map(l => { const [a, b, k] = l, mx = leadMix(l); return `<button data-t="${a}" class="${t >= a && t < b ? 'cur' : ''}"><span class="tm">${fmt(a / 1000)}</span><span class="ic">${mx.ic}</span><span>${esc(leadName(p, a, b, k))}</span><span class="gn-src ${mx.k}">${mx.label}</span></button>`; }).join('')
+        : `<span class="hint">${p ? 'Make it again – the parts show here.' : 'Make a steamyproscript – its parts show here: which follow the music, which the bodies.'}</span>`;
+    $$('#gn-list [data-t]').forEach(x => x.onclick = () => { video().currentTime = +x.dataset.t / 1000 + .05; renderGen(cur?.auto); });
+}
+setInterval(() => { if ($('#v-fun')?.dataset.kind === 'gen' && cur?.auto?.engine === 'gen' && !$('#gn-list')?.closest('.pcard')?.classList.contains('folded')) { const on = $('#gn-list .cur'), t = video().currentTime * 1000, l = (cur.autoMap?.leads || []).findIndex(x => t >= x[0] && t < x[1]); if (l >= 0 && $$('#gn-list [data-t]')[l] !== on) renderGen(cur.auto); } }, 700);
+function bindGrind(P) {
+    $('#gn-bal').addEventListener('input', e => { if (!P()) return; P().gen_balance = Math.round(+e.target.value) / 100; renderGen(P()); autoTune(); });
+    $('#gn-lock').onclick = e => { e.preventDefault(); if (!P()) return; P().beat_lock = P().beat_lock === false; renderGen(P()); autoTune(); };
+    $('#gn-beatai').onclick = e => { e.preventDefault(); if (!P()) return; P().beat_ai = !P().beat_ai; renderGen(P()); autoTune(); };
+}
+// ---------------------------------------------------------------- steamytoy Pro: the AI's eyes
+const AI_COL = { penis: '#39f3ff', vagina: '#ff3d8c', ass: '#ffb547', anus: '#ff6a3d', breasts: '#b58cff' };
+/** the video's current frame, letterboxed to 320×320 RGB, as base64 – what the model wants */
+function aiFrame(v, ng) {
+    const vw = v.videoWidth || 16, vh = v.videoHeight || 9, k = 320 / Math.max(vw, vh), w = vw * k, h = vh * k;
+    ng.fillStyle = '#727272'; ng.fillRect(0, 0, 320, 320);
+    ng.drawImage(v, (320 - w) / 2, (320 - h) / 2, w, h);
+    const d = ng.getImageData(0, 0, 320, 320).data, rgb = new Uint8Array(320 * 320 * 3);
+    for (let i = 0, j = 0; i < d.length; i += 4) { rgb[j++] = d[i]; rgb[j++] = d[i + 1]; rgb[j++] = d[i + 2]; }
+    let bin = ''; for (let i = 0; i < rgb.length; i += 0x8000) bin += String.fromCharCode.apply(null, rgb.subarray(i, i + 0x8000));
+    return btoa(bin);
+}
+/** boxes from the model (0 … 1 of the 320 square) → one box around them all, in video pixels */
+function aiToVideo(found, v) {
+    const vw = v.videoWidth || 16, vh = v.videoHeight || 9, k = 320 / Math.max(vw, vh), ox = (320 - vw * k) / 2, oy = (320 - vh * k) / 2;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const f of found) {
+        x0 = Math.min(x0, (f.x0 * 320 - ox) / k); y0 = Math.min(y0, (f.y0 * 320 - oy) / k);
+        x1 = Math.max(x1, (f.x1 * 320 - ox) / k); y1 = Math.max(y1, (f.y1 * 320 - oy) / k);
+    }
+    x0 = clamp(x0, 0, vw); x1 = clamp(x1, 0, vw); y0 = clamp(y0, 0, vh); y1 = clamp(y1, 0, vh);
+    return { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) };
+}
+const boxOverlap = (a, b) => {
+    const w = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)), h = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    return w * h / Math.max(1, a.w * a.h + b.w * b.h - w * h);
+};
+/** brightness per row and per column of a small picture (mean taken away) */
+function rowColProfiles(d, n) {
+    const rows = new Float32Array(n), cols = new Float32Array(n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = (y * n + x) * 4, l = d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11; rows[y] += l; cols[x] += l; }
+    for (const a of [rows, cols]) { let m = 0; for (const x of a) m += x; m /= n; for (let i = 0; i < n; i++) a[i] -= m; }
+    return { rows, cols };
+}
+/** how far profile b moved against a (in samples, with a part of a sample) */
+function profShift(a, b) {
+    const R = 10, n = a.length, err = [];
+    for (let s = -R; s <= R; s++) { let e = 0, c = 0; for (let i = Math.max(0, s); i < Math.min(n, n + s); i++) { e += Math.abs(b[i] - a[i - s]); c++; } err.push(e / c); }
+    let k = 0; for (let i = 1; i < err.length; i++) if (err[i] < err[k]) k = i;
+    let off = 0; if (k > 0 && k < err.length - 1) { const dd = err[k - 1] - 2 * err[k] + err[k + 1]; if (dd > 0) off = .5 * (err[k - 1] - err[k + 1]) / dd; }
+    return k - R + off;
+}
+/** the tracked moves → the bodies' back-and-forth, 20 per second, + = in (the quicker way – a thrust in is faster than the pull out) */
+function thrustFrom(moves, durMs, cuts) {
+    if (moves.length < 40 || !durMs) return [0];
+    const nb = Math.ceil(durMs / 50), vx = new Float64Array(nb), vy = new Float64Array(nb);
+    const cutBins = new Set(); for (const t of cuts || []) { const b = Math.floor(t / 50); cutBins.add(b - 1); cutBins.add(b); cutBins.add(b + 1); }
+    for (const [t, dx, dy] of moves) { const b = Math.min(nb - 1, Math.floor(t / 50)); if (!cutBins.has(b)) { vx[b] += dx; vy[b] += dy; } }
+    // position = the moves added up; minus its 1.2 s average = only the back-and-forth (no pans, no drift)
+    const hp = vel => {
+        const pos = new Float64Array(nb); let s = 0; for (let i = 0; i < nb; i++) { s += vel[i]; pos[i] = s; }
+        const pre = new Float64Array(nb + 1); for (let i = 0; i < nb; i++) pre[i + 1] = pre[i] + pos[i];
+        return pos.map((p, i) => { const a = Math.max(0, i - 12), b = Math.min(nb, i + 12); return p - (pre[b] - pre[a]) / (b - a); });
+    };
+    const hx = hp(vx), hy = hp(vy), th = new Float64Array(nb);
+    // every 3 s: the main direction of the back-and-forth (kept pointing the same way as before)
+    let ux = 0, uy = 1;
+    for (let a = 0; a < nb; a += 60) {
+        const b = Math.min(nb, a + 60); let sxx = 0, syy = 0, sxy = 0;
+        for (let i = a; i < b; i++) { sxx += hx[i] * hx[i]; syy += hy[i] * hy[i]; sxy += hx[i] * hy[i]; }
+        const ang = .5 * Math.atan2(2 * sxy, sxx - syy); let nx = Math.cos(ang), ny = Math.sin(ang);
+        if (nx * ux + ny * uy < 0) { nx = -nx; ny = -ny; }
+        ux = nx; uy = ny;
+        for (let i = a; i < b; i++) th[i] = hx[i] * ux + hy[i] * uy;
+    }
+    let fwd = 0, back = 0;
+    for (let i = 1; i < nb; i++) { const d = th[i] - th[i - 1]; if (d > 0) fwd += d * d * d; else back -= d * d * d; }
+    const sgn = back > fwd ? -1 : 1;
+    return Array.from(th, x => Math.round(sgn * x * 1000) / 1000);
+}
+// ---------------------------------------------------------------- steamytoy Pro: steamygrind's story
+const ACT_NAME = { undress: 'Undressing', dance: 'Dancing', kiss: 'Kissing', oral: 'Blowjob', ride: 'Riding', doggy: 'Doggy', missionary: 'Missionary', hand: 'Handjob', solo: 'Masturbating', sex: 'Sex', finish: 'Finish' };
+const PART_W = { vagina: 1, penis: 1, anus: .9, ass: .75, breasts: .65 };
+const PART_NAME = { vagina: 'Vagina', penis: 'Penis', anus: 'Anus', ass: 'Ass', breasts: 'Breasts' };
+let storyCache = null;
+/** what the AI found, as a story: scenes (blocks), reveals (pins – the same rule as grind.rs), turns, what she wears */
+function grindStory(p) {
+    const seen = p.ai_seen || [];
+    if (storyCache?.src === seen) return storyCache.v;
+    const tok = s => (seen[s] || '').split('+').filter(Boolean);
+    const parts = s => tok(s).filter(x => PART_W[x]);
+    const scenes = [];
+    for (let s = 0; s < seen.length; s++) {
+        const a = tok(s).find(x => x[0] === '#')?.slice(1);
+        if (!a) continue;
+        const last = scenes[scenes.length - 1];
+        if (last && last.act === a && s - last.b <= 2) last.b = s + 1; else scenes.push({ act: a, a: s, b: s + 1 });
+    }
+    const reveals = [];
+    const onsetOf = (s, pt) => { const m = (p.ai_onset?.[s] || '').split(',').find(x => x.startsWith(pt + ':')); return m ? +m.split(':')[1] / 1000 : 0; };
+    for (let s = 2; s < seen.length; s++) {   // (1.2.0: from 2 s on, as the script – what's there from the start wasn't revealed)
+        const fresh = parts(s).filter(pt => PART_W[pt] >= .65 && ![...Array(Math.min(8, s)).keys()].some(k => parts(s - 1 - k).includes(pt)));
+        if (!fresh.length) continue;
+        const pt = fresh.sort((a, b) => PART_W[b] - PART_W[a])[0], last = reveals[reveals.length - 1];
+        // (right at a cut it's not a reveal – the same rule as the script)
+        const at = (s + onsetOf(s, pt)) * 1000;
+        if ((p.cuts || []).some(c => at >= c - 80 && at < c + 400)) continue;
+        if (last && s - last.t < 3) { if (PART_W[pt] > PART_W[last.part]) { last.part = pt; last.t = s + onsetOf(s, pt); } } else reveals.push({ t: s + onsetOf(s, pt), part: pt });
+    }
+    const turns = []; let view = 0, since = 0;
+    for (let s = 0; s < seen.length; s++) {
+        const v = tok(s).includes('@front') ? 1 : tok(s).includes('@back') ? 2 : 0;
+        if (!v || v === view) continue;
+        if (view && s - since >= 2) turns.push({ t: s, to: v === 1 ? 'Faces you again' : 'Turns around' });
+        view = v; since = s;
+    }
+    const wear = []; let wl = '';
+    for (let s = 0; s < seen.length; s++) { const x = tok(s).find(q => q[0] === '~')?.slice(1) || ''; if (x && x !== wl && (x === 'topless' || x === 'nude')) wear.push({ t: s, x }); if (x) wl = x; }
+    const moments = [
+        ...scenes.map(x => ({ t: x.a, ic: x.act === 'finish' ? '💦' : x.act === 'dance' ? '〰' : x.act === 'undress' ? '👗' : '🔥', text: ACT_NAME[x.act] || x.act, sub: x.b - x.a > 2 ? `${x.b - x.a} s` : '', kind: 'scene' })),
+        ...reveals.map(x => ({ t: x.t, ic: '💗', text: `${PART_NAME[x.part]} revealed`, sub: x.part === 'vagina' || x.part === 'penis' ? '100 % · 2.5 s' : '100 %', kind: 'reveal', strong: true })),
+        ...turns.map(x => ({ t: x.t, ic: '↻', text: x.to, sub: 'accent', kind: 'turn' })),
+        ...wear.map(x => ({ t: x.t, ic: '·', text: x.x === 'nude' ? 'Naked' : 'Topless', sub: '', kind: 'wear' })),
+    ].sort((a, b) => a.t - b.t || (a.kind === 'reveal' ? -1 : 1));
+    const v = { scenes, reveals, turns, moments };
+    storyCache = { src: seen, v };
+    return v;
+}
+/** steamytoy Pro, steamybeat (PMVs): how strong a clip plays from what the AI saw in it – the same rule as picture.rs:
+ *  nothing uncovered 0.6 · lingerie 0.75 · topless / nude 0.9 · a part 0.8 + 0.2 × its weight */
+const CLIP_PARTS = { vagina: 1, penis: 1, anus: .9, ass: .75, breasts: .65 };
+function clipLevel(tok) {
+    const t = (tok || '').split('+');
+    const w = Math.max(0, ...t.map(q => CLIP_PARTS[q] || 0));
+    if (w) return .8 + .2 * w;
+    if (t.includes('~nude') || t.includes('~topless')) return .9;
+    return t.includes('~lingerie') ? .75 : .6;
+}
+/** the clips on top of the script view: grey = nothing uncovered (plays softer), soft pink = lingerie, pink = shown;
+ *  the scene's name where it fits – then the reveal pins (they hit on the beat) */
+function drawClipLane(g, p, X, w, dpr, from, to) {
+    g.font = `600 ${9.5 * dpr}px Inter, Segoe UI, sans-serif`;
+    for (const [a, b, tok] of p.ai_clips) {
+        const x0 = Math.max(0, X(a)), x1 = Math.min(w, X(b));
+        if (x1 <= 0 || x0 >= w) continue;
+        const lv = clipLevel(tok);
+        g.fillStyle = lv <= .6 ? 'rgba(255,255,255,.07)' : lv <= .75 ? 'rgba(255,61,242,.16)' : `rgba(255,61,242,${(.24 + (lv - .8) * 1.2).toFixed(2)})`;
+        g.fillRect(x0, 2 * dpr, x1 - x0 - dpr, 13 * dpr);
+        const act = (tok || '').split('+').find(q => q[0] === '#')?.slice(1);
+        if (act && x1 - x0 > 46 * dpr) { g.fillStyle = 'rgba(255,255,255,.82)'; g.fillText(ACT_NAME[act] || act, x0 + 4 * dpr, 12 * dpr); }
+    }
+    drawStoryLane(g, { scenes: [], reveals: grindStory(p).reveals, turns: [] }, X, w, dpr, from, to);
+}
+/** the story lane on top of the script view: scene blocks, reveal pins, turn marks */
+function drawStoryLane(g, st, X, w, dpr, from, to) {
+    g.font = `600 ${9.5 * dpr}px Inter, Segoe UI, sans-serif`;
+    for (const sc of st.scenes) {
+        const x0 = Math.max(0, X(sc.a * 1000)), x1 = Math.min(w, X(sc.b * 1000));
+        if (x1 <= 0 || x0 >= w) continue;
+        g.fillStyle = sc.act === 'undress' || sc.act === 'kiss' ? 'rgba(255,255,255,.07)' : 'rgba(255,181,71,.13)';
+        g.fillRect(x0, 2 * dpr, x1 - x0 - dpr, 13 * dpr);
+        if (x1 - x0 > 50 * dpr) { g.fillStyle = sc.act === 'undress' ? 'rgba(200,197,210,.8)' : '#ffd9a0'; g.fillText(ACT_NAME[sc.act] || sc.act, x0 + 5 * dpr, 12 * dpr); }
+    }
+    const labels = svSpan <= 30000;
+    for (const r of st.reveals) {
+        const x = X(r.t * 1000); if (x < -20 || x > w + 20) continue;
+        const big = r.part === 'vagina' || r.part === 'penis';
+        g.fillStyle = '#ff3d8c'; g.beginPath(); g.arc(x, 22 * dpr, (big ? 5 : 3.8) * dpr, 0, Math.PI * 2); g.fill();
+        if (labels) { g.fillStyle = '#ff9cc4'; g.fillText(PART_NAME[r.part].toLowerCase(), x + 8 * dpr, 25.5 * dpr); }
+    }
+    for (const tn of st.turns) {
+        const x = X(tn.t * 1000); if (x < -10 || x > w + 10) continue;
+        g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.moveTo(x - 4 * dpr, 18 * dpr); g.lineTo(x + 4 * dpr, 18 * dpr); g.lineTo(x, 24 * dpr); g.closePath(); g.fill();
+    }
+}
+/** the Story tab: every scene, reveal and turn – click one to jump there */
+const WEAR_NAME = { nude: 'naked', topless: 'topless', lingerie: 'lingerie', dressed: 'dressed' };
+/** steamygen's Story: the parts of the who-leads lane – per part its scene, what she wears, what's on screen and the
+ *  reveals the script plays there (uncovered within a shot – not a cut). Click a part to jump there. */
+function renderGenStory(el, p, leads) {
+    const st = grindStory(p), t = video().currentTime, tm = t * 1000;
+    const key = 'gen:' + leads.length + ':' + leads.map(l => leadMix(l).w.toFixed(2)).join(',') + ':' + leads.findIndex(l => tm >= l[0] && tm < l[1]) + ':' + st.reveals.length;
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    const rows = leads.map(l => { const [a, b, k] = l, mx = leadMix(l);
+        const inf = partInfo(p, a, b), rv = st.reveals.filter(r => r.t * 1000 >= a && r.t * 1000 < b);
+        const name = inf.act ? (ACT_NAME[inf.act] || inf.act) : k === 'm' ? 'The music' : 'The bodies';
+        const what = [inf.wear && WEAR_NAME[inf.wear], inf.parts.length ? inf.parts.map(x => PART_NAME[x].toLowerCase()).join(', ') : (inf.wear ? '' : 'nothing uncovered')].filter(Boolean).join(' · ');
+        const reveals = rv.length ? `<span class="st-rv">💗 ${rv.map(r => `<a data-t="${r.t}">${PART_NAME[r.part].toLowerCase()} ${fmt(r.t)}</a>`).join(' · ')}</span>` : '';
+        return `<div class="st-part${tm >= a && tm < b ? ' cur' : tm >= b ? ' past' : ''}" data-t="${a / 1000}">
+            <div class="st-p1"><span class="tm">${fmt(a / 1000)}</span><span class="gn-src ${mx.k}">${mx.label}</span><b>${esc(name)}</b><span class="sm">${Math.round((b - a) / 1000)} s</span></div>
+            <div class="st-p2">${esc(what)}${reveals}</div></div>`;
+    }).join('');
+    el.innerHTML = `<div class="st-card"><h4>The video's parts<em>click to jump</em></h4><div class="b"><div class="st-parts">${rows}</div></div></div>
+        <div class="st-card"><h4>How it plays</h4><div class="b"><span class="st-hint">♪ music parts: the beat, stronger the more is shown · 〰 bodies parts: a pulse with every thrust · ⟲ both: the thrusts on the beat · 💗 a reveal (uncovered within a shot – a cut to a naked clip isn't one) → a full hit.</span></div></div>`;
+    el.querySelectorAll('[data-t]').forEach(x => x.onclick = e => { e.stopPropagation(); video().currentTime = Math.max(0, +x.dataset.t - (x.tagName === 'A' ? .5 : 0) + .05); });
+    $('#b2-s-story').textContent = `${leads.length} part${leads.length === 1 ? '' : 's'}${st.reveals.length ? ` · ${st.reveals.length} reveal${st.reveals.length === 1 ? '' : 's'}` : ''}`;
+}
+function renderStory() {
+    const el = $('#b2-story'); if (!el) return;
+    const p = cur?.auto;
+    const leads = $('#v-fun')?.dataset.kind === 'gen' && p?.engine === 'gen' ? cur.autoMap?.leads : null;
+    if (leads?.length && p?.ai_seen?.length) { renderGenStory(el, p, leads); return; }
+    if (!p?.ai_seen?.length) {
+        el.innerHTML = `<div class="st-card"><h4>The video's story</h4><div class="b"><span class="st-hint">${cur?.script ? 'This steamyscript was made without the AI. Make it again and the story shows here.' : 'Make a steamyproscript – the AI watches the whole video and its story shows here: the scenes, every reveal, when she turns.'}</span></div></div>`;
+        $('#b2-s-story').textContent = ''; return;
+    }
+    const st = grindStory(p), t = video().currentTime;
+    const key = st.moments.length + ':' + Math.floor(t);
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    const curIdx = st.moments.reduce((k, m, i) => (m.t <= t + .2 ? i : k), -1);
+    el.innerHTML = `<div class="st-card"><h4>The video's story<em>click to jump</em></h4><div class="b"><div class="st-list">${st.moments.map((m, i) =>
+        `<button class="st-li${i === curIdx ? ' cur' : i < curIdx ? ' past' : ''}" data-t="${m.t}"><span class="tm">${fmt(m.t)}</span><span class="ic">${m.ic}</span><span>${m.strong ? `<b>${esc(m.text)}</b>` : esc(m.text)}</span><span class="sm">${esc(m.sub)}</span></button>`).join('')}</div></div></div>
+        <div class="st-card"><h4>How it plays</h4><div class="b"><span class="st-hint">Nothing uncovered → only a faint buzz · something shown → stronger the more explicit it is · a reveal → a burst · each swing or thrust → a pulse · she turns → a small accent.</span></div></div>`;
+    el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { const v = video(); v.currentTime = Math.max(0, +b.dataset.t - .5); });
+    const n = st.reveals.length; $('#b2-s-story').textContent = n ? `${n} reveal${n === 1 ? '' : 's'}` : `${st.moments.length} moments`;
+}
+/** the AI tab: what the movement follows, the engines and the graphics card, the AI view switch, the video card */
+let ENGINES = null;
+async function renderAiTab() {
+    const el = $('#b2-ai'); if (!el) return;
+    let box = $('#ai-tab-info');
+    if (!box) { box = document.createElement('div'); box.id = 'ai-tab-info'; $('#ai-view') ? $('#ai-view').after(box) : el.prepend(box); }
+    try { ENGINES = await invoke('pro_engines'); } catch (_) {}
+    const p = cur?.auto, src = moveLabel(p?.thrust_src, true) || '–';
+    const kd = $('#v-fun')?.dataset.kind, beat = kd !== 'grind', follows = kd !== 'beat';
+    const caps = (p?.ai_seen || []).filter(s => s.includes('#') || s.includes('~')).length;
+    const e = ENGINES || {}, ok = v => v ? '<span class="ok">✓</span>' : '<span class="off">–</span>';
+    const gpu = e.gpu ? `${e.gpu[3] ? '' : ''}${Math.round((e.gpu[1] - e.gpu[0]) / 1024)} / ${Math.round(e.gpu[1] / 1024)} GB · ${e.gpu[2]} °C` : '';
+    // steamybeat: the music keeps the timing, the AI sets each clip's strength
+    const clips = p?.ai_clips || [], lv = clips.map(c => clipLevel(c[2]));
+    const reveals = p?.ai_seen?.length ? grindStory(p).reveals.length : 0;
+    const beatCard = !beat ? '' : clips.length
+        ? `<div class="st-card"><h4>What the AI does here</h4><div class="b">
+            <span>The beat comes from the music – <b style="color:#fff">the strength from the picture</b>.</span>
+            <span>${clips.length} clip${clips.length === 1 ? '' : 's'} described · ${lv.filter(x => x <= .6).length} softer (nothing uncovered) · ${lv.filter(x => x > .6 && x <= .75).length} lingerie · ${lv.filter(x => x > .75).length} shown</span>
+            <span>${reveals} reveal${reveals === 1 ? '' : 's'} on the beat${clips.some(c => /#(oral|hand)/.test(c[2])) ? ' · oral / hand clips stroke short at the top (strokers)' : ''}</span>
+            <span class="st-hint">The lane over the script shows every clip – grey plays softer, pink stronger.</span></div></div>`
+        : `<div class="st-card"><h4>What the AI does here</h4><div class="b"><span class="st-hint">${p?.ai_seen?.length ? 'Made before the AI looked per clip – make it again and every clip gets its own strength.' : cur?.auto ? 'Made from the music only – make it again and the AI sets each clip’s strength.' : 'Make a steamyproscript – the beat comes from the music, the AI sets each clip’s strength from what’s shown.'}</span></div></div>`;
+    const followCard = !follows ? '' : `<div class="st-card"><h4>What it follows</h4><div class="b">
+            <span>The movement: <b style="color:#fff">${src}</b></span>
+            <span class="st-hint">${p?.ai_fps >= 5 ? 'Watched with the big models' : p?.ai_fps ? 'Watched with the small model – make it again for the big ones' : 'Not watched yet'}${caps ? ` · JoyCaption named ${caps} s` : ''}</span></div></div>`;
+    box.innerHTML = beatCard + followCard + `<div class="st-card"><h4>AI engines<em>${esc(gpu)}</em></h4><div class="b"><div class="st-eng">
+            <span>Pose · hips, which way she faces</span>${ok(e.pose)}<span>Nudity · 640m + full-res tiles</span>${ok(e.pose)}
+            <span>Depth · POV, toward the camera</span>${ok(e.depth)}
+            <span>JoyCaption · scenes, what she wears</span>${ok(e.joycaption)}<span>GoblinScript · the bodies' strokes</span>${ok(e.goblin)}
+            <span>CoTracker · the bodies' movement</span>${ok(e.cotracker)}<span>Beat This! · the beat</span>${ok(e.beatthis)}
+        </div>${e.gpu ? `<div class="st-meter"><i style="width:${Math.round((e.gpu[1] - e.gpu[0]) / e.gpu[1] * 100)}%"></i></div>` : ''}<span class="st-hint">One job on the graphics card at a time · a pause when it runs hot · a model that fails is switched off, nothing crashes.</span></div></div>`;
+    const ai = $('#b2-s-ai'); if (ai) ai.textContent = beat ? (clips.length ? `${clips.length} clips` : '') : moveLabel(p?.thrust_src);
+}
+setInterval(() => { if ($('#b2-story')?.classList.contains('on')) renderStory(); }, 600);
+
+/** steamytoy Pro: the big models (pro_watch) aren't there – don't ask again this session */
+let WATCH_NA = false;
+/** steamytoy Pro: the big models' look at the whole video → per second what's shown (+ "@front" / "@back": which way
+ *  she faces), the nudity, whether one person is alone on screen, and her hips' back-and-forth (20 per second) */
+/** steamytoy Pro, PMVs: what the AI saw in each clip (cut to cut) – the parts seen in it and the clip's own JoyCaption
+ *  look (one per clip since 0.28.11). A PMV has 1–2 clips a second: per second a dressed clip next to a nude one got
+ *  the nude strength. → [[from ms, to ms, 'breasts+#solo+~nude'], …] */
+function clipsFromWatch(w, sight, cuts, durMs) {
+    const caps = (w.looks || []).filter(l => l.tags);
+    // from cut to cut – without cuts 4 s pieces (as picture.rs cuts it), else one block would carry the whole video's parts
+    const inner = (cuts || []).filter(t => t > 0 && t < durMs);
+    if (!inner.length) for (let t = 4000; t < durMs; t += 4000) inner.push(t);
+    const b = [0, ...inner, durMs].sort((x, y) => x - y);
+    const out = [];
+    for (let k = 0; k + 1 < b.length; k++) {
+        const a = b[k], e = b[k + 1];
+        if (e - a < 100) continue;
+        // a part seen in this clip (past its first 0.1 s – the cut itself), and the clip's own description
+        const tok = Object.entries(sight || {}).filter(([, rs]) => rs.some(([x, y]) => y >= a + 100 && x < e)).map(([pt]) => pt);
+        const cap = caps.find(l => l.t >= a && l.t < e);
+        if (cap?.act) tok.push('#' + cap.act);
+        if (cap?.wear) tok.push('~' + cap.wear);
+        out.push([Math.round(a), Math.round(e), tok.sort().join('+')]);
+    }
+    return out;
+}
+function fromWatch(w, durMs, gobThrust = null) {
+    const L = w.looks || [], secs = Math.ceil(durMs / 1000), nudity = [], seen = [], onset = [], actOf = [];
+    // NudeNet looks at every frame (0.28.11): a part counts where it's seen in a row – at least ~0.1 s (2+ looks at
+    // ≥ 0.5) with one clear look (≥ 0.6), or once very clearly (≥ 0.8). A one-frame blip is noise (with 30 looks a
+    // second "seen twice" let a 0.55 "penis" through in a solo video).
+    const LK = L.filter(l => l.looked);
+    const rate = LK.length > 1 ? 1000 * (LK.length - 1) / Math.max(1, LK[LK.length - 1].t - LK[0].t) : 5;
+    const minRun = Math.max(2, Math.round(rate * .1));
+    const sight = {};   // part → [[from ms, to ms], …]
+    for (const pt of new Set(LK.flatMap(l => l.parts.map(p => p[0])))) {
+        const out = sight[pt] = []; let run = null;
+        const close = () => { if (run && ((run.n >= minRun && run.best >= .6) || run.best >= .8)) out.push([run.a, run.b]); run = null; };
+        for (const l of LK) {
+            const sc = l.parts.reduce((m, [q, v]) => q === pt ? Math.max(m, v) : m, 0);
+            if (sc >= .5) { if (!run) run = { a: l.t, b: l.t, n: 0, best: 0 }; run.b = l.t; run.n++; run.best = Math.max(run.best, sc); } else close();
+        }
+        close();
+    }
+    // 1.2.0: a penis in a video whose scene descriptions never mention a man, a toy or sex is the AI misreading the
+    // picture (ro0Xi0Xb: a woman dancing alone – "penis" for 3 s, and a full reveal burst there)
+    const capsAll = L.filter(l => l.tags);
+    if (sight.penis && capsAll.length >= 3 && !capsAll.some(l => /(^|[^a-z])(man|men|male|boy|guy|penis|cock|dick|dildo|toy|strap|futa|futanari|blowjob|handjob|sex|vibrator|couple)([^a-z]|$)/i.test(l.tags))) delete sight.penis;
+    let li = 0;
+    for (let s = 0; s < secs; s++) {
+        const ls = [];
+        while (li < L.length && L[li].t < (s + 1) * 1000) { if (L[li].t >= s * 1000) ls.push(L[li]); li++; }
+        if (!ls.length) { seen[s] = ''; nudity[s] = 0; onset[s] = ''; continue; }
+        const looked = ls.filter(l => l.looked);
+        const ns = looked.map(l => l.nude).sort((a, b) => b - a);
+        nudity[s] = Math.round(((ns[0] || 0) + (ns[1] ?? ns[0] ?? 0)) / 2 * 100) / 100;
+        // the parts seen in this second – and where each was first seen in it (a reveal starts there)
+        const a0 = s * 1000, a1 = a0 + 1000, first = {};
+        for (const [pt, rs] of Object.entries(sight)) { const r = rs.find(([a, b]) => b >= a0 && a < a1); if (r) first[pt] = Math.max(0, Math.round(r[0] - a0)); }
+        const parts = Object.keys(first);
+        // the exact moment each part was first seen clearly in this second – a reveal starts there, not at the second's start
+        onset[s] = parts.map(pt => `${pt}:${first[pt]}`).join(',');
+        // JoyCaption (every 2 s): the scene and how much she wears hold until its next look
+        const capL = L.filter(l => l.tags && l.t <= (s + 1) * 1000 - 1).pop();
+        if (capL && s * 1000 - capL.t < 4500) { if (capL.act) parts.push('#' + capL.act); if (capL.wear) parts.push('~' + capL.wear); actOf[s] = capL.act || ''; }
+        const face = ls.reduce((a, l) => a + l.facing, 0), need = Math.max(3, ls.length * .4);
+        if (face >= need) parts.push('@front'); else if (face <= -need) parts.push('@back');
+        seen[s] = parts.sort().join('+');
+    }
+    const solo = L.filter(l => l.people <= 1).length >= L.length * .7;
+    const caps = L.filter(l => l.tags), pov = caps.length >= 3 && caps.filter(l => /(^|[ ,])pov([ ,]|$)|first-person|first person/.test(l.tags)).length >= caps.length * .3;
+    // a series (ms, value) → 20 per second, minus its 1.2 s average (no drift)
+    const series = (pts, durMs) => {
+        if (pts.length < 10) return null;
+        const nb = Math.ceil(durMs / 50), v = new Float64Array(nb); let j = 0;
+        for (let i = 0; i < nb; i++) {
+            const t = i * 50; while (j < pts.length - 2 && pts[j + 1][0] < t) j++;
+            const [t0, a] = pts[j], [t1, b] = pts[Math.min(j + 1, pts.length - 1)];
+            v[i] = t1 > t0 && t1 - t0 <= 800 ? a + (b - a) * clamp((t - t0) / (t1 - t0), 0, 1) : (t >= t1 ? b : a);
+        }
+        const pre = new Float64Array(nb + 1); for (let i = 0; i < nb; i++) pre[i + 1] = pre[i] + v[i];
+        return v.map((x, i) => { const a = Math.max(0, i - 12), b = Math.min(nb, i + 12); return x - (pre[b] - pre[a]) / (b - a); });
+    };
+    // POV: how near the hips come (Depth Anything) – nearer = in
+    let depthThrust = null;
+    if (pov) {
+        const s = series(L.filter(l => l.depth != null).map(l => [l.t, l.depth]), durMs);
+        if (s) { let mx = 1e-6; for (const x of s) mx = Math.max(mx, Math.abs(x)); depthThrust = Array.from(s, x => Math.round(x / mx * .25 * 1000) / 1000); }
+    }
+    // the hips, in torso lengths (near and far count the same); a look without hips holds the last place
+    const tors = L.map(l => l.torso).filter(x => x > 0).sort((a, b) => a - b), T = tors[tors.length >> 1] || 0;
+    const hipL = L.filter(l => l.hip[0] > 0);
+    let thrust = null, side = null;   // side: per 50 ms how sideways the hips swing (1 = left–right)
+    if (T > 0 && hipL.length > L.length * .3) {
+        const nb = Math.ceil(durMs / 50), hx = new Float64Array(nb), hy = new Float64Array(nb);
+        let j = 0;
+        for (let i = 0; i < nb; i++) {
+            const t = i * 50;
+            while (j < hipL.length - 2 && hipL[j + 1].t < t) j++;
+            const a = hipL[j], b = hipL[Math.min(j + 1, hipL.length - 1)];
+            const f = b.t > a.t && b.t - a.t <= 600 ? clamp((t - a.t) / (b.t - a.t), 0, 1) : (t >= b.t ? 1 : 0);
+            hx[i] = (a.hip[0] + (b.hip[0] - a.hip[0]) * f) / T; hy[i] = (a.hip[1] + (b.hip[1] - a.hip[1]) * f) / T;
+        }
+        // minus the 1.2 s average (no drift), the main direction every 3 s, + = the quicker way
+        const hp = v => { const pre = new Float64Array(nb + 1); for (let i = 0; i < nb; i++) pre[i + 1] = pre[i] + v[i]; return v.map((x, i) => { const a = Math.max(0, i - 12), b = Math.min(nb, i + 12); return x - (pre[b] - pre[a]) / (b - a); }); };
+        const px = hp(hx), py = hp(hy), th = new Float64Array(nb); side = new Float64Array(nb);
+        let ux = 1, uy = 0;
+        for (let a = 0; a < nb; a += 60) {
+            const b = Math.min(nb, a + 60); let sxx = 0, syy = 0, sxy = 0;
+            for (let i = a; i < b; i++) { sxx += px[i] * px[i]; syy += py[i] * py[i]; sxy += px[i] * py[i]; }
+            const ang = .5 * Math.atan2(2 * sxy, sxx - syy); let nx = Math.cos(ang), ny = Math.sin(ang);
+            if (nx * ux + ny * uy < 0) { nx = -nx; ny = -ny; }
+            ux = nx; uy = ny;
+            for (let i = a; i < b; i++) { th[i] = px[i] * ux + py[i] * uy; side[i] = Math.abs(ux); }
+        }
+        let fwd = 0, back = 0;
+        for (let i = 1; i < nb; i++) { const d = th[i] - th[i - 1]; if (d > 0) fwd += d * d * d; else back -= d * d * d; }
+        const sg = back > fwd ? -1 : 1;
+        thrust = Array.from(th, x => Math.round(sg * x * 1000) / 1000);
+    }
+    // CoTracker3 (Pro, every frame): 64 points on the bodies, their swing along the main direction – the most exact
+    // back-and-forth there is. Only where it covered most of the video; + = the quicker way (the thrust in)
+    let ctThrust = null;
+    const ctp = L.filter(l => l.ct != null).map(l => [l.t, l.ct]);
+    if (ctp.length >= L.length * .6) {
+        const s = series(ctp, durMs);
+        if (s) {
+            let fwd = 0, back = 0;
+            for (let i = 1; i < s.length; i++) { const d = s[i] - s[i - 1]; if (d > 0) fwd += d * d * d; else back -= d * d * d; }
+            // pixels → about the pose's size (its typical swing ~0.1)
+            const ab = Array.from(s, Math.abs).sort((a, b) => a - b), ref = Math.max(.5, ab[Math.floor(ab.length * .75)] || 0);
+            const sg = back > fwd ? -1 : 1;
+            ctThrust = Array.from(s, x => Math.round(sg * x / ref * .1 * 1000) / 1000);
+        }
+    }
+    // 1.3.0, CoTracker3's fastest spot: what moves against the body – a dildo, a hand, bouncing breasts (user: "Sadly no
+    // dildo thrust are there. only the body movement" / "the breast jiggle is not noticable")
+    // 1.3.1, the fast shaking: the picture's mass from frame to frame (Rust: profiles / shift) – a twerk or a quick
+    // bounce under motion blur that the pose AI and CoTracker see only as the slow sway under it (ro0Xi0Xb's twerk:
+    // 2.1 a second here, 1.1 there). Its main direction every 3 s, + = the quicker way, at the others' size.
+    let shakeT = null;
+    const shp = L.filter(l => Array.isArray(l.shk)).map(l => [l.t, l.shk]);
+    if (shp.length >= L.length * .6) {
+        const sx = series(shp.map(([t, v]) => [t, v[0]]), durMs), sy = series(shp.map(([t, v]) => [t, v[1]]), durMs);
+        if (sx && sy) {
+            const nb = Math.min(sx.length, sy.length), th = new Float64Array(nb);
+            let ux = 0, uy = 1;
+            for (let a = 0; a < nb; a += 60) {
+                const b = Math.min(nb, a + 60); let sxx = 0, syy = 0, sxy = 0;
+                for (let i = a; i < b; i++) { sxx += sx[i] * sx[i]; syy += sy[i] * sy[i]; sxy += sx[i] * sy[i]; }
+                const ang = .5 * Math.atan2(2 * sxy, sxx - syy); let nx = Math.cos(ang), ny = Math.sin(ang);
+                if (nx * ux + ny * uy < 0) { nx = -nx; ny = -ny; }
+                ux = nx; uy = ny;
+                for (let i = a; i < b; i++) th[i] = sx[i] * ux + sy[i] * uy;
+            }
+            let fwd = 0, back = 0;
+            for (let i = 1; i < nb; i++) { const d = th[i] - th[i - 1]; if (d > 0) fwd += d * d * d; else back -= d * d * d; }
+            const ab = Array.from(th, Math.abs).sort((a, b) => a - b), ref = Math.max(.3, ab[Math.floor(ab.length * .75)] || 0);
+            const sg = back > fwd ? -1 : 1;
+            shakeT = Array.from(th, x => Math.round(sg * x / ref * .1 * 1000) / 1000);
+        }
+    }
+    let ctFast = null;
+    const cfp = L.filter(l => l.ctf != null).map(l => [l.t, l.ctf]);
+    if (cfp.length >= L.length * .6) {
+        const s = series(cfp, durMs);
+        if (s) {
+            let fwd = 0, back = 0;
+            for (let i = 1; i < s.length; i++) { const d = s[i] - s[i - 1]; if (d > 0) fwd += d * d * d; else back -= d * d * d; }
+            const ab = Array.from(s, Math.abs).sort((a, b) => a - b), ref = Math.max(.3, ab[Math.floor(ab.length * .75)] || 0);
+            const sg = back > fwd ? -1 : 1;
+            ctFast = Array.from(s, x => Math.round(sg * x / ref * .1 * 1000) / 1000);
+        }
+    }
+    // 1.3.18 – the hand at the crotch (user: "how do we handle female masturbation with hands?" → "Build it"): the wrist
+    // finds the hand, a box at the fingers gives its own move frame to frame (Rust: hand_moves). Added up in torso
+    // lengths, its main direction every 3 s, at the others' size – plus how near the hand is to the hips (50 ms steps)
+    let handT = null, handNear = null;
+    const hnp = L.filter(l => Array.isArray(l.hnd));
+    if (hnp.length >= L.length * .3) {
+        let hx = 0, hy = 0; const px = [], py = [];
+        for (const l of hnp) { const tor = Math.max(20, l.torso || 0); hx += l.hnd[1] / tor; hy += l.hnd[2] / tor; px.push([l.t, hx]); py.push([l.t, hy]); }
+        const sx = series(px, durMs), sy = series(py, durMs);
+        if (sx && sy) {
+            const nb = Math.min(sx.length, sy.length), th = new Float64Array(nb);
+            let ux = 0, uy = 1;
+            for (let a = 0; a < nb; a += 60) {
+                const b = Math.min(nb, a + 60); let sxx = 0, syy = 0, sxy = 0;
+                for (let i = a; i < b; i++) { sxx += sx[i] * sx[i]; syy += sy[i] * sy[i]; sxy += sx[i] * sy[i]; }
+                const ang = .5 * Math.atan2(2 * sxy, sxx - syy); let nx = Math.cos(ang), ny = Math.sin(ang);
+                if (nx * ux + ny * uy < 0) { nx = -nx; ny = -ny; }
+                ux = nx; uy = ny;
+                for (let i = a; i < b; i++) th[i] = sx[i] * ux + sy[i] * uy;
+            }
+            const ab = Array.from(th, Math.abs).sort((a, b) => a - b), ref = Math.max(.004, ab[Math.floor(ab.length * .75)] || 0);
+            handT = Array.from(th, x => Math.round(x / ref * .1 * 1000) / 1000);
+            handNear = new Float64Array(nb).fill(9); let j = 0;
+            for (let i = 0; i < nb; i++) { const t = i * 50; while (j < hnp.length - 1 && hnp[j + 1].t <= t) j++; if (Math.abs(hnp[j].t - t) < 400) handNear[i] = hnp[j].hnd[0]; }
+        }
+    }
+    // per stretch the most regular of them – her hips (pose), CoTracker, GoblinScript (user: "with dances it is quite
+    // difficult to see a pattern, even when the lady is clearly swinging her hips"). CoTracker finds each window's
+    // direction in 0.53 s – shorter than a dance swing, so on dances her hips are clearer; on a ride CoTracker is. And
+    // GoblinScript (trained on people's scripts) was by far the clearest on the 3-minute dildo video (0.35 vs 0.08),
+    // but was never used while CoTracker was there (0.28.21). One clearly more regular over the whole video (+0.15):
+    // that one all through (a fade between swings that aren't in step makes extra turns); else every 1 s the 4 s
+    // around it – another one takes over where it swings clearly more regularly (+0.08); 0.5 s fades between.
+    const reg = (x, a, b) => {   // autocorrelation peak, lags 0.3 … 2.5 s
+        let m = 0; for (let i = a; i < b; i++) m += x[i]; m /= Math.max(1, b - a);
+        let e0 = 0; for (let i = a; i < b; i++) e0 += (x[i] - m) ** 2;
+        if (e0 <= 1e-9) return 0;
+        let best = 0;
+        for (let L = 4; L <= 50 && L < (b - a) / 2; L++) { let c = 0; for (let i = a + L; i < b; i++) c += (x[i] - m) * (x[i - L] - m); best = Math.max(best, c / e0 * (b - a) / (b - a - L)); }
+        return best;
+    };
+    const cands = [];
+    if (ctThrust) cands.push(['cotracker', ctThrust]);
+    if (ctFast) cands.push(['ctfast', ctFast]);
+    if (shakeT) cands.push(['shake', shakeT]);
+    if (thrust) cands.push(['pose', thrust]);
+    if (handT) cands.push(['hand', handT]);   // (1.3.18 – only where a hand is at the crotch, see below)
+    if (gobThrust?.length) {   // GoblinScript's strokes, at the others' size (its typical swing ~0.1)
+        const ab = Array.from(gobThrust, Math.abs).sort((a, b) => a - b), ref = Math.max(1e-3, ab[Math.floor(ab.length * .75)] || 0);
+        cands.push(['goblin', Array.from(gobThrust, x => Math.round(x / ref * .1 * 1000) / 1000)]);
+    }
+    let move = null, moveSrc = '', moveLead = null;
+    // 1.3.18 – the scene decides what may lead (user: "how does the software know what to track then? hand, dildo, body,
+    // hips???" → "Build it"): where a hand is at the crotch and the bodies swing without a clear rhythm, the hand leads
+    // (fingering, rubbing); where they ride / have sex / dance, the quickest spot (often a bouncing breast) counts less;
+    // on a dance her hips a bit more. Regularity then picks among what fits.
+    const BODY = new Set(['pose', 'cotracker', 'shake', 'goblin']), BOUNCY = new Set(['ride', 'doggy', 'missionary', 'sex', 'dance']);
+    // how much her hips move, second by second (the spread of the hip point in torso lengths) – the other trackers see a
+    // moving hand as "the bodies swing" too; the hips don't (Indigo, fingering: 0.006–0.043; a dildo ride: 0.039–0.11)
+    const hipSwing = Array.from({ length: secs }, (_, sec) => {
+        const ls = L.filter(l => l.t >= sec * 1000 && l.t < (sec + 1) * 1000 && l.hip?.[0] > 0);
+        if (ls.length < 5) return 1;
+        const mx = ls.reduce((a, l) => a + l.hip[0], 0) / ls.length, my = ls.reduce((a, l) => a + l.hip[1], 0) / ls.length;
+        const sd = Math.sqrt(ls.reduce((a, l) => a + (l.hip[0] - mx) ** 2 + (l.hip[1] - my) ** 2, 0) / ls.length);
+        const tor = ls.map(l => l.torso || 0).sort((a, b) => a - b)[ls.length >> 1] || 1;
+        return sd / Math.max(20, tor);
+    });
+    const sceneOf = (a, b) => {
+        let near = 0, cnt = 0, hs = 0, hn = 0; const acts = {};
+        for (let i = a; i < b; i++) { if (handNear) { cnt++; if (handNear[Math.min(handNear.length - 1, i)] < .8) near++; } const k = actOf[Math.floor(i / 20)] || ''; acts[k] = (acts[k] || 0) + 1; }
+        for (let sec = Math.floor(a / 20); sec < Math.ceil(b / 20) && sec < secs; sec++) { hs += hipSwing[sec]; hn++; }
+        const act = Object.entries(acts).filter(x => x[0]).sort((x, y) => y[1] - x[1])[0]?.[0] || '';
+        return { near: cnt ? near / cnt : 0, act, hips: hn ? hs / hn : 1 };
+    };
+    const mult = (src, sc) => src === 'hand' ? (sc.near >= .6 ? 1 : 0) : src === 'ctfast' && BOUNCY.has(sc.act) ? .6 : src === 'pose' && sc.act === 'dance' ? 1.15 : 1;
+    if (cands.length === 1 && cands[0][0] !== 'hand') [moveSrc, move] = cands[0];
+    else if (cands.length > 1) {
+        const n = Math.min(...cands.map(c => c[1].length));
+        const all = sceneOf(0, n), hi = cands.findIndex(c => c[0] === 'hand');
+        const g = cands.map((c, j) => reg(c[1], 0, n) * mult(c[0], all)), order = g.map((_, k) => k).sort((x, y) => g[y] - g[x]), top = order[0];
+        const pick = new Int8Array(n).fill(top);
+        // a hand at the crotch somewhere: always stretch by stretch (the hand may lead there)
+        let handSome = false;
+        if (hi >= 0) for (let c = 0; c < n && !handSome; c += 20) handSome = sceneOf(Math.max(0, c - 40), Math.min(n, c + 40)).near >= .6;
+        if (handSome || !(g[top] > g[order[1]] + .15)) {
+            let prev = top;
+            for (let c = 0; c < n; c += 20) {
+                const a = Math.max(0, c - 40), b = Math.min(n, c + 40), sc = sceneOf(a, b), r = cands.map(cd => reg(cd[1], a, b));
+                const s2 = r.map((v, j) => v * mult(cands[j][0], sc));
+                let k = s2.indexOf(Math.max(...s2));
+                if (prev !== k && s2[k] < s2[prev] + .08 && mult(cands[prev][0], sc) > 0) k = prev;   // no flicker
+                // the hand leads where it's at the crotch, it moves, and the bodies don't swing clearly
+                if (hi >= 0 && sc.near >= .6) {
+                    const bodyBest = Math.max(0, ...r.filter((_, j) => BODY.has(cands[j][0])));
+                    let e = 0; for (let i = a; i < b; i++) e += Math.abs(cands[hi][1][i]);
+                    if ((bodyBest < .35 || sc.hips < .035) && e / Math.max(1, b - a) > .008) k = hi;
+                }
+                if (mult(cands[k][0], sc) === 0) k = order.find(j => mult(cands[j][0], sc) > 0) ?? top;
+                pick.fill(k, c, Math.min(n, c + 20)); prev = k;
+            }
+        }
+        const wts = cands.map((_, k) => Array.from({ length: n }, (_, i) => { let t = 0, m = 0; for (let j = Math.max(0, i - 5); j <= Math.min(n - 1, i + 5); j++) { t += pick[j] === k ? 1 : 0; m++; } return t / m; }));
+        move = Array.from({ length: n }, (_, i) => Math.round(cands.reduce((acc, c, k) => acc + wts[k][i] * c[1][i], 0) * 1000) / 1000);
+        const share = wts.map(w => w.reduce((x, y) => x + y, 0) / Math.max(1, n));
+        // (1.3.18) which one leads, second by second – for the AI tab and the log
+        moveLead = Array.from({ length: Math.ceil(n / 20) }, (_, sec) => cands[pick[Math.min(n - 1, sec * 20 + 10)]][0]);
+        moveSrc = cands.map((c, k) => [c[0], share[k]]).filter(x => x[1] >= .1).sort((x, y) => y[1] - x[1]).map(x => x[0]).join('+');
+    }
+    // a dance without JoyCaption's word (it said "dance" 0 times on 10 real videos – and a smaller card has no
+    // JoyCaption): her hips swing left–right, regularly, alone in the picture, no penis around and no other scene word.
+    // Such seconds get "#dance" – both turns of the swing are a hit then (grind.rs).
+    if (thrust && side) {
+        const nb = thrust.length, penis = sight.penis || [];
+        for (let s = 0; s < secs; s++) {
+            if (actOf[s] || (seen[s] || '').includes('#')) continue;
+            const ls = L.filter(l => l.t >= s * 1000 && l.t < (s + 1) * 1000);
+            if (ls.length < 3 || ls.filter(l => l.people <= 1).length < ls.length * .7 || ls.filter(l => l.hip[0] > 0).length < ls.length * .6) continue;
+            if (penis.some(([a, b]) => b >= s * 1000 - 2000 && a < (s + 1) * 1000 + 2000)) continue;
+            const c = s * 20 + 10, a = Math.max(0, c - 40), b = Math.min(nb, c + 40);
+            if (b - a < 40) continue;
+            let sd = 0, sw = 0; for (let i = a; i < b; i++) { sd += thrust[i] * thrust[i]; sw += side[i]; }
+            sd = Math.sqrt(sd / (b - a)); sw /= b - a;
+            if (sw >= .8 && sd >= .04 && reg(thrust, a, b) >= .45) seen[s] = (seen[s] ? seen[s].split('+') : []).concat('#dance').sort().join('+');
+        }
+    }
+    return { nudity, seen, onset, solo, thrust, pov, depthThrust, ctThrust, move, moveSrc, moveLead, sight };
+}
+/** what the movement followed ("cotracker+goblin" …; after a | what else was looked at) → words */
+const MOVE_NAMES = { hand: ['the hand', 'the hand at the crotch (its own move – the wrists find it)'], cotracker: ['CoTracker', 'CoTracker (64 points on the bodies)'], ctfast: ['the quickest spot', 'the quickest spot (a toy, a hand, a bounce – CoTracker)'], shake: ['the shaking', 'the fast shaking (how the picture moves from frame to frame)'], pose: ['her hips', 'her hips (pose AI)'], goblin: ['GoblinScript', 'GoblinScript (trained on people\'s scripts)'], depth: ['POV depth', 'toward the camera (depth AI, POV)'], track: ['tracking', "steamytoy's own tracking"] };
+function moveLabel(src, long = false) {
+    const parts = String(src || '').split('|')[0].split('+').filter(Boolean);
+    if (!parts.length) return '';
+    return parts.map(x => (MOVE_NAMES[x] || [x, x])[long ? 1 : 0]).join(' + ') + (long && parts.length > 1 ? ' – per stretch whichever swings more regularly' : '');
+}
+/** steamytoy Pro: GoblinScript set up? ({ exe, ffmpeg, ok } – null = couldn't ask) */
+let GOBLIN = null;
+async function goblinCheck() { try { GOBLIN = await invoke('goblin_status'); } catch (_) { GOBLIN = null; } }
+/** GoblinScript's points (ms, position; 0 = deep) → the bodies' back-and-forth, 20 per second, + = in */
+function thrustFromGoblin(acts, durMs) {
+    const nb = Math.ceil(durMs / 50), pos = new Float64Array(nb); let j = 0;
+    for (let i = 0; i < nb; i++) {
+        const t = i * 50;
+        while (j < acts.length - 2 && acts[j + 1][0] < t) j++;
+        const [t0, p0] = acts[j], [t1, p1] = acts[Math.min(j + 1, acts.length - 1)];
+        pos[i] = t <= t0 ? p0 : t >= t1 ? p1 : p0 + (p1 - p0) * (t - t0) / (t1 - t0);
+    }
+    const pre = new Float64Array(nb + 1); for (let i = 0; i < nb; i++) pre[i + 1] = pre[i] + pos[i];
+    return Array.from(pos, (p, i) => { const a = Math.max(0, i - 12), b = Math.min(nb, i + 12); return Math.round(-(p - (pre[b] - pre[a]) / (b - a)) * 10) / 1000; });
+}
+/** the live AI view: boxes with names over the video, about 4 times a second */
+let aiView = false, aiBusy = false, aiTimer = 0;
+function setupAiView() {
+    const stage = $('#stage'); if (!stage || $('#ai-view')) return;
+    const cv = document.createElement('canvas'); cv.id = 'ai-boxes'; cv.className = 'ai-boxes hidden'; stage.append(cv);
+    const b = document.createElement('button'); b.id = 'ai-view'; b.className = 'ai-view-btn s-btn';
+    b.title = 'Show what the AI sees – boxes around the body parts it finds, live'; b.textContent = '🧠 AI view on the video';
+    ($('#b2-ai') || stage).prepend(b);   // in the AI tab – nothing on the video's corners
+    const ng = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); ng.canvas.width = ng.canvas.height = 320;
+    const draw = found => {
+        const v = video(); const r = stage.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+        cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+        const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
+        if (!v.videoWidth) return;
+        // where the picture sits in the stage (object-fit: contain)
+        const s = Math.min(cv.width / v.videoWidth, cv.height / v.videoHeight), ox = (cv.width - v.videoWidth * s) / 2, oy = (cv.height - v.videoHeight * s) / 2;
+        g.font = `600 ${12 * dpr}px Inter, Segoe UI, sans-serif`; g.lineWidth = aiO.thick * dpr;
+        // (1.3.24) the AI view's options (▾ next to 🧠 AI view): how strong, labels, the score, which body parts, filled
+        found = found.filter(f => aiO.parts[f.part] !== false);
+        g.globalAlpha = aiO.a;
+        for (const f of found) {
+            const bx = aiToVideo([f], v), col = AI_COL[f.part] || '#fff';
+            const x = ox + bx.x * s, y = oy + bx.y * s, w = bx.w * s, h = bx.h * s;
+            if (aiO.fill) { g.fillStyle = col + '2e'; g.fillRect(x, y, w, h); }
+            g.strokeStyle = col; g.strokeRect(x, y, w, h);
+            if (!aiO.labels) continue;
+            const label = (PART_NAME[f.part] || f.part) + (aiO.score ? ` ${Math.round(f.score * 100)} %` : ''), tw = g.measureText(label).width + 8 * dpr;
+            g.fillStyle = col; g.fillRect(x, Math.max(0, y - 17 * dpr), tw, 17 * dpr);
+            g.fillStyle = '#0a0a0e'; g.fillText(label, x + 4 * dpr, Math.max(0, y - 17 * dpr) + 12.5 * dpr);
+        }
+        g.globalAlpha = 1;
+        if (!found.length && aiO.labels) { g.fillStyle = 'rgba(255,255,255,.7)'; g.fillText('AI: nothing uncovered here', ox + 10 * dpr, oy + 22 * dpr); }
+    };
+    const look = async () => {
+        if (!aiView) return;
+        const v = video();
+        if (!aiBusy && v.videoWidth && !v.classList.contains('hidden')) {
+            aiBusy = true;
+            try { const r = await invoke('pro_detect', { frames: [aiFrame(v, ng)] }); draw(r[0][1]); }
+            catch (e) { aiView = false; toast(`⚠ Warning: the AI couldn't look: ${e?.message || e}`); }
+            aiBusy = false;
+        }
+        aiTimer = setTimeout(look, 250);
+    };
+    // a switch in the player bar, next to "Script shown" – always at hand (the AI tab's button does the same)
+    const bar = document.createElement('button'); bar.id = 'ai-view-bar'; bar.className = 'reveal-btn ai-bar-btn';
+    bar.title = 'AI view: boxes around what the AI sees, live (Pro)'; bar.innerHTML = '<span>🧠 AI view</span>';
+    $('#reveal')?.before(bar);
+    const set = (on, persist) => {
+        on = on && isPro() && !proHidden();   // (1.0.3: never in Classic or with Pro hidden)
+        if (aiMenuOpen()) setTimeout(() => pbMenuRender(), 0);
+        aiView = on;
+        b.classList.toggle('on', on); bar.classList.toggle('on', on); cv.classList.toggle('hidden', !on);
+        b.textContent = on ? '🧠 AI view on the video · on' : '🧠 AI view on the video';
+        clearTimeout(aiTimer); if (on) look(); else cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+        aiRedraw = on ? () => { clearTimeout(aiTimer); look(); } : null;
+        if (persist) try { localStorage.setItem('st-aiview', on ? '1' : '0'); } catch (_) {}
+    };
+    b.onclick = e => { e.stopPropagation(); set(!aiView, true); };
+    bar.onclick = e => { e.stopPropagation(); set(!aiView, true); };
+    // off by default (1.1.1, user: "Why is AI view enabled by default?" – it was the old Pro app's check tool); the 🧠 AI view
+    // switch turns it on and it's remembered. Classic: the switch isn't there at all
+    aiViewSyncFn = () => {
+        const pro = isPro() && !proHidden(); bar.classList.toggle('hidden', !pro); bar.closest('.pb-split')?.classList.toggle('hidden', !pro);
+        let was = '0'; try { was = localStorage.getItem('st-aiview') ?? '0'; } catch (_) {}
+        if ((pro && was === '1') !== aiView) set(pro && was === '1', false);
+    };
+    aiViewSyncFn();
+}
+/** hoisted on purpose – applyProHidden / setGenMode can run before the AI view exists */
+var aiViewSyncFn = null, aiRedraw = null;
+// ---- 1.3.24 – options right on the player bar's switches (user: "Okay, but wait didnt i tell you to make more options for
+// those?" – the layers sat only behind the ☰ that shows when you hover the script view). A ▾ beside "Script shown",
+// "Sound" and "🧠 AI view" – or a right-click on the switch – opens that switch's menu above it
+const AI_O_DEF = () => ({ a: 1, thick: 2, labels: true, score: true, fill: false, parts: Object.fromEntries(Object.keys(AI_COL).map(k => [k, true])) });
+var aiO = (() => { try { const s = JSON.parse(localStorage.getItem('st-aiview-opts') || 'null'); const d = AI_O_DEF(); return s ? { ...d, ...s, parts: { ...d.parts, ...(s.parts || {}) } } : d; } catch (_) { return AI_O_DEF(); } })();
+function aiOSave() { try { localStorage.setItem('st-aiview-opts', JSON.stringify(aiO)); } catch (_) {} aiRedraw?.(); }
+let pbMenuFor = null;
+function aiMenuOpen() { return pbMenuFor === 'ai-view-bar' && !$('#pb-menu')?.classList.contains('hidden'); }
+function setupPbMenus() {
+    if ($('#pb-menu')) return;
+    const m = document.createElement('div'); m.id = 'pb-menu'; m.className = 'sv-menu pb-menu hidden'; document.body.appendChild(m);
+    for (const ev of ['pointerdown', 'wheel', 'click']) m.addEventListener(ev, e => e.stopPropagation());
+    const TIP = { reveal: 'The script view – its layers, how strong, the background', 'sv-wave': 'The sound – the bass, everything, how strong', 'ai-view-bar': 'AI view – how strong, labels, which body parts' };
+    for (const id of ['reveal', 'sv-wave', 'ai-view-bar']) {
+        const b = $('#' + id); if (!b || b.closest('.pb-split')) continue;
+        const wrap = document.createElement('span'); wrap.className = 'pb-split' + (b.classList.contains('hidden') ? ' hidden' : '');
+        b.before(wrap); wrap.appendChild(b);
+        const c = document.createElement('button'); c.className = 'pb-more'; c.dataset.for = id; c.title = TIP[id] + ' (right-click works too)';
+        c.innerHTML = '<svg viewBox="0 0 10 6" width="9" height="6"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+        wrap.appendChild(c);
+        c.addEventListener('pointerdown', e => e.stopPropagation());
+        c.onclick = e => { e.stopPropagation(); pbMenuToggle(id); };
+        b.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); pbMenuToggle(id, true); });
+    }
+    document.addEventListener('pointerdown', e => { if (!e.target.closest('#pb-menu, .pb-more')) pbMenuClose(); });
+    addEventListener('resize', pbMenuClose);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !m.classList.contains('hidden')) { pbMenuClose(); e.stopPropagation(); } }, true);
+}
+function pbMenuClose() { const m = $('#pb-menu'); if (m) m.classList.add('hidden'); $$('.pb-more.open').forEach(x => x.classList.remove('open')); pbMenuFor = null; }
+function pbMenuToggle(id, keepOpen) {
+    const m = $('#pb-menu'); if (!m || !$('#' + id)?.offsetParent) return;
+    if (pbMenuFor === id && !m.classList.contains('hidden') && !keepOpen) { pbMenuClose(); return; }
+    $('#sv-menu')?.classList.add('hidden');
+    pbMenuFor = id; m.classList.remove('hidden'); pbMenuRender();
+    $$('.pb-more').forEach(x => x.classList.toggle('open', x.dataset.for === id));
+}
+function pbMenuPlace() {
+    const m = $('#pb-menu'), a = $('#' + pbMenuFor)?.closest('.pb-split'); if (!m || !a) return;
+    const r = a.getBoundingClientRect(), mw = m.offsetWidth || 300;
+    m.style.left = Math.max(8, Math.min(innerWidth - mw - 8, r.left)) + 'px';
+    m.style.bottom = (innerHeight - r.top + 6) + 'px'; m.style.maxHeight = Math.max(160, r.top - 14) + 'px';
+}
+function pbMenuRender() {
+    const m = $('#pb-menu'); if (!m || m.classList.contains('hidden')) return;
+    if (pbMenuFor === 'reveal') svLMenu(m, true);
+    else if (pbMenuFor === 'sv-wave') sndMenu(m);
+    else if (pbMenuFor === 'ai-view-bar') aiMenu(m);
+    pbMenuPlace();
+}
+const pbSw = (k, label, on, extra = '') => `<div class="svm-r${on ? '' : ' off'}" data-k="${k}"><i class="sw${on ? ' on' : ''}"></i>${extra ? `<span>${label}</span>${extra}` : `<span class="wide">${label}</span>`}</div>`;
+const pbRg = (k, label, v, min = 10, max = 100) => `<div class="svm-r" data-k="${k}"><i></i><span>${label}</span><input type="range" min="${min}" max="${max}" value="${v}"><em>${v} %</em></div>`;
+function sndMenu(m) {
+    const S2 = svL.sound;
+    m.innerHTML = `<div class="svm-h"><span>The sound behind the script</span><button class="svm-reset">Back to the default</button></div>
+        ${pbSw('on', 'Show the sound', svWave)}
+        ${pbRg('a', 'How strong', Math.round(S2.a * 100))}
+        <i class="svm-sep"></i>
+        ${pbSw('bass', '<b class="pb-dot" style="background:#7b2cff"></b>The bass', S2.bass !== false)}
+        ${pbSw('all', '<b class="pb-dot" style="background:#ff3df2"></b>Everything', S2.all !== false)}
+        ${pbRg('h', 'How tall', Math.round((S2.h ?? 1) * 100), 30, 100)}`;
+    $$('.svm-r', m).forEach(r => {
+        const k = r.dataset.k, sw = r.querySelector('.sw'), rg = r.querySelector('input');
+        if (sw) sw.onclick = () => { if (k === 'on') $('#sv-wave')?.click(); else { S2[k] = S2[k] === false; if (!svWave) $('#sv-wave')?.click(); } svLSave(); sndMenu(m); };
+        if (rg) rg.oninput = () => { S2[k] = +rg.value / 100; r.querySelector('em').textContent = rg.value + ' %'; svLSave(); };
+    });
+    m.querySelector('.svm-reset').onclick = () => { svL.sound = { ...svL.sound, a: 1, bass: true, all: true, h: 1 }; svLSave(); sndMenu(m); };
+}
+function aiMenu(m) {
+    const parts = Object.keys(AI_COL);
+    m.innerHTML = `<div class="svm-h"><span>AI view</span><button class="svm-reset">Back to the default</button></div>
+        ${pbSw('on', 'Show the boxes on the video', aiView)}
+        ${pbRg('a', 'How strong', Math.round(aiO.a * 100))}
+        ${pbRg('thick', 'Line width', Math.round(aiO.thick / 4 * 100), 25, 100)}
+        ${pbSw('fill', 'Fill the boxes', aiO.fill)}
+        ${pbSw('labels', 'Names on the boxes', aiO.labels)}
+        ${pbSw('score', 'How sure the AI is (%)', aiO.score && aiO.labels)}
+        <i class="svm-sep"></i>
+        ${parts.map(p => pbSw('p:' + p, `<b class="pb-dot" style="background:${AI_COL[p]}"></b>${esc(PART_NAME[p] || p)}`, aiO.parts[p] !== false)).join('')}`;
+    $$('.svm-r', m).forEach(r => {
+        const k = r.dataset.k, sw = r.querySelector('.sw'), rg = r.querySelector('input');
+        if (sw) sw.onclick = () => {
+            if (k === 'on') { $('#ai-view-bar')?.click(); return; }
+            if (k.startsWith('p:')) { const p = k.slice(2); aiO.parts[p] = aiO.parts[p] === false; }
+            else if (k === 'score') { aiO.score = !(aiO.score && aiO.labels); if (aiO.score) aiO.labels = true; }
+            else aiO[k] = !aiO[k];
+            aiOSave(); aiMenu(m);
+        };
+        if (rg) rg.oninput = () => { const v = +rg.value / 100; if (k === 'thick') aiO.thick = Math.round(v * 4 * 2) / 2; else aiO[k] = v; r.querySelector('em').textContent = rg.value + ' %'; aiOSave(); };
+    });
+    m.querySelector('.svm-reset').onclick = () => { aiO = AI_O_DEF(); aiOSave(); aiMenu(m); };
+}
+function aiViewSync() { if (aiViewSyncFn) aiViewSyncFn(); }
 function renderCuts(p) {
     const el = $('#au-cuts'); if (!el) return;
-    const busy = cur?.cutScan === 'busy';
+    const busy = cur?.cutScan === 'busy', grind = actE(p);
     el.classList.toggle('hidden', !(busy || p?.cuts_done));
-    el.innerHTML = busy ? '✂ Looking at the picture for cuts…' : p?.cuts?.length ? `✂ <b>${p.cuts.length} cuts</b> in the picture – the beats on them hit harder` : p?.cuts_done ? '✂ No hard cuts in the picture' : '';
-    const maxLen = 1200;
-    if (cur?.auto && cur.autoPath && !p?.cuts_done && !p?.handmade && !cur.cutScan && (cur.info?.duration || 0) <= maxLen) {
+    const cutTxt = p?.cuts?.length ? `✂ <b>${p.cuts.length} cuts</b> in the picture` + (grind ? '' : ' – the beats on them hit harder') : p?.cuts_done ? '✂ No hard cuts in the picture' : '';
+    // steamytoy Pro: what the local AI model saw
+    let aiTxt = '';
+    if (grind) {
+        if (busy) aiTxt = `🧠 <b>The AI is looking at the video…</b> ${cur.scanPct || 0} %<span class="au-ai-bar"><i style="width:${cur.scanPct || 0}%"></i></span>`;
+        else if (cur?.aiErr) aiTxt = `<span class="warn-t">⚠ Warning:</span> the AI couldn't look: ${esc(cur.aiErr)}`;
+        else if (p?.nudity?.length) {
+            const from = p.nudity.findIndex(x => x >= .4);
+            const th = p.thrust?.length > 1;
+            aiTxt = (from >= 0 ? `🧠 AI: <b>nudity from ${fmt(from)}</b> – the coloured strip in the script view shows what it saw` : '🧠 AI: no nudity seen')
+                + (th ? ` · it follows <b>${esc(moveLabel(p.thrust_src) || 'the bodies')}</b> (the cyan line in the script view)` : ' · no bodies to follow – it goes by movement and sound')
+                + (cur?.scanRate ? ` · looked at ${Math.round(cur.scanRate)} frames a second` : '');
+        }
+    }
+    // steamytoy Pro: GoblinScript – set up or not, and why it didn't help
+    let gobTxt = '';
+    if (grind && !busy && GOBLIN) {
+        if (!GOBLIN.exe) gobTxt = '👺 GoblinScript follows the bodies far better – <a data-gob="exe">choose goblinscript.exe</a>';
+        else if (!GOBLIN.ffmpeg) gobTxt = '👺 GoblinScript needs ffmpeg – <a data-gob="ffmpeg">choose ffmpeg.exe</a>';
+        else if (cur?.goblinErr) gobTxt = `<span class="warn-t">⚠ Warning:</span> GoblinScript: ${esc(cur.goblinErr)}`;
+    }
+    el.innerHTML = busy ? (grind ? aiTxt + (cur.gobLine ? `<br>👺 GoblinScript: ${esc(cur.gobLine)}` : '') : '✂ Looking at the picture for cuts…') : [aiTxt, gobTxt, cutTxt].filter(Boolean).join('<br>');
+    el.querySelectorAll('[data-gob]').forEach(a => a.onclick = async () => {
+        try { GOBLIN = await invoke('goblin_pick', { what: a.dataset.gob }); } catch (e) { fail(e); }
+        if (GOBLIN?.ok && cur?.auto) cur.cutScan = null;   // set up now: look again, with GoblinScript
+        renderCuts(cur?.auto);
+    });
+    const maxLen = grind ? 5400 : 1200;
+    // steamygrind needs its own look (movement + the AI), even when steamybeat already looked for cuts
+    const needs = !p?.cuts_done || (grind && (!p.motion?.length || !p.nudity?.length || !p.thrust?.length || (GOBLIN?.ok && !/goblin/.test(p.thrust_src || '') && !cur?.goblinErr) || (p.ai_fps || 1) < 4 || (GOBLIN?.ffmpeg && !WATCH_NA && ((p.ai_fps || 1) < 5 || !p.ai_onset?.length))))
+        // steamytoy Pro: a steamybeat script (PMV) gets the picture too – watched once, then rebuilt with it
+        || (!grind && isPro() && GOBLIN?.ffmpeg && !WATCH_NA && ((p?.ai_fps || 0) < 5 || !p?.ai_onset?.length));
+    if (cur?.auto && cur.autoPath && needs && !p?.handmade && !cur.cutScan && (cur.info?.duration || 0) <= maxLen) {
         const c = cur; c.cutScan = 'wait';
         setTimeout(() => { if (cur === c) scanCuts(c); }, 2500);
     }
 }
-/** The picture pass: the video's cuts. `first` = a step of making the script: the whole video is
+/** The picture pass: cuts (and for steamygrind the movement). `first` = a step of making the script: the whole video is
  *  watched before the script is built – progress in the card, no rebuild afterwards (the build comes next). */
 async function scanCuts(c, first = false) {
     if (!c?.info?.video_path) { if (c) c.cutScan = 'done'; return; }
     if (!first && (c.cutScan === 'busy' || c.cutScan === 'done')) return;
-    c.cutScan = 'busy'; if (!first) renderCuts(c.auto);
+    // (1.3.25) steamylib's queue: c.bg – no video is open for it; it goes on while it isn't stopped
+    const here = () => c.bg ? !c.makeCancel : cur === c, proC = c.bg ? !!c.pro : isPro();
+    c.cutScan = 'busy'; c.scanPct = 0; c.aiErr = null; if (!first) renderCuts(c.auto);
+    // (as a step of making the script the card shows the progress; afterwards, in the background, a toast says so)
+    if (!first && actE(c.auto)) toast('🧠 The AI is looking at the video – a script that follows the action is on its way');
     let lastPct = -1;
     const v = document.createElement('video');
     // crossOrigin before src: without it the picture can't be read ("tainted canvas") and no cuts / movement are found
@@ -2133,12 +3796,79 @@ async function scanCuts(c, first = false) {
     const cv = document.createElement('canvas'); cv.width = 32; cv.height = 18;
     const g = cv.getContext('2d', { willReadFrequently: true });
     const diffs = []; let prev = null, prevT = 0;
+    // steamytoy Pro: one frame per second of video (letterboxed to 320×320) → the local AI model, in batches
+    const pro = actE(c.auto) && typeof invoke === 'function';
+    c.goblinErr = null; c.gobLine = '';
+    let gobDone = false;
+    c.watchPct = null;
+    const watchP = (pro || (proC && c.auto?.engine !== 'grind')) && GOBLIN?.ffmpeg && !WATCH_NA ? (async () => {
+        const un = await listen('watch-progress', x => { c.watchPct = Math.round(x * 100); lookStatus(); });
+        try { return await invoke('pro_watch', { key: c.info.key, videoPath: c.info.video_path }); }
+        catch (e) { if (String(e) === 'unavailable') WATCH_NA = true; else c.aiErr = String(e?.message || e); return null; }
+        finally { un?.(); }
+    })() : null;
+    // making the script: the bar shows the slower of the two – the picture pass (4×) and the AI (pose, nudity, JoyCaption …)
+    function lookStatus() {
+        if (!first || cur !== c) return;
+        const sp = c.scanPct ?? 0, ap = watchP ? (c.watchPct ?? 0) : 100, pc = Math.min(sp, ap, 99);
+        auStatus(`Watching the whole video… ${pc} %` + (sp >= 100 && watchP && ap < 100 ? ' · the AI is still watching' : ''), pc / 100);
+    }
+    const gob = pro && GOBLIN?.ok ? (async () => {
+        const un = await listen('goblin-progress', l => {
+            c.gobLine = l;
+            if (cur !== c) return;
+            if (first) auStatus(`Watching the whole video… ${c.scanPct || 0} % · GoblinScript: ${l}`, (c.scanPct || 0) / 100); else renderCuts(c.auto);
+        });
+        try { return await invoke('goblin_run', { key: c.info.key, videoPath: c.info.video_path }); }
+        catch (e) { c.goblinErr = String(e?.message || e); return null; }
+        finally { gobDone = true; un?.(); }
+    })() : null;
+    // steamytoy Pro: Beat This! listens alongside – the beat grid for the music (kept per video, ~1 s)
+    const beatsP = proC && c.auto?.engine !== 'grind' && typeof invoke === 'function'
+        ? invoke('pro_beats', { key: c.info.key, videoPath: c.info.video_path }).catch(() => null) : null;
+    const nudeCv = document.createElement('canvas'); nudeCv.width = nudeCv.height = 320;
+    const ng = nudeCv.getContext('2d', { willReadFrequently: true });
+    // 4 looks a second (a reveal can be short – one a second missed the vagina in ro0Xi0Xb); per look: nudity and
+    // each part's best score
+    const nudity = [], seen = [], qN = [], qParts = []; let nextQ = 0; const pending = [];
+    const flush = () => {};
+    // where the bodies are (from the AI): the tracking area, in video pixels
+    let roi = null, roiAt = -1e9, roiGen = 0, prevProf = null, prevGen = -1;
+    const moves = [];   // [ms, dx, dy] – how far the picture in the area moved since the frame before (share of the area)
+    const onFound = (q, n, found) => {
+        qN[q] = n;
+        const m = {}; for (const f of found) if (f.score >= .3) m[f.part] = Math.max(m[f.part] || 0, f.score);
+        qParts[q] = m;
+        let core = found.filter(f => f.score >= .35 && f.part !== 'breasts');
+        if (!core.length) core = found.filter(f => f.score >= .4);
+        if (!core.length) return;
+        const r = aiToVideo(core, v);
+        const vw = v.videoWidth, vh = v.videoHeight;
+        const w = Math.min(vw, Math.max(r.w * 1.8, vw * .18)), h = Math.min(vh, Math.max(r.h * 1.8, vh * .18));
+        const nr = { x: clamp(r.x + r.w / 2 - w / 2, 0, vw - w), y: clamp(r.y + r.h / 2 - h / 2, 0, vh - h), w, h };
+        if (!roi || boxOverlap(roi, nr) < .5) { roi = nr; roiGen++; }
+        roiAt = q * 250;
+    };
+    const grabNude = q => {
+        const b64 = aiFrame(v, ng);
+        pending.push(invoke('pro_detect', { frames: [b64] }).then(r => { const [n, found] = r[0]; onFound(q, n, found); }).catch(e => { c.aiErr = String(e?.message || e); }));
+    };
+    const TR = 48, trCv = document.createElement('canvas'); trCv.width = trCv.height = TR;
+    const tg = trCv.getContext('2d', { willReadFrequently: true });
+    const track = t => {
+        if (!roi || t - roiAt > 3500) { prevProf = null; return; }
+        tg.drawImage(v, roi.x, roi.y, roi.w, roi.h, 0, 0, TR, TR);
+        const prof = rowColProfiles(tg.getImageData(0, 0, TR, TR).data, TR);
+        if (prevProf && prevGen === roiGen) moves.push([t, profShift(prevProf.cols, prof.cols) / TR, profShift(prevProf.rows, prof.rows) / TR]);
+        prevProf = prof; prevGen = roiGen;
+    };
     try {
         await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error('video')); setTimeout(() => rej(new Error('timeout')), 15000); });
-        if (!v.requestVideoFrameCallback || v.duration > 1200) throw new Error('skip');
-        v.playbackRate = v.duration > 1200 ? 8 : 4;
+        const grind = actE(c.auto);
+        if (!v.requestVideoFrameCallback || v.duration > (grind ? 5400 : 1200)) throw new Error('skip');
+        v.playbackRate = v.duration > 1200 && !pro ? 8 : 4;
         const step = (now, meta) => {
-            if (cur !== c) return;
+            if (!here()) return;
             g.drawImage(v, 0, 0, 32, 18);
             const d = g.getImageData(0, 0, 32, 18).data, t = meta.mediaTime * 1000;
             if (prev) {
@@ -2150,15 +3880,20 @@ async function scanCuts(c, first = false) {
                 diffs.push([(t + prevT) / 2, s / w]);
             }
             prev = d.slice(); prevT = t;
-            if (first && v.duration) { const pc = Math.min(99, Math.round(t / 10 / v.duration)); if (pc !== lastPct) { lastPct = pc; if (cur === c) auStatus(`Watching the whole video… ${pc} %`, pc / 100); } }
+            if (pro && !watchP && t / 250 >= nextQ) { grabNude(Math.floor(t / 250)); nextQ = Math.floor(t / 250) + 1; }
+            if (pro && !watchP) track(t);
+            const pct = v.duration ? Math.min(99, Math.round(t / 10 / v.duration)) : 0;
+            if (pct !== c.scanPct) { c.scanPct = pct; if (cur === c) { if (first) lookStatus(); else renderCuts(c.auto); } }
             if (!v.ended) v.requestVideoFrameCallback(step);
         };
         v.requestVideoFrameCallback(step);
         await v.play();
-        await new Promise(res => { v.onended = res; setTimeout(res, v.duration * 1000 / 4 + 20000); });
+        await new Promise(res => { v.onended = res; setTimeout(res, v.duration * 1000 / 4 + 20000); const iv = setInterval(() => { if (c.makeCancel || !here()) { clearInterval(iv); res(); } else if (v.ended) clearInterval(iv); }, 200); });
     } catch (e) { /* no picture to look at: nothing changes */ }
+    flush(); await Promise.all(pending);
     v.pause(); v.removeAttribute('src'); v.load(); v.remove();
-    if (cur !== c || !c.auto) { c.cutScan = null; return; }
+    c.scanPct = 100; lookStatus();   // the picture pass is through – the bar goes on with the AI
+    if (!here() || !c.auto) { c.cutScan = null; return; }
     // a cut: a jump in the picture far bigger than usual, and bigger than the frames around it
     const vals = diffs.map(x => x[1]).sort((a, b) => a - b);
     const med = vals[vals.length >> 1] || 0, p90 = vals[Math.floor(vals.length * .9)] || 0;
@@ -2169,9 +3904,76 @@ async function scanCuts(c, first = false) {
         if (d > thr && d >= diffs[i - 1][1] && d >= diffs[i + 1][1] && (!cuts.length || t - cuts[cuts.length - 1] > 350)) cuts.push(Math.round(t));
     }
     c.cutScan = 'done';
-    if (diffs.length < 10) { renderCuts(c.auto); return; }    // couldn't look at it (an unusual format): try again next time
+    if (diffs.length < 10) { if (!c.bg) renderCuts(c.auto); return; }    // couldn't look at it (an unusual format): try again next time
     c.auto.cuts = cuts; c.auto.cuts_done = true;
+    // steamygrind: how much moves, every 200 ms (a cut isn't movement – those frames take their neighbours' value)
+    if (actE(c.auto)) {
+        const dur = (v.duration || diffs[diffs.length - 1][0] / 1000) * 1000, nb = Math.ceil(dur / 200);
+        const sum = new Float64Array(nb), cnt = new Uint32Array(nb);
+        const cutSet = new Set(cuts.map(t => Math.floor(t / 200)));
+        for (const [t, d] of diffs) { const b = Math.min(nb - 1, Math.floor(t / 200)); if (!cutSet.has(b)) { sum[b] += d; cnt[b]++; } }
+        const mot = []; let last = 0;
+        for (let b = 0; b < nb; b++) { last = cnt[b] ? sum[b] / cnt[b] : last; mot.push(Math.round(last * 10) / 10); }
+        c.auto.motion = mot;
+        // steamytoy Pro: the nudity per second (gaps take the value before)
+        // the big models' look (people, joints, NudeNet 640m): what's shown per second, which way she faces, the hips
+        if (watchP && cur === c && first) lookStatus();
+        const wres = watchP ? await watchP : null;
+        // GoblinScript's strokes (when it's set up) – one of the movements to choose from
+        if (gob && !gobDone && cur === c) { if (first) auStatus('Watching the whole video… GoblinScript is finishing', .99); else renderCuts(c.auto); }
+        const gact = gob ? await gob : null, gobThrust = gact?.length > 4 ? thrustFromGoblin(gact, dur) : null;
+        let depthThrust = null, onsetW = null, sightW = null, move = null, moveSrc = '';
+        if (wres?.looks?.length) {
+            const r = fromWatch(wres, dur, gobThrust); sightW = r.sight;
+            r.nudity.forEach((x, i) => { nudity[i] = x; }); r.seen.forEach((x, i) => { seen[i] = x; });
+            depthThrust = r.depthThrust; onsetW = r.onset; move = r.move; moveSrc = r.moveSrc;
+        }
+        // per second: a part counts when the AI saw it in 2 of its 4 looks (or once, very sure) – one-off mistakes drop out
+        for (let s = 0; s * 4 < qN.length; s++) {
+            const qs = [0, 1, 2, 3].map(k => s * 4 + k).filter(q => qN[q] != null);
+            if (!qs.length) continue;
+            const ns = qs.map(q => qN[q]).sort((a, b) => b - a);
+            nudity[s] = Math.round((ns[0] + (ns[1] ?? ns[0])) / 2 * 100) / 100;
+            const cnt = {}, best = {};
+            for (const q of qs) for (const [pt, sc] of Object.entries(qParts[q] || {})) { if (sc >= .4) cnt[pt] = (cnt[pt] || 0) + 1; best[pt] = Math.max(best[pt] || 0, sc); }
+            seen[s] = Object.keys(best).filter(pt => (cnt[pt] || 0) >= 2 || best[pt] >= .65).sort().join('+');
+        }
+        if (nudity.length) { const nu = []; let lastN = 0; for (let s = 0; s < nudity.length; s++) { lastN = nudity[s] ?? lastN; nu.push(lastN); } c.auto.nudity = nu; }
+        if (pro) {
+            c.auto.ai_seen = Array.from({ length: nudity.length }, (_, s) => seen[s] || '');
+            c.auto.ai_onset = onsetW ? Array.from({ length: nudity.length }, (_, s) => onsetW[s] || '') : [];
+            c.auto.ai_fps = wres?.looks?.length ? 5 : 4;
+            // steamygen: what the AI saw per clip too (the music's parts take their strength from it)
+            if (c.auto.engine === 'gen' && sightW) c.auto.ai_clips = clipsFromWatch(wres, sightW, cuts, dur);
+            // POV: toward the camera (depth); else the most regular of her hips, CoTracker and GoblinScript (per
+            // stretch); else steamytoy's own tracking. "|goblin": GoblinScript was looked at (no new look for it)
+            const tried = gob ? '|goblin' : '';
+            if (depthThrust) { c.auto.thrust = depthThrust; c.auto.thrust_src = 'depth' + tried; }
+            else if (move) { c.auto.thrust = move; c.auto.thrust_src = moveSrc + tried; }
+            else if (gobThrust) { c.auto.thrust = gobThrust; c.auto.thrust_src = 'goblin'; }
+            else { c.auto.thrust = thrustFrom(moves, dur, cuts); c.auto.thrust_src = 'track' + tried; }   // [0] = looked, no bodies to follow
+        }
+        const nf = c.auto.nudity?.findIndex(x => x >= .4) ?? -1;
+        if (!c.bg) toast(c.aiErr ? `⚠ Warning: the AI couldn't look: ${c.aiErr}` : !nudity.length ? '🧠 The AI got no frames from this video' : nf >= 0 ? `🧠 AI done – nudity from ${fmt(nf)}, the script follows it` : '🧠 AI done – no nudity seen');
+    }
     c.scanRate = diffs.length / Math.max(1, (diffs[diffs.length - 1][0] || 1) / 1000);   // frames looked at per second of video
+    // steamytoy Pro: a PMV – what the AI saw per second (the music keeps the timing, the picture the strength)
+    if (!actE(c.auto) && watchP) {
+        if (cur === c && first) lookStatus();
+        const wres = await watchP;
+        if (wres?.looks?.length && here() && c.auto) {
+            const durMs = (c.info?.duration || 0) * 1000 || wres.looks[wres.looks.length - 1].t + 1000;
+            const r = fromWatch(wres, durMs);
+            c.auto.ai_seen = r.seen; c.auto.nudity = r.nudity; c.auto.ai_onset = r.onset; c.auto.ai_fps = 5;
+            c.auto.ai_clips = clipsFromWatch(wres, r.sight, cuts, durMs);
+            // the bodies' back-and-forth – for "Follow the bodies in action clips" (POV: toward the camera)
+            c.auto.thrust = r.depthThrust || r.move || []; c.auto.thrust_src = r.depthThrust ? 'depth' : r.moveSrc || '';
+        }
+    }
+    if (beatsP) {
+        const bt = await beatsP;
+        if (bt?.[0]?.length && c.auto) { c.auto.ext_beats = bt[0]; if (c.auto.beat_ai == null) c.auto.beat_ai = true; }
+    }
     if (c.openAuto) { c.openAuto.cuts = cuts; c.openAuto.cuts_done = true; }
     if (!first) autoTune();   // the accents go in, and it saves itself (the cuts make it differ from the saved one)
 }
@@ -2192,7 +3994,10 @@ function bindAP(P) {
     }));
     $('#ap-layers').onclick = e => { e.preventDefault(); if (!P()) return; P().layers = !apGet(P(), 'layers'); autoTune(); };
 }
-const STYLE_KEYS = ['shape', 'sensitivity', 'density', 'depth', 'floor', 'evenness', 'freq_lo', 'freq_hi', ...Object.keys(AP_DEF)];
+// steamytoy Pro: a style keeps the AI part too – Balance, Beats from the AI, Lock the bodies onto the beat (user: "The
+// presets should also save the AI settings"); these are their defaults for a style made before
+const AI_STYLE = { gen_balance: .5, beat_ai: true, beat_lock: true };
+const STYLE_KEYS = ['shape', 'sensitivity', 'density', 'depth', 'floor', 'evenness', 'freq_lo', 'freq_hi', ...Object.keys(AP_DEF), ...Object.keys(AI_STYLE)];
 /** what a video's steamyscript knows besides its settings (the cuts it found …) – kept when a style is put on it
  *  (0.28.18: a style replaced everything, and the cuts had to be looked for again) */
 const analysisOf = p => Object.fromEntries(Object.entries(p || {}).filter(([k]) => !STYLE_KEYS.includes(k) && k !== 'handmade' && k !== 'auto_recipe'));
@@ -2232,6 +4037,7 @@ async function autoFollowToy() {
         if (r) {
             c.script = r.script; c.autoPath = r.script.path; c.auto = r.auto ? { ...r.auto } : null; c.savedAuto = r.auto ? { ...r.auto } : null; c.openAuto = c.savedAuto ? { ...c.savedAuto } : null;
             c.autoKind = r.auto_kind; c.autoVersions = r.auto_versions; c.dirty = false;
+            if (r.alts) { c.playing = r.playing; c.alts = r.alts; }
             c.bandDb = savedBands(r.auto) || c.bandDb;
             c.autoMap = null; c.autoNote = ''; loadSongMap(c);
             toast(`steamyscript switched to the version ${KIND_FOR[r.auto_kind] || ''}`);
@@ -2250,7 +4056,11 @@ const AUTO_STYLES = {
 };
 const sameAuto = (a, b) => !!a && !!b && ['sensitivity', 'density', 'depth', 'floor', 'evenness'].every(k => Math.abs((a[k] ?? 0) - (b[k] ?? 0)) < .005)
     && Object.keys(AP_DEF).every(k => { const x = apGet(a, k), y = apGet(b, k); return typeof AP_DEF[k] === 'number' ? Math.abs(x - y) < .005 : x === y; })
-    && !!a.cuts_done === !!b.cuts_done && (a.engine_gen || 0) === (b.engine_gen || 0)
+    // (the AI part only where both have it – the built-in styles don't carry it)
+    && (a.gen_balance == null || b.gen_balance == null || Math.abs(a.gen_balance - b.gen_balance) < .005)
+    && (a.beat_ai == null || b.beat_ai == null || !!a.beat_ai === !!b.beat_ai) && (a.beat_lock == null || b.beat_lock == null || !!a.beat_lock === !!b.beat_lock)
+    && ['engine', 'grind_recipe'].every(k => (a[k] || '') === (b[k] || '')) && ['grind_mix', 'slaps'].every(k => Math.abs((a[k] ?? 0) - (b[k] ?? 0)) < .005)
+    && !!a.cuts_done === !!b.cuts_done && ['motion', 'nudity', 'thrust'].every(k => (a[k]?.length || 0) === (b[k]?.length || 0)) && (a.engine_gen || 0) === (b.engine_gen || 0)
     && Math.abs((a.freq_lo ?? 30) - (b.freq_lo ?? 30)) < 1 && Math.abs((a.freq_hi ?? 250) - (b.freq_hi ?? 250)) < 1 && (a.shape || 'sound') === (b.shape || 'sound');
 const autoStyle = p => Object.keys(AUTO_STYLES).find(k => sameAuto(p, AUTO_STYLES[k])) || (ownMatch(p) >= 0 ? 'own' : 'custom');
 // the frequency bands measured while reading the audio (same as BANDS in autoscript.rs)
@@ -2334,15 +4144,21 @@ async function decodeInWindow(path, progress) {
 // what steamytoy is doing for the steamyscript: with a progress (prog 0…1) the big "busy" panel shows – with
 // the steps of the whole job (auFlow) ticked off – and a badge on the video; without, the result line
 let auFlow = null, stageBusyT = null;
+/** 1.4.6 – this video's script is being made right now (steamygen's Make, or the queue on this very video) */
+function makingNow() { return !!auFlow || (typeof lqRun !== 'undefined' && lqRun && !!cur && lqQ.some(q => q.state === 'running' && q.key === cur.info?.key)); }
 /** a steamyscript is being made for the open video and another one is about to open: ask – it stops the making
  *  (0.28.17; the same window as "Save the changes?", with its own words) */
-function askStopMaking() {
+function askStopMaking(why = 'open') {
     return new Promise(resolve => {
         const box = $('#unsaved'), c = cur, h = box.querySelector('.s-title-sm');
         const old = [h.textContent, $('#uns-discard').textContent, $('#uns-cancel').textContent];
-        h.textContent = 'Stop making the steamyscript?';
-        $('#uns-t').textContent = `steamytoy is still making the steamyscript for “${c.info?.name || 'this video'}”. Opening another video stops it – you can make it again later.`;
-        $('#uns-discard').textContent = 'Stop it and open'; $('#uns-cancel').textContent = 'Keep making it';
+        // (1.3.18, user: "why does it say 'stop it and open' if I want to close steamytoy, lmao") – the words fit what you do
+        const w = c?.auto?.engine === 'gen' || isPro() ? 'steamyproscript' : 'steamyscript';
+        const say = { open: ['Opening another video stops it', 'Stop it and open'], close: ['Closing steamytoy stops it', 'Stop it and close'],
+                      switch: ['Switching to another script stops it', 'Stop it and switch'] }[why] || ['This stops it', 'Stop it'];
+        h.textContent = `Stop making the ${w}?`;
+        $('#uns-t').textContent = `steamytoy is still making the ${w} for “${c.info?.name || 'this video'}”. ${say[0]} – you can make it again later.`;
+        $('#uns-discard').textContent = say[1]; $('#uns-cancel').textContent = 'Keep making it';
         $('#uns-save').classList.add('hidden');
         box.classList.add('on');
         const done = v => {
@@ -2369,7 +4185,7 @@ function auStatus(html, prog = null) {
         const flow = auFlow || (step ? [step] : []);
         const k = flow.indexOf(step);
         const exact = step === 'read' || step === 'look';   // reading and watching have a real percentage
-        $('#au-busy-t').textContent = auFlow ? 'Making the steamyscript…' : (step ? AU_STEPS[step] + '…' : text);
+        $('#au-busy-t').textContent = auFlow ? makingLabel() + '…' : (step ? AU_STEPS[step] + '…' : text);
         $('#au-busy-pc').textContent = exact ? Math.round(prog * 100) + ' %' : '';
         $('#au-bar').classList.toggle('indet', !exact);
         $('#au-prog').style.width = exact ? Math.round(prog * 100) + '%' : '';
@@ -2377,9 +4193,11 @@ function auStatus(html, prog = null) {
         const vd = cur?.info?.duration || 0;
         $('#au-busy-note').textContent = step === 'read' ? 'Only the first time for this video – afterwards changes play instantly. You can keep watching.'
             : step === 'look' ? `The whole video is watched once, at 4× speed${vd ? ` – about ${Math.max(1, Math.round(vd / 4 / 60))} min` : ''}. Then the script is ready. You can keep watching.` : '';
-        stageBusy(`${auFlow ? 'Making the steamyscript' : AU_STEPS[step] || text}${exact ? ' · ' + Math.round(prog * 100) + ' %' : '…'}`);
+        stageBusy(`${auFlow ? makingLabel() : AU_STEPS[step] || text}${exact ? ' · ' + Math.round(prog * 100) + ' %' : '…'}`);
+        if (auFlow) tabProg(flow, step, exact ? prog : .5);
         return;
     }
+    tabProg(null);
     const st = $('#au-status');
     st.innerHTML = html;
     st.classList.toggle('ok', /class="ok-t"/.test(html));
@@ -2387,11 +4205,47 @@ function auStatus(html, prog = null) {
     st.classList.toggle('err', /class="err-t"/.test(html));
     stageBusy(null);
 }
+/** 1.3.7 – the steamygen tab while a steamyscript is made: the whole job's % (reading the sound ~15 %, the look ~80 %,
+ *  the rest quick), a flowing badge and a glowing line under the tab; "✓ ready" for a moment at the end. Shown from the
+ *  other tabs – on steamygen itself the card and the video say it already. null = away, 'done' = finished. */
+let tabProgT = 0;
+function tabProg(flow, step, prog) {
+    const el = $('#tab-gen-prog'), tab = $('.tab[data-view="fun"]'); if (!el || !tab) return;
+    if (flow === 'done') {
+        clearTimeout(tabProgT); tab.classList.remove('making'); tab.style.removeProperty('--p');
+        el.textContent = '✓ ready'; el.classList.add('done'); el.classList.remove('hidden');
+        tabProgT = setTimeout(() => { el.classList.add('hidden'); el.classList.remove('done'); }, 6000);
+        return;
+    }
+    if (!flow) { if (!el.classList.contains('done')) { el.classList.add('hidden'); tab.classList.remove('making'); tab.style.removeProperty('--p'); } return; }
+    const W = { read: .15, look: .8, beat: .03, save: .02 };
+    const tot = flow.reduce((a, s) => a + (W[s] || .05), 0) || 1;
+    let done = 0; for (const s of flow) { if (s === step) break; done += W[s] || .05; }
+    const pc = Math.min(99, Math.round((done + (W[step] || .05) * clamp(prog, 0, 1)) / tot * 100));
+    clearTimeout(tabProgT); el.classList.remove('done');   // (1.3.22: shown also while you're on steamygen – user: "the timer inside the tab too")
+    el.textContent = pc + ' %'; el.classList.remove('hidden');
+    tab.classList.add('making'); tab.style.setProperty('--p', pc / 100);
+}
 /** The badge on the video while a steamyscript is being made (null = away; ok = a short green "done"). */
+/** 1.3.0: what's being made, in words – "Making the steamyproscript for vibrators" (user: "it should of course say what
+ *  type of script it is making") */
+function makingLabel() {
+    const k = cur?.autoKind && cur.autoKind !== 'any' ? cur.autoKind : wantedKind();
+    return `Making the ${scriptWord()}${KIND_FOR[k] ? ' ' + KIND_FOR[k] : ''}`;
+}
+/** 1.3.0: Cancel while it's made – the AI stops, nothing of it is kept (nothing is saved before the end anyway) */
+function cancelMake() {
+    const c = cur;
+    if (!c || !auFlow) return;
+    c.makeCancel = true;
+    invoke('pro_cancel').catch(() => {});
+    stageBusy('Stopping…');
+}
 function stageBusy(text, ok = false) {
     const b = $('#stage-busy');
+    $('#stage-busy-x')?.classList.toggle('hidden', !auFlow || ok || text == null || text === 'Stopping…');
+    if (text == null) { if (!b.classList.contains('ok')) { clearTimeout(stageBusyT); b.classList.add('hidden'); } return; }   // (1.0.5: the ✓ note keeps its timer)
     clearTimeout(stageBusyT);
-    if (text == null) { if (!b.classList.contains('ok')) b.classList.add('hidden'); return; }
     b.classList.remove('hidden'); b.classList.toggle('ok', ok);
     $('#stage-busy-t').textContent = text;
     if (ok) stageBusyT = setTimeout(() => { b.classList.add('hidden'); b.classList.remove('ok'); }, 3500);
@@ -2437,7 +4291,7 @@ function renderAuto() {
         : (p.density < .25 ? 'few, slow' : p.density < .6 ? 'medium' : p.density < .85 ? 'many' : 'very many');
     $('#au-dens-l').textContent = rhythm ? 'half time' : sound ? 'smooth outline' : 'few, slow moves';
     $('#au-dens-r').textContent = rhythm ? 'every kick' : sound ? 'every wiggle' : 'many, fast moves';
-    $('#au-sens-f').classList.toggle('hidden', rhythm);   // "On the beat" doesn't use it
+    $('#au-sens-f').classList.toggle('hidden', rhythm && $('#fun-studio')?.dataset.gf !== 'pro');   // "On the beat" doesn't use it (steamygen's bodies parts do)
     $('#au-edge').classList.toggle('hidden', !rhythm); $('#au-edge').classList.toggle('s-on', !!p.edge);
     setRange($('#au-sens'), pc(p.sensitivity));
     $('#au-sens-v').textContent = p.sensitivity < .25 ? 'ignored' : p.sensitivity < .6 ? 'some count' : p.sensitivity < .85 ? 'most count' : 'all count';
@@ -2451,9 +4305,9 @@ function renderAuto() {
     renderHand(p);
     renderOlder(p);
     const nm = $('#au-name');
-    if (nm) { const lk = cur?.autoPath ? scriptLook(cur.autoPath, p?.engine) : { pro: PRO_APP(), grind: p?.engine === 'grind' || $('#v-fun')?.dataset.kind === 'grind' }; const h = scriptBadge(lk); if (nm.innerHTML !== h) nm.innerHTML = h; }
+    if (nm) { const lk = cur?.autoPath ? scriptLook(cur.autoPath, p?.engine) : { pro: PRO_APP(), grind: p?.engine === 'grind', gen: p?.engine === 'gen' || $('#v-fun')?.dataset.kind === 'gen' }; const h = scriptBadge(lk); if (nm.innerHTML !== h) nm.innerHTML = h; }
     renderKind();
-    $('#au-fname').textContent = `“video name ${autoSuffix()}${p.toy === 'stroke' ? ' stroke' : p.toy === 'vibrate' ? ' vibe' : ''}”`;
+    $('#au-fname').textContent = `“video name ${ssWord(p.engine === 'gen')}${p.toy === 'stroke' ? ' stroke' : p.toy === 'vibrate' ? ' vibe' : ''}”`;
     renderSongMap();
     drawAutoLine();
 }
@@ -2503,6 +4357,7 @@ async function loadSongMap(c) {
         if (!c.autoNote) c.autoNote = autoNote(r);
         c.autoMap = r.map || null;
         renderSongMap();
+        if (c.auto?.engine === 'gen') renderGen(c.auto);   // steamygen: who leads comes with the map
     } catch (_) { /* no map – nothing to show */ }
 }
 /** Which steamyscript version plays – and, if the toy needs the other one, a button to make it. */
@@ -2707,7 +4562,7 @@ function renderOwnStyles() {
         const got = await pickVersion(s, autoKindNow()); if (!got) return;
         s = got.style;
         cur.autoBase = s.name;
-        cur.auto = { ...analysisOf(cur.auto), ...AP_DEF, ...got.settings, toy: cur.auto.toy, bands: cur.auto.bands, edge: !!cur.auto.edge }; autoTune();
+        cur.auto = { ...analysisOf(cur.auto), ...AP_DEF, ...AI_STYLE, ...got.settings, toy: cur.auto.toy, bands: cur.auto.bands, edge: !!cur.auto.edge }; autoTune();
         applyStyleHelper(s);
     });
 }
@@ -2801,7 +4656,7 @@ async function importStyle(path = null) {
             const got = await pickVersion(st, autoKindNow());
             if (!got) { renderAuto(); toast(`Imported “${st.name}” – it's in your styles, not used for this video`, 5000); return; }
             applyStyleHelper(got.style); cur.autoBase = got.style.name;
-            cur.auto = { ...analysisOf(cur.auto), ...AP_DEF, ...got.settings, toy: cur.auto.toy, bands: cur.auto.bands }; autoTune(); toast(`Imported “${st.name}” and used its ${KIND_WORD[autoKindNow()]} version for this video`);
+            cur.auto = { ...analysisOf(cur.auto), ...AP_DEF, ...AI_STYLE, ...got.settings, toy: cur.auto.toy, bands: cur.auto.bands }; autoTune(); toast(`Imported “${st.name}” and used its ${KIND_WORD[autoKindNow()]} version for this video`);
         } else { applyStyleHelper(st); }
         if (!cur?.auto) {
             renderAuto(); toast(`Imported “${st.name}” – it's in your styles (steamyscript panel)`, 5000);
@@ -2847,6 +4702,7 @@ function applyAuto(r) {
     cur.script = { path: cur.autoPath || '', actions: r.actions, duration_ms: r.duration_ms, points: r.points };
     cur.error = null;
     renderScriptInfo(); renderSongMap(); sync();   // the map that came with this script, right away
+    if (cur?.auto?.engine === 'gen') renderGen(cur.auto);
 }
 /** The video's sound analysis kept from an earlier read – no need to read the (maybe huge) video again. */
 async function loadKeptSound(c) {
@@ -2860,7 +4716,19 @@ async function loadKeptSound(c) {
 }
 async function readAudio(c) {
     auStatus('Reading the audio… 0 %', 0);
-    const env = await decodeEnvelope(c.info.video_path, p => { if (cur === c) auStatus(`Reading the audio… ${Math.round(p * 100)} %`, p); });
+    let env;
+    try { env = await decodeEnvelope(c.info.video_path, p => { if (cur === c) auStatus(`Reading the audio… ${Math.round(p * 100)} %`, p); }); }
+    catch (e) {
+        // 1.2.0: no sound at all – Pro follows the picture alone (user: "this video has no audio track. but why does pro
+        // need one can it not only use the video?"); Classic needs the music, so it still says so
+        if (String(e?.message || e) !== 'no-audio' || !isPro()) throw e;
+        const secs = cur === c && video().duration ? video().duration : (c.script?.duration_ms || 0) / 1000;
+        if (!secs) throw e;
+        const n = Math.ceil(secs * 100), z = () => new Array(n).fill(0);
+        env = { full: z(), low: z(), bands: BANDS.map(z) };
+        c.noSound = true;
+        toast('This video has no sound – Pro follows the picture alone.');
+    }
     // average level per band (dB) for the little spectrum
     c.bandDb = env.bands.map(b => { let s = 0; for (const x of b) s += x; return 10 * Math.log10(s / Math.max(1, b.length) + 1e-12); });
     if (cur === c) renderAuto();
@@ -2901,16 +4769,34 @@ function renderSpectrum() {
         return `<i class="${used(b) ? 'on' : ''}" style="height:${h}%" title="${fmtHz(b[0])}–${fmtHz(b[1])}: ${cur.bandDb[j].toFixed(0)} dB"><span>${fmtHz(b[0])}</span></i>`;
     }).join('') + sel;
 }
+/** Cancel took effect: back to how the video was – no script, nothing saved */
+function makeCancelled(c) {
+    auFlow = null; c.makeCancel = false;
+    c.auto = null; c.autoPath = null; c.savedAuto = null;
+    stageBusy(null); $('#stage-busy').classList.add('hidden');
+    if (cur === c) { renderAuto(); renderScriptInfo?.(); auStatus(''); }
+    toast('Stopped – nothing of it was kept.');
+}
 async function autogenFirst(kind = wantedKind()) {
     const c = cur;
+    c.makeCancel = false;
     $('#au-status').classList.remove('hidden');
+    // 1.2.0: Pro without its AI (FFmpeg or the models missing) used to make a steamyproscript from the quick look only,
+    // without a word – it says so now and opens Pro's window, where the missing files come in one click
+    if (isPro() && (!GOBLIN?.ffmpeg || WATCH_NA)) {
+        auStatus(`<span class="warn-t">⚠ Warning:</span> Pro's AI isn't complete – ${!GOBLIN?.ffmpeg ? 'FFmpeg (it reads the video for the AI)' : 'some AI models'} ${!GOBLIN?.ffmpeg ? 'is' : 'are'} missing. Pro's window gets ${!GOBLIN?.ffmpeg ? 'it' : 'them'} in one click.`);
+        openProPop?.();
+        return;
+    }
     c.auto = autoDefaults(kind);
     const ds = defaultStyleFor(kind);
     if (ds) { c.autoBase = ds.name; applyStyleHelper(ds); }
     c.autoPath = null; c.savedAuto = null; c.autoKind = kind;   // a new file for this version
     renderAuto();
-    const look = false;   // (a kind of script that needs the whole picture first would set this)
-    auFlow = ['read', 'beat', 'save'];
+    // steamygrind needs the picture before it can build; in Pro a PMV gets it too (the picture decides the strength)
+    const look = (actE(c.auto) || (isPro() && !!GOBLIN?.ffmpeg && !WATCH_NA)) && !!c.info?.video_path;
+    auFlow = look ? ['read', 'look', 'beat', 'save'] : ['read', 'beat', 'save'];
+    video().pause();   // (1.4.6) it plays once the script is ready
     renderScriptInfo();      // (a video with a funscript: "Make a steamyscript too" goes away while it's made)
     // the card opens and comes into view, so the progress can't be missed
     const card = $('#fsec-auto');
@@ -2922,11 +4808,13 @@ async function autogenFirst(kind = wantedKind()) {
         const kept = await loadKeptSound(c);
         if (kept) auFlow = look ? ['look', 'beat', 'save'] : ['beat', 'save'];
         else { env = await readAudio(c); if (cur !== c) return; }
+        if (c.makeCancel) return makeCancelled(c);
         if (look) {
             auStatus('Watching the whole video… 0 %', 0);
             await scanCuts(c, true);
             if (cur !== c) return;
         }
+        if (c.makeCancel) return makeCancelled(c);
         auStatus('Building the script…', 1);
         r = kept ? await invoke('autogen_tune', { key: c.info.key, params: c.auto })
                  : await invoke('autogen_build', { key: c.info.key, env, params: c.auto, videoPath: c.info.video_path });
@@ -2936,6 +4824,7 @@ async function autogenFirst(kind = wantedKind()) {
         applyAuto(r);
         await autoSave(true);
         auFlow = null;
+        if (cur === c) renderAutoKind();
     } catch (e) {
         auFlow = null;
         if (cur !== c) return;
@@ -3036,18 +4925,21 @@ async function autoSave(first, quiet = false) {
     clearTimeout(autoSaveT);
     try {
         if (!quiet) auStatus(first ? 'Saving the steamyscript…' : 'Saving…', 1);
-        const r = await invoke('autogen_save', { key: c.info.key, videoPath: c.info.video_path, name: c.info.name, params: { ...c.auto, bands: c.bandDb || c.auto.bands || [] }, existing: c.autoPath });
+        const r = await invoke('autogen_save', { key: c.info.key, videoPath: c.info.video_path, name: c.info.name, params: { ...c.auto, bands: c.bandDb || c.auto.bands || [] }, existing: c.autoPath, videoLen: (cur === c && video().duration) || c.info.duration || null, label: c.autoBase || null });
         c.autoPath = r.path; c.dirty = false; c.info.script_source = 'auto'; c.savedAuto = { ...c.auto };
-        if (first && c.realPath) { c.choice = 'steamy'; invoke('script_choice_set', { key: c.info.key, choice: 'steamy' }).catch(() => {}); }
+        if (first && (c.realPath || (c.alts || []).length > 1)) { c.choice = c.playing; invoke('script_choice_set', { key: c.info.key, choice: c.playing }).catch(() => {}); }
         const k = c.auto.toy === 'stroke' || c.auto.toy === 'vibrate' ? c.auto.toy : 'any';
         c.autoKind = k; c.autoVersions = [...new Set([...(c.autoVersions || []), k])];
+        { const w = c.auto.engine === 'gen' ? 'pro' : 'classic'; c.playing = w; c.alts = ['fun', 'classic', 'pro'].filter(x => x === w || (c.alts || []).includes(x) || (x === 'fun' && c.realPath)); }
         if (c.script) c.script.path = r.path;
         if (cur === c) {
-            renderAuto(); renderScriptInfo();
+            // (the making is over before the redraw – the "Playing the version for …" box stayed hidden and popped up
+            // with the next change, pushing everything down: 0.28.19)
             auFlow = null;
+            renderAuto(); renderScriptInfo();
             if (quiet) auStatus('');   // (the header already says ✓ saved for this video)
             else auStatus(`<span class="ok-t">●</span> <b class="big">${first ? `✓ ${scriptWord()} ready – it plays now` : '✓ Saved'}</b><span class="cz">${esc(r.path.split(/[\\/]/).pop())}</span> · ${esc(r.place)}`);
-            if (first) stageBusy(`✓ ${scriptWord()} ready – it plays now`, true);
+            if (first) { stageBusy(`✓ ${scriptWord()} ready – it plays now`, true); tabProg('done'); }
             if (first) c.openAuto = { ...c.auto };
         }
         // the library learns about it – not after every little change
@@ -3076,6 +4968,7 @@ function setPaneTab(key, tab, persist = true) {
 // the sidebars' cards: open from the start, a click on the header folds one (remembered per card)
 function cardState() { try { return JSON.parse(localStorage.getItem('st-cards') || '{}'); } catch (_) { return {}; } }
 function foldCard(card, folded, persist = true) {
+    if (folded && card.closest('#gen-flow')) return;   // steamytoy Pro: steamygen's column keeps everything open
     card.classList.toggle('folded', folded);
     if (persist) { const st = cardState(); st[card.dataset.card] = !folded; try { localStorage.setItem('st-cards', JSON.stringify(st)); } catch (_) {} }
     if (!folded) requestAnimationFrame(() => { drawAutoLine(); renderSpectrum(); });
@@ -3088,7 +4981,7 @@ function openCard(key) {
 function bindCards() {
     const st = cardState();
     $$('.pcard').forEach(card => {
-        if (st[card.dataset.card] === false || (st[card.dataset.card] === undefined && card.hasAttribute('data-folded'))) card.classList.add('folded');
+        if (!card.closest('#gen-flow') && (st[card.dataset.card] === false || (st[card.dataset.card] === undefined && card.hasAttribute('data-folded')))) card.classList.add('folded');
         card.querySelector('.pcard-h').onclick = () => foldCard(card, !card.classList.contains('folded'));
     });
 }
@@ -3146,7 +5039,8 @@ function bindAuto() {
     const P = () => cur?.auto;
     $$('#au-styles button').forEach(b => b.onclick = () => {
         if (!P() || !AUTO_STYLES[b.dataset.s]) return;
-        cur.auto = { ...analysisOf(cur.auto), ...AP_DEF, ...AUTO_STYLES[b.dataset.s], toy: cur.auto.toy || '', edge: !!cur.auto.edge }; autoTune();
+        // (a built-in style carries no AI part – this video's stays)
+        cur.auto = { ...analysisOf(cur.auto), ...AP_DEF, ...AUTO_STYLES[b.dataset.s], gen_balance: cur.auto.gen_balance, beat_ai: cur.auto.beat_ai, beat_lock: cur.auto.beat_lock, toy: cur.auto.toy || '', edge: !!cur.auto.edge }; autoTune();
     });
     $$('#au-pre button').forEach(b => b.onclick = () => { if (!P()) return; P().freq_lo = +b.dataset.lo; P().freq_hi = +b.dataset.hi; autoTune(); });
     $$('#au-shape button').forEach(b => b.onclick = () => { if (!P()) return; P().shape = b.dataset.v; autoTune(); });
@@ -3251,8 +5145,20 @@ function bindAuto() {
     };
     $('#hand-yes').onclick = () => handAnswer(true);
     $('#hand-no').onclick = () => handAnswer(false);
-    $('#au-reset').onclick = () => { if (!P()) return; cur.auto = { ...autoDefaults(cur.auto.toy) }; autoTune(); };
+    $('#au-reset').onclick = () => { if (!P()) return; cur.auto = { ...autoDefaults(cur.auto.toy), engine: cur.auto.engine || '' }; autoTune(); };
+    // 1.2.0: "start from scratch again and regenerate it" – the script is made again like the first time, default
+    // settings, saved as a new file (the old one is put aside, never deleted for good)
+    $('#au-again').onclick = e => {
+        const b = e.currentTarget;
+        if (!cur?.auto) return;
+        if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Sure? Your changes to it are replaced – click again'; setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Start over – make it again'; }, 4000); return; }
+        b.classList.remove('sure'); b.textContent = 'Start over – make it again';
+        const kind = cur.autoKind && cur.autoKind !== 'any' ? cur.autoKind : wantedKind();
+        cur.auto = null; renderAuto();
+        autogenFirst(kind);
+    };
     bindAP(P);
+    bindGrind(P);
     $('#au-style-save').onclick = () => { $('#au-keep').classList.remove('hidden'); if (!P()) { toast('Open a video with a steamyscript first'); return; } openNameBox('save', -1, uniqueStyleName(cur.auto.toy === 'stroke' ? 'My stroke style' : 'My style')); };
     $('#au-name-ok').onclick = commitName;
     // the Styles window
@@ -3289,14 +5195,21 @@ function renderScriptInfo() {
     if (cur.script && cur.auto) {
         st.innerHTML = `<span class="ok-t">●</span> steamyscript ${cur.autoKind && cur.autoKind !== 'any' ? KIND_FOR[cur.autoKind] : '(from the audio)'} · ${cur.script.actions} moves`;
     } else if (cur.script) {
-        st.innerHTML = `<span class="ok-t">●</span> Funscript ${cur.info.script_source === 'dropped' ? 'dropped in' : 'found'} · ${cur.script.actions} moves`;
+        const m = cur.script.meta || {}, bits = [m.creator ? `by <b>${esc(m.creator)}</b>` : '', (m.performers || []).length ? esc(m.performers.slice(0, 4).join(', ')) : '', (m.tags || []).length ? esc(m.tags.slice(0, 6).join(' · ')) : ''].filter(Boolean);
+        // (1.4.4) a script made for vibrators says so; the funscript's own words – who made it, who's in it, its tags – under it
+        st.innerHTML = `<span class="ok-t">●</span> ${cur.script.vib ? 'Funscript for vibrators (.vib)' : 'Funscript'} ${cur.info.script_source === 'dropped' ? 'dropped in' : 'found'} · ${cur.script.actions} moves`
+            + (m.title && m.title.toLowerCase() !== (cur.info.name || '').toLowerCase() ? `<span class="sc-meta">“${esc(m.title)}”</span>` : '')
+            + (bits.length ? `<span class="sc-meta">${bits.join(' · ')}</span>` : '');
+        st.title = m.description || '';
     } else if (cur.error) {
         st.innerHTML = `<span class="err-t">●</span> ${esc(cur.error)}`;
     } else {
         st.innerHTML = `<span class="warn-t">⚠ Warning:</span> No funscript found · drop one onto the player`;
     }
     const both = !!cur.realPath && (cur.autoVersions || []).length > 0;
-    $('#sc-choice').classList.toggle('hidden', !both);
+    $('#sc-choice').classList.add('hidden');   // (1.3.18: the quick swap above the sidebar does this now)
+    renderSwap();
+    { const sb = $('#sc-choice [data-c="steamy"]'); if (sb) sb.textContent = isPro() ? 'steamyproscript' : 'steamyscript'; }
     $$('#sc-choice [data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === (cur.choice || '')));
     $('#sc-also').classList.toggle('hidden', !cur.realPath || both || !!cur.auto);
     // a funscript with long silent parts: fill them from the music (or take that back)
@@ -3306,6 +5219,17 @@ function renderScriptInfo() {
     $('#sc-fill-t').textContent = cur.filled ? `Undo the filled parts (${cur.filled.length})` : `Fill ${n} silent part${n === 1 ? '' : 's'} with the music`;
     if (fun && cur.filled) st.innerHTML += ` · <span class="ok-t">${cur.filled.length} silent part${cur.filled.length === 1 ? '' : 's'} filled from the music</span>`;
     requestAnimationFrame(drawHeat);
+}
+/** 1.3.18 – the quick swap above the sidebar: what this video has (funscript · steamyscript · steamyproscript), what plays */
+function renderSwap() {
+    const el = $('#qswap'); if (!el) return;
+    const alts = cur?.alts || [], show = alts.length > 1 && !auFlow;
+    el.classList.toggle('hidden', !show);
+    if (!show) return;
+    $$('#qswap [data-q]').forEach(b => { b.classList.toggle('hidden', !alts.includes(b.dataset.q)); b.classList.toggle('on', b.dataset.q === cur.playing); });
+}
+function bindSwap() {
+    $$('#qswap [data-q]').forEach(b => b.onclick = () => { if (!cur || b.dataset.q === cur.playing) return; chooseScript(b.dataset.q === 'fun' ? '' : b.dataset.q).then(renderSwap); });
 }
 /** The long parts where a funscript does nothing (ms) – the same rule as filling them in the backend. */
 function silentParts(pts) {
@@ -3350,21 +5274,27 @@ async function unfillGaps(c = cur) {
     } catch (e) { fail(e); }
 }
 /** Funscript ↔ steamyscript for a video that has both (kept per video). */
+/** What plays for this video: '' the funscript, 'classic' / 'pro' that steamyscript, 'steamy' the newer one (1.3.18: three) */
 async function chooseScript(choice) {
     const c = cur;
-    if (!c?.realPath || (c.choice || '') === choice) return;
-    if (!(await confirmLeaveAuto())) return;
+    if (!c) return;
+    const target = choice === '' ? 'fun' : choice;
+    if (target === 'fun' && !c.realPath) return;
+    if (c.playing ? c.playing === target : (c.choice || '') === choice) return;
+    if (!(await confirmLeaveAuto('switch'))) return;
     try {
-        const r = await invoke('script_choose', { key: c.info.key, videoPath: c.info.video_path, realPath: c.realPath, choice, kind: wantedKind() });
+        const r = await invoke('script_choose', { key: c.info.key, videoPath: c.info.video_path, realPath: c.realPath || null, choice, kind: wantedKind() });
         if (cur !== c) return;
-        c.choice = choice; c.script = r.script; c.error = null;
+        c.choice = choice; c.script = r.script; c.error = null; c.playing = r.playing; c.alts = r.alts || c.alts;
         c.auto = r.auto ? { ...r.auto } : null; c.savedAuto = r.auto ? { ...r.auto } : null; c.openAuto = c.savedAuto ? { ...c.savedAuto } : null;
-        c.autoPath = choice === 'steamy' ? r.script.path : null;
+        c.autoPath = choice ? r.script.path : null;
         c.autoKind = r.auto_kind || ''; c.autoVersions = r.auto_versions || c.autoVersions;
         c.bandDb = savedBands(r.auto); c.dirty = false; c.autoMap = null; c.autoNote = ''; c.filled = null; c.realPoints = null;
         auStatus(''); renderAuto(); renderScriptInfo(); sync();
-        if (choice === 'steamy') { loadSongMap(c); const sec = $('#fsec-auto'); if (sec && !sec.open) { sec._quiet = true; sec.open = true; } }
-        toast(choice === 'steamy' ? 'Plays the steamyscript – kept for this video' : 'Plays the funscript – kept for this video');
+        if (choice) { loadSongMap(c); const sec = $('#fsec-auto'); if (sec && !sec.open) { sec._quiet = true; sec.open = true; } }
+        // the sidebar follows: a steamyproscript opens Pro, a Classic steamyscript Classic
+        if (r.playing === 'pro') syncGenMode({ auto: r.auto }); else if (r.playing === 'classic' && genMode === 'pro') setGenMode('classic', true);
+        toast(`Plays the ${r.playing === 'pro' ? 'steamyproscript' : r.playing === 'classic' ? 'steamyscript' : 'funscript'} – kept for this video`);
     } catch (e) { fail(e); }
 }
 let fineToy = '';
@@ -3395,7 +5325,7 @@ function renderFine() {
     $('#fsec-feel').classList.toggle('pure', pure);
     if (cur) sendParams();                          // a funscript ↔ steamyscript switch changes what the engine gets
     $('#tt-v').textContent = toyName() ? fmtMs(t.latency_ms ?? 0) : '–';
-    $('#ft-note').textContent = toyName() ? `saved for ${shortName(toyName())} · all videos` : 'saved per toy';
+    $('#ft-note').textContent = resetFeel() ? 'this video · a new one starts fresh' : toyName() ? `saved for ${shortName(toyName())} · all videos` : 'saved per toy';
     $('#tt-name').textContent = toyName() ? `saved for ${shortName(toyName())} · total ${fmtMs((t.latency_ms ?? 0) + (p.offset_ms || 0))}` : '';
     $('#off-v').textContent = `${p.offset_ms > 0 ? '+' : ''}${p.offset_ms} ms`;
     // Toy feel's range sits inside the toy's safety range, its speed limit under the toy's cap (Settings → Toys)
@@ -3415,6 +5345,7 @@ function renderFine() {
     setRange($('#ft-hi'), Math.round(hi)); $('#ft-hi-v').textContent = Math.round(hi);
     setRange($('#ft-spd'), Math.round(Math.min(spd, t.speed_limit) * 100)); $('#ft-spd-v').textContent = Math.round(Math.min(spd, t.speed_limit) * 100) + ' %';
     setRange($('#ft-str'), Math.round(p.strength * 100)); $('#ft-str-v').textContent = Math.round(p.strength * 100) + ' %';
+    setRange($('#ft-con'), Math.round((p.contrast || 0) * 100)); $('#ft-con-v').textContent = (p.contrast || 0) < .03 ? 'off' : `${Math.round(p.contrast * 100)} %`;
     setRange($('#ft-quiet'), Math.round((p.quiet_below || 0) * 100)); $('#ft-quiet-v').textContent = p.quiet_below > 0 ? `${Math.round(p.quiet_below * 100)} % of the line` : 'off';
     setRange($('#ft-smo'), Math.round(p.smoothing * 100)); $('#ft-smo-v').textContent = p.smoothing < .05 ? 'off' : p.smoothing < .35 ? 'light' : p.smoothing < .65 ? 'medium' : 'strong';
     $$('#ft-curve button').forEach(b => b.classList.toggle('on', b.dataset.v === p.curve));
@@ -3436,7 +5367,7 @@ function setFunShaped(key, on) {
 }
 const funScript = () => !!(cur?.script && !cur.auto);
 const funPure = () => funScript() && !funShaped().has(cur.info.key);
-const NEUTRAL_FEEL = { strength: 1, curve: 'linear', smoothing: 0, quiet_below: 0, stroke_shape: 'straight', fill_range: false, base_level: 0, pulse: 0 };
+const NEUTRAL_FEEL = { strength: 1, curve: 'linear', smoothing: 0, quiet_below: 0, contrast: 0, stroke_shape: 'straight', fill_range: false, base_level: 0, pulse: 0 };
 const engineParams = () => funPure() ? { ...cur.settings, ...NEUTRAL_FEEL } : cur.settings;
 let lastParams = '';
 function sendParams(force = false) {
@@ -3479,7 +5410,7 @@ async function pureGo() {
 let paramT;
 function pushParams() {
     if (!cur) return;
-    if (toyName()) { tset().fine = { ...cur.settings, offset_ms: 0 }; save(); }
+    if (toyName() && !resetFeel()) { tset().fine = { ...cur.settings, offset_ms: 0 }; save(); }   // (1.4.6: kept for the toy only when asked)
     renderFine();
     clearTimeout(paramT);
     paramT = setTimeout(() => sendParams(true), 120);
@@ -3546,10 +5477,10 @@ async function timingCheck() {
 }
 
 // ------------------------------------------------------------------ a gamepad (0.22.0)
-// A play/pause · B close call · X next drop · Y the drop before · LB/RB 5 s back/on · LT/RT slower/faster ·
+// A play/pause · X next drop · Y the drop before · LB/RB 5 s back/on · LT/RT slower/faster ·   (1.3.22: B no longer – close call is gone)
 // D-pad ↑↓ timing ±10 ms, ←→ 1 s · Back: steamyhelper · Start: STOP everything.
 const GP_ACTIONS = {
-    0: () => togglePlay(), 1: () => closeCall(), 2: () => jumpPart(1), 3: () => jumpPart(-1),
+    0: () => togglePlay(), 2: () => jumpPart(1), 3: () => jumpPart(-1),
     4: () => seekBy(-5), 5: () => seekBy(5),
     6: () => gpRate(-1), 7: () => gpRate(1),
     12: () => setOffset(10), 13: () => setOffset(-10), 14: () => seekBy(-1), 15: () => seekBy(1),
@@ -3561,7 +5492,7 @@ function gamepadTick() {
     const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
     if (!pads.length) { gpPrev = []; return; }
     const gp = pads[0], now = gp.buttons.map(b => b.pressed || b.value > .5);
-    const onPlayer = $('#v-fun').classList.contains('on') || $('#v-edit')?.classList.contains('on');
+    const onPlayer = $('#v-fun').classList.contains('on') || $('#v-edit')?.classList.contains('on') || $('#v-k4')?.classList.contains('on');
     now.forEach((p, i) => {
         if (!p || gpPrev[i]) return;
         if (i === 9) { GP_ACTIONS[9](); return; }               // Stop works everywhere
@@ -3569,14 +5500,17 @@ function gamepadTick() {
     });
     gpPrev = now;
 }
-window.addEventListener('gamepadconnected', () => toast('Gamepad connected – A play · B close call · X next drop · LB/RB ±5 s · Start = STOP', 6000));
+window.addEventListener('gamepadconnected', () => toast('Gamepad connected – A play · X next drop · LB/RB ±5 s · Start = STOP', 6000));
 setInterval(gamepadTick, 50);   // (also while the window shows another tab – Start always stops)
 
 function sync() {
     const v = video();
     if (!cur || !v.src) return;
-    // repeat on: the engine goes round in a circle (no gap at the end, no jump at the start)
-    invoke('player_sync', { playing: !v.paused && !v.ended && v.readyState >= 3, ms: v.currentTime * 1000, rate: v.playbackRate, loopMs: v.loop && isFinite(v.duration) ? v.duration * 1000 : 0 });
+    // repeat on: the engine goes round in a circle (no gap at the end, no jump at the start). A short wait for data
+    // right at the loop point isn't a pause – the toy stopped for it (0.28.22)
+    const atLoop = v.loop && isFinite(v.duration) && (v.currentTime < .6 || v.duration - v.currentTime < .6);
+    const playing = !v.paused && !v.ended && (v.readyState >= 3 || atLoop);
+    invoke('player_sync', { playing, ms: v.currentTime * 1000, rate: v.playbackRate, loopMs: v.loop && isFinite(v.duration) ? v.duration * 1000 : 0 });
 }
 function bindPlayer() {
     const v = video();
@@ -3589,7 +5523,7 @@ function bindPlayer() {
     v.addEventListener('loadedmetadata', () => {
         if (cur?.info?.id != null && isFinite(v.duration)) {
             const row = lib.find(r => r.id === cur.info.id);
-            if (row && !row.duration) { row.duration = v.duration; invoke('set_duration', { id: row.id, secs: v.duration }); }
+            if (row && !row.duration) { row.duration = v.duration; invoke('set_duration', { key: row.key, secs: v.duration }); }
         }
         requestAnimationFrame(drawHeat);
     });
@@ -3648,18 +5582,17 @@ function bindPlayer() {
     $('#pl-loop').onclick = toggleLoop;
     $('#pl-repeat').onclick = toggleRepeat;
     $$('#sc-choice [data-c]').forEach(b => b.onclick = () => chooseScript(b.dataset.c));
-    $('#pl-calm').onclick = closeCall;
-    $('#lib-batch').onclick = openBatch;
-    $('#batch-x').onclick = () => $('#batch').classList.add('hidden');
+    bindLq();
     $('#pl-next').onclick = e => jumpPart(e.shiftKey ? -1 : 1);
     $('#stage-skip-go').onclick = skipGapNow;
     $('#stage-skip-no').onclick = () => { if (gapSkip) gapDismissed = gapSkip.prev; gapSkip = null; $('#stage-skip').classList.add('hidden'); };
     $('#au-edge').onclick = e => { e.preventDefault(); if (!cur?.auto) return; cur.auto = { ...cur.auto, edge: !cur.auto.edge }; autoTune(); };
     $('#sc-fill').onclick = () => { if (cur?.filled) unfillGaps(); else fillGaps(); };
     $('#sc-also').onclick = () => { if (cur && cur.realPath && !cur.auto) { autogenFirst(); } };
+    $('#stage-busy-x').onclick = e => { e.stopPropagation(); cancelMake(); };   // (1.3.0)
     $('#au-make').onclick = () => {
         if (!(cur && !cur.script && !cur.auto)) return;
-        toast('♪ steamyscripts work best with PMVs and other music videos – the script follows the beat');
+        if (!isPro()) toast('♪ steamyscripts work best with PMVs and other music videos – the script follows the beat');
         autogenFirst();
     };
     applyRepeat();
@@ -3686,6 +5619,7 @@ function bindPlayer() {
     bindPure('#ft-str', x => cur.settings.strength = x / 100);
     bindPure('#ft-smo', x => cur.settings.smoothing = x / 100);
     bindPure('#ft-quiet', x => cur.settings.quiet_below = x / 100);
+    bindPure('#ft-con', x => cur.settings.contrast = x / 100);
     bindPure('#ft-base', x => cur.settings.base_level = x / 100);
     bindPure('#ft-pulse', x => cur.settings.pulse = x / 100);
     bindF('#ft-minmove', x => cur.settings.min_move = x);
@@ -3748,13 +5682,83 @@ function setReveal(on, persist) {
     b.innerHTML = `${icon(on ? 'i-eye' : 'i-eyeoff')}<span>${on ? 'Script shown' : 'Script hidden'}</span>`;
     requestAnimationFrame(drawHeat);
 }
+// ---- 1.3.21 – tooltips in steamytoy's own look, with their keys (user: "better and cleaner tooltips. people should know
+// the keybinds for things. The tooltips have to be in our design"). One tooltip for the whole app: it reads an
+// element's title (taken off it, so Windows' own grey one doesn't show too) or its aria-label, splits it into a head
+// and a line under it, and shows the keys as key caps – from "(R)" in the text, a data-key, or the list below.
+const TIP_KEYS = {
+    'pl-play': 'Space', 'bigpause': 'Space', 'pl-back': '←', 'pl-fwd': '→', 'pl-start': 'Home', 'pl-full': 'F', 'reveal': 'H',
+    'pl-rate': '[ ]', 'pl-mark': 'M', 'pl-repeat': 'R', 'pl-loop': 'L', 'pl-next': 'N · Shift+N',
+    'b2-min': 'S', 'b2-open': 'S', 'panic': () => (S?.stop_keys || []).map(k => k === 'Esc Esc' ? 'Esc Esc' : k).join(' · '),
+};
+const TIP_NAMED = /^(Space|Home|End|Esc|Enter|Tab|Del|Delete|PgUp|PgDn|Pause|Backspace|F\d{1,2}|[A-Z0-9]|[←→↑↓\[\],.\/*+\-]|Num ?[0-9+\-*\/])$/;
+/** "(R)" / "(Ctrl+Z)" / "(Shift+H)" – a key, not a word like "(Classic)" */
+function tipIsKey(s) { return s.split(/\s*(?:\/|,|·)\s*/).every(part => part.split('+').every((x, i, a) => i < a.length - 1 ? /^(Ctrl|Shift|Alt)$/.test(x) : TIP_NAMED.test(x))); }
+function tipParse(el) {
+    let text = el.getAttribute('title');
+    if (text != null) { el.dataset.tip = text; el.removeAttribute('title'); } else text = el.dataset.tip ?? el.getAttribute('aria-label') ?? '';
+    text = text.trim(); if (!text) return null;
+    const keys = [];
+    const k0 = el.dataset.key || (typeof TIP_KEYS[el.id] === 'function' ? TIP_KEYS[el.id]() : TIP_KEYS[el.id]);
+    if (k0) keys.push(...k0.split(' · '));
+    text = text.replace(/\s*\(([^()]{1,16})\)/g, (m, k) => { if (!tipIsKey(k)) return m; if (!keys.includes(k)) keys.push(k); return ''; });
+    // a head and a line under it: "Close call: the toy calms …" / "Loop the video" / "steamybeat as you know it – …"
+    let head = text, body = '';
+    const m = text.match(/^(.{2,60}?)(?::\s| – | — |\. )(.+)$/);
+    if (m) { head = m[1]; body = m[2]; } else if (text.length > 70) { head = ''; body = text; }
+    return { head, body, keys };
+}
+let tipEl = null, tipT = 0, tipFor = null;
+function tipHide() { clearTimeout(tipT); tipFor = null; tipEl?.classList.remove('on'); }
+function tipShow(el) {
+    const t = tipParse(el); if (!t) return;
+    if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'stip'; tipEl.setAttribute('role', 'tooltip'); document.body.appendChild(tipEl); }
+    const kb = k => k.split(' ').map(x => `<kbd>${esc(x)}</kbd>`).join('');
+    const keys = t.keys.length ? `<span class="k">${t.keys.map(kb).join('<i>·</i>')}</span>` : '';
+    tipEl.innerHTML = (t.head || keys ? `<div class="h">${t.head ? `<span>${esc(t.head)}</span>` : ''}${keys}</div>` : '') + (t.body ? `<div class="b">${esc(t.body)}</div>` : '');
+    tipEl.classList.remove('on'); tipEl.style.left = '0px'; tipEl.style.top = '0px';
+    const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+    let x = r.left + r.width / 2 - w / 2, y = r.bottom + 8;
+    if (y + h > innerHeight - 6) y = r.top - h - 8;
+    tipEl.style.left = clamp(x, 6, innerWidth - w - 6) + 'px'; tipEl.style.top = Math.max(6, y) + 'px';
+    requestAnimationFrame(() => tipEl.classList.add('on'));
+}
+document.addEventListener('pointerover', e => {
+    const el = e.target.closest?.('[title], [data-tip], button[aria-label], [role=tab][aria-label]');
+    if (!el || el === tipFor) return;
+    if (el.closest('.stip, svg title')) return;
+    // (1.3.26, user: "fix the tool tips on hover over thumbnails in lib. it shouldnt be there") – none over steamylib's tiles
+    // (their ☆ and ⋯ buttons keep theirs)
+    if (el.closest('#grid .tile') && !el.matches('.fav, .more')) return;
+    // (1.3.22) not over a menu that's open from this very button (steamyhelper's, the layers of the script view)
+    if ((el.id === 'pl-mark' && !$('#tm-menu')?.classList.contains('hidden')) || el.closest('#tm-menu:not(.hidden), #sv-menu:not(.hidden), #pb-menu:not(.hidden)') || el.classList.contains('pb-more') && el.classList.contains('open') || (el.id === 'sv-layers-b' && !$('#sv-menu')?.classList.contains('hidden'))) return;
+    tipHide(); tipFor = el;
+    if (el.hasAttribute('title')) { el.dataset.tip = el.getAttribute('title'); el.removeAttribute('title'); }   // (no grey Windows one meanwhile)
+    tipT = setTimeout(() => { if (tipFor === el && el.isConnected) tipShow(el); }, 450);
+}, true);
+document.addEventListener('pointerout', e => { if (tipFor && !tipFor.contains(e.relatedTarget)) tipHide(); }, true);
+for (const ev of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(ev, tipHide, true);
+addEventListener('scroll', tipHide, true);
+addEventListener('blur', tipHide);
+// 1.3.21 – a button, tab, switch or slider used with the mouse lets go of the focus right after: the keys stay hotkeys and
+// no focus ring jumps onto it (user: "when im watching a video in steamygen and press spacebar to pause, I get a border
+// on a random button" – and a slider kept the arrow keys and Space for itself)
+document.addEventListener('pointerup', e => {
+    const el = e.target.closest?.('button, [role=tab], .s-switch, input[type=range], input[type=checkbox], .seg button');
+    if (!el) return;
+    setTimeout(() => { const a = document.activeElement; if (a && a !== document.body && (a === el || el.contains(a)) && !a.matches('input[type=text], input:not([type]), textarea, select')) a.blur(); }, 0);
+}, true);
 function onKey(e) {
-    if (e.target?.matches?.('input, select, textarea, [contenteditable]')) return;
+    if (e.target?.matches?.('input, select, textarea, [contenteditable]') && !e.target.matches('input[type=range], input[type=checkbox]')) return;
+    // (1.3.21) a hotkey never presses the button that happens to have the focus, and draws no ring on it
+    if ([' ', 'ArrowLeft', 'ArrowRight', 'Home'].includes(e.key) && document.activeElement?.matches?.('button, [role=tab], input[type=range], input[type=checkbox]')) document.activeElement.blur();
     if ($('#calib').classList.contains('on')) { if (e.key === 'Escape') $('#cb-close').click(); return; }
     if ($('#modal').classList.contains('on')) { if (e.key === 'Escape') closeSettings(); return; }
     if ($('#styleslib').classList.contains('on')) { if (e.key === 'Escape') closeStylesLib(); return; }
-    const inPlayer = $('#v-fun').classList.contains('on');
+    const inK4 = $('#v-k4')?.classList.contains('on') && $('#player')?.parentNode?.id === 'k4-player';
+    const inPlayer = $('#v-fun').classList.contains('on') || inK4;   // (1.3.22) the player's keys in steamy4k too
     if (!inPlayer) return;
+    if (inK4 && e.key === 'Escape') return;
     const v = video();
     switch (e.key) {
         case ' ': e.preventDefault(); togglePlay(); break;
@@ -3771,7 +5775,6 @@ function onKey(e) {
         case 'l': case 'L': toggleLoop(); break;
         case 'r': case 'R': toggleRepeat(); break;
         case 's': case 'S': toggleFunSide(); break;
-        case 'c': case 'C': closeCall(); break;
         case 'n': case 'N': jumpPart(e.shiftKey ? -1 : 1); break;
         case 'Escape': if (fs) toggleFs(); else { v.pause(); sub('library'); } break;
     }
@@ -3779,85 +5782,261 @@ function onKey(e) {
 function playerFrame() {
     requestAnimationFrame(playerFrame);
     const v = video();
-    if (!$('#v-fun').classList.contains('on')) return;
+    if (!$('#v-fun').classList.contains('on') && !$('#v-k4')?.classList.contains('on')) return;   // (1.3.22: steamy4k too)
     const d = v.duration || 0;
     $('#pl-time').textContent = `${fmt(v.currentTime)} / ${fmt(d)}`;
     $('#done').style.width = d ? (v.currentTime / d * 100) + '%' : '0';
     if (S?.playback.show_script) drawScriptView();
+    genBadge();
     gapSkipTick();
 }
-// ------------------------------------------------------------------ steamyscripts for many videos (a folder, the view)
-const batch = { state: 'idle', list: [], kinds: [], i: 0, made: 0, skipped: 0, paused: false, stop: false, started: 0 };
-function batchTargets() { return libFiltered().filter(r => !r.script_path); }
-function openBatch() {
-    if (batch.state === 'idle' || batch.state === 'done') {
-        batch.state = 'setup';
-        batch.kinds = [wantedKind()];
-    }
-    $('#batch').classList.remove('hidden');
-    renderBatch();
+// ------------------------------------------------------------------ steamylib's queue (1.3.25)
+// (user: "Can we have a similiar thing like the left sidebar in steamy4k but for steamylib? So i can just drag clips in and
+// let them generate while i sleep") – replaces the old "Make steamyscripts" box. A column on steamylib's right: drag tiles
+// (or files from Explorer) in, pick what to make (vibrator / stroker, Classic / Pro), start. One video after the other in
+// the background – the same making as steamygen's (scanCuts runs with c.bg: no video has to be open), the PC stays awake,
+// optionally Windows shuts down at the end. Versions a video has already are skipped.
+const batchTargets = () => libFiltered().filter(r => !r.script_path);
+let lqQ = (() => { try { return JSON.parse(localStorage.getItem('st-lq') || '[]'); } catch (_) { return []; } })();
+lqQ.forEach(q => { if (q.state === 'running') q.state = 'waiting'; q.pct = 0; q.step = ''; });
+let lqSet = (() => { try { return JSON.parse(localStorage.getItem('st-lq-set') || 'null'); } catch (_) { return null; } })();
+let lqRun = false, lqStopping = false, lqCur = null, lqTickT = 0;
+const lqSave = () => { try { localStorage.setItem('st-lq', JSON.stringify(lqQ.map(q => ({ ...q, pct: 0, step: '', wait: '' })))); localStorage.setItem('st-lq-set', JSON.stringify(lqSet)); } catch (_) {} };
+const lqOpen = () => $('#v-lib')?.classList.contains('lq-open');
+const lqProOk = () => proOk() && !proHidden();
+const LQ_WORD = { vibrate: 'vibe', stroke: 'stroke', 'vibrate+pro': 'pro vibe', 'stroke+pro': 'pro stroke' };
+/** seconds of making per second of video (measured here, per Classic / Pro) – the time guess learns */
+const lqRate = () => { try { return { classic: .03, pro: .6, ...JSON.parse(localStorage.getItem('st-lq-rate') || '{}') }; } catch (_) { return { classic: .03, pro: .6 }; } };
+function lqJobs(q) {
+    const eng = lqSet.eng.filter(e => e !== 'pro' || lqProOk()), out = [];
+    for (const k of lqSet.kinds) for (const e of eng) { const s = k + (e === 'pro' ? '+pro' : ''); if (!(q.slots || []).includes(s)) out.push([k, e === 'pro', s]); }
+    return out;
 }
-function renderBatch() {
-    const el = $('#batch-body'), kindTxt = k => k === 'stroke' ? 'strokers' : 'vibrators';
-    if (batch.state === 'setup') {
-        const n = batchTargets().length;
-        const style = k => defaultStyleFor(k)?.name || 'Balanced';
-        el.innerHTML = n ? `<span><b>${n} video${n === 1 ? '' : 's'}</b> in this view ${n === 1 ? 'has' : 'have'} no script yet. steamytoy makes a steamyscript for each – one after the other, in the background. You can keep browsing and watching.</span>
-            <div class="b-row">${['vibrate', 'stroke'].map(k => `<label class="s-switch${batch.kinds.includes(k) ? ' s-on' : ''}" data-bk="${k}"><i></i>For ${kindTxt(k)} <small>(${esc(style(k))})</small></label>`).join('')}</div>
-            <span class="hint">Each video's sound is read once (kept for tuning later). The style is your start style for that kind of toy. Pick a folder or filter in steamylib first to make fewer.</span>
-            <div class="b-row"><button class="s-btn s-btn-primary" id="batch-go" ${batch.kinds.length ? '' : 'disabled'}>Make ${n * batch.kinds.length} steamyscript${n * batch.kinds.length === 1 ? '' : 's'}</button></div>`
-            : `<span>Every video in this view already has a script. Pick another folder or filter in steamylib.</span>`;
-        el.querySelectorAll('[data-bk]').forEach(l => l.onclick = e => { e.preventDefault(); const k = l.dataset.bk; batch.kinds = batch.kinds.includes(k) ? batch.kinds.filter(x => x !== k) : [...batch.kinds, k]; renderBatch(); });
-        $('#batch-go') && ($('#batch-go').onclick = runBatch);
-        return;
-    }
-    const total = batch.list.length * batch.kinds.length, done = batch.i;
-    const pc = total ? done / total : 0;
-    const spent = (Date.now() - batch.started) / 1000, eta = done ? spent / done * (total - done) : 0;
-    if (batch.state === 'running') {
-        const r = batch.list[Math.floor(batch.i / batch.kinds.length)];
-        const name = S.censor?.on && S.censor?.names !== false ? `video ${Math.floor(batch.i / batch.kinds.length) + 1}` : (r?.name || '');
-        el.innerHTML = `<span><b>${done} of ${total}</b> made${batch.skipped ? ` · ${batch.skipped} skipped` : ''}${done ? ` · about ${fmt(eta)} left` : ''}</span>
-            <div class="au-bar"><b style="width:${Math.round(pc * 100)}%"></b></div>
-            <span class="b-now">${batch.paused ? 'Paused' : `Now: ${esc(name)}`}</span>
-            <div class="b-row"><button class="s-btn" id="batch-pause">${batch.paused ? 'Go on' : 'Pause'}</button><button class="s-btn s-btn-ghost" id="batch-stop">Stop</button></div>`;
-        $('#batch-pause').onclick = () => { batch.paused = !batch.paused; renderBatch(); };
-        $('#batch-stop').onclick = () => { batch.stop = true; batch.paused = false; renderBatch(); };
-        return;
-    }
-    el.innerHTML = `<span><span class="ok-t">●</span> <b>${batch.made} steamyscript${batch.made === 1 ? '' : 's'} made</b>${batch.skipped ? ` · ${batch.skipped} skipped (no sound, or nothing to follow)` : ''}${batch.stop ? ' · stopped' : ''}.</span>
-        <span class="hint">They show in steamylib now – open one to tune it.</span>
-        <div class="b-row"><button class="s-btn" id="batch-again">Make more</button></div>`;
-    $('#batch-again').onclick = () => { batch.state = 'setup'; renderBatch(); };
+const lqSecs = q => lqJobs(q).reduce((a, [, pro]) => a + (q.dur || 0) * lqRate()[pro ? 'pro' : 'classic'], 0);
+const lqFromSettings = () => ({ kinds: [...ssKinds()], eng: S.library.make_engines?.length ? [...S.library.make_engines] : [isPro() ? 'pro' : 'classic'] });
+function lqToggle(on = !lqOpen()) {
+    if (!lqSet) lqSet = lqFromSettings();
+    $('#v-lib').classList.toggle('lq-open', on);
+    $('#lib-batch').classList.toggle('on', on);
+    if (on) lqRender();
 }
-async function runBatch() {
-    Object.assign(batch, { state: 'running', list: batchTargets(), i: 0, made: 0, skipped: 0, paused: false, stop: false, started: Date.now() });
-    renderBatch();
-    const tick = setInterval(renderBatch, 1000);
-    for (const r of batch.list) {
-        if (batch.stop) break;
-        let env = null;
-        for (const kind of batch.kinds) {
-            while (batch.paused && !batch.stop) await new Promise(res => setTimeout(res, 300));
-            if (batch.stop) break;
-            try {
-                if (!env) {
-                    await invoke('allow_file', { path: r.video_path });
-                    env = await decodeEnvelope(r.video_path, () => {});
-                    await invoke('autogen_keep', { key: r.key, env, videoPath: r.video_path });
+/** a video into the queue: a steamylib row or a path (Explorer) – its versions are asked for */
+async function lqAdd(src, quiet = false) {
+    const path = src.video_path || src;
+    if (!path || !isVideo(path)) return false;
+    if (lqQ.some(q => q.path === path && (q.state === 'waiting' || q.state === 'running'))) return false;
+    const q = { path, key: src.key || '', id: src.id ?? null, name: src.name || path.split(/[\\/]/).pop().replace(/\.[^.]+$/, ''), dur: src.duration || 0, slots: [], state: 'waiting', made: [], why: '' };
+    lqQ.push(q); lqRender();
+    try {
+        const r = await invoke('queue_resolve', { path });
+        Object.assign(q, { key: r.info.key, id: r.info.id ?? q.id, name: r.info.name || q.name, slots: r.slots || [] });
+        if (!q.dur) q.dur = await lqDur(path);
+    } catch (e) { q.state = 'error'; q.why = String(e?.message || e); }
+    lqSave(); lqRender();
+    if (!quiet) toast(`In the queue: ${S.censor?.on && S.censor?.names !== false ? 'a video' : q.name}`);
+    return true;
+}
+function lqDur(path) {
+    return new Promise(res => {
+        const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true;
+        const done = d => { v.removeAttribute('src'); v.load(); res(d || 0); };
+        v.onloadedmetadata = () => done(isFinite(v.duration) ? v.duration : 0); v.onerror = () => done(0); setTimeout(() => done(0), 8000);
+        v.src = fileSrc(path);
+    });
+}
+async function lqAddMany(list) {
+    let n = 0; for (const x of list) if (await lqAdd(x, true)) n++;
+    toast(n ? `${n} video${n === 1 ? '' : 's'} in the queue` : 'Those are in the queue already');
+}
+function lqRender() {
+    if (!lqSet) lqSet = lqFromSettings();
+    const badge = $('#lib-batch-n'), waiting = lqQ.filter(q => q.state === 'waiting' || q.state === 'running').length;
+    if (badge) { badge.textContent = waiting || ''; badge.classList.toggle('hidden', !waiting); }
+    lqTab();
+    const list = $('#lq-list'); if (!list || !lqOpen()) return;
+    $('#lq-n').textContent = lqQ.length ? `${lqQ.length} video${lqQ.length > 1 ? 's' : ''}` : '';
+    $$('#lq-kinds [data-lk]').forEach(l => l.classList.toggle('s-on', lqSet.kinds.includes(l.dataset.lk)));
+    $$('#lq-eng [data-le]').forEach(l => { l.classList.toggle('s-on', lqSet.eng.includes(l.dataset.le)); l.classList.toggle('hidden', l.dataset.le === 'pro' && !lqProOk()); });
+    const st = k => esc(defaultStyleFor(k)?.name || 'Balanced');
+    $('#lq-hint').innerHTML = (lqSet.eng.includes('pro') && lqProOk() ? '<b>steamyproscripts</b>: the AI watches each whole video – about as long as the video. Made for overnight. ' : '')
+        + `Start style: ${lqSet.kinds.map(k => `${KIND_WORD[k]}s <b>${st(k)}</b>`).join(' · ') || '–'}. A version a video has already is skipped.`;
+    const cens = S.censor?.on && S.censor?.names !== false;
+    list.innerHTML = lqQ.map((q, i) => {
+        const jobs = lqJobs(q), nm = cens ? `video ${i + 1}` : q.name;
+        const stx = q.state === 'done' ? `<span class="st ok">✓ done<br><button class="op" data-op="${i}" title="Opens it in steamygen">▶ Open</button></span>`
+            : q.state === 'running' ? `<span class="st run">${q.wait ? 'waiting' : Math.round(q.pct || 0) + ' %'}</span>`
+            : q.state === 'error' ? `<span class="st err">didn't work</span>` : q.state === 'skip' ? `<span class="st">skipped</span>`
+            : `<span class="st">waiting${lqSecs(q) > 20 ? `<br>~${k4Dur(lqSecs(q))}` : ''}</span>`;
+        const meta = q.state === 'running' ? `<b>${esc(q.wait || q.step || '…')}</b>`
+            : q.state === 'done' ? `<span class="ok">made: ${q.made.map(s => LQ_WORD[s] || s).join(' · ') || '–'}</span>${q.why ? ` · <span class="w">${esc(q.why)}</span>` : ''}`
+            : q.state === 'skip' || q.state === 'error' ? `<span class="w">${esc(q.why || '')}</span>`
+            : `${q.dur ? fmt(q.dur) + ' · ' : ''}${jobs.length ? 'makes ' + jobs.map(j => LQ_WORD[j[2]]).join(' · ') : '<span class="w">has these versions already</span>'}`;
+        const x = q.state !== 'running' ? `<button class="x" data-x="${i}" title="Out of the queue">✕</button>` : '';
+        return `<div class="k4-r${q.wait ? ' wait-x' : ''}" data-i="${i}"><span class="nm">${esc(nm)}</span>${stx.replace(/<\/span>$/, x + '</span>')}<span class="mt">${meta}</span>${q.state === 'running' ? `<span class="bar"><i style="width:${Math.round(q.pct || 0)}%"></i></span>` : ''}</div>`;
+    }).join('');
+    $$('#lq-list [data-x]').forEach(b => b.onclick = e => { e.stopPropagation(); lqQ.splice(+b.dataset.x, 1); lqSave(); lqRender(); });
+    $$('#lq-list [data-op]').forEach(b => b.onclick = e => { e.stopPropagation(); const q = lqQ[+b.dataset.op]; openVideo(q.id != null ? { id: q.id } : { path: q.path }); });
+    const n = batchTargets().filter(r => !lqQ.some(q => q.path === r.video_path && q.state === 'waiting')).length;
+    $('#lq-view').textContent = n ? `+ This view's ${n} video${n === 1 ? '' : 's'} without a script` : '';
+    const left = lqQ.filter(q => q.state === 'waiting' || q.state === 'running').reduce((a, q) => a + lqSecs(q) * (q.state === 'running' ? 1 - (q.pct || 0) / 100 : 1), 0);
+    $('#lq-tot').innerHTML = left > 20 ? `All together <b>~${k4Dur(left)}</b>` : waiting ? `${waiting} waiting` : lqQ.length ? 'Nothing waiting' : '';
+    $('#lq-clear').disabled = !lqQ.some(q => q.state === 'done' || q.state === 'skip' || q.state === 'error');
+    $('#lq-go').disabled = lqRun || !lqQ.some(q => q.state === 'waiting') || !lqSet.kinds.length || !lqSet.eng.filter(e => e !== 'pro' || lqProOk()).length;
+    $('#lq-go').textContent = lqRun ? (lqStopping ? 'Stopping…' : '● Running…') : '▶ Start the queue';
+    $('#lq-stop').disabled = !lqRun;
+    $('.lq-awake')?.classList.toggle('on', lqRun);
+}
+function lqTab() {
+    const el = $('#tab-lib-prog'); if (!el) return;
+    const all = lqQ.filter(q => q.state !== 'skip' && q.state !== 'error'), done = all.filter(q => q.state === 'done').length;
+    el.classList.toggle('hidden', !lqRun); el.textContent = lqRun ? `${done}/${all.length}` : '';
+    const tab = $('.tab[data-view="lib"]'), run = all.find(q => q.state === 'running');
+    if (tab) { tab.classList.toggle('making', lqRun); tab.style.setProperty('--p', all.length ? (done + (run?.pct || 0) / 100) / all.length : 0); }
+}
+function lqTick() {
+    const c = lqCur, q = lqQ.find(x => x.state === 'running');
+    if (c && q && c.lqStep === 'look') {
+        const sp = c.scanPct ?? 0, ap = c.watchPct ?? (c.pro ? 0 : 100);
+        q.pct = c.lqBase + Math.min(sp, ap, 99) * c.lqSpan / 100;
+        q.step = `${c.lqWhat}: the AI is watching… ${Math.min(sp, ap, 99)} %`;
+    }
+    lqRender();
+}
+const lqSleep = ms => new Promise(r => setTimeout(r, ms));
+async function lqStart() {
+    if (lqRun) return;
+    lqRun = true; lqStopping = false; lqSave(); lqRender();
+    invoke('keep_awake', { on: true }).catch(() => {});
+    lqTickT = setInterval(lqTick, 1000);
+    try {
+        while (!lqStopping) {
+            const q = lqQ.find(x => x.state === 'waiting'); if (!q) break;
+            q.state = 'running'; q.pct = 0; q.made = q.made || []; q.why = '';
+            // steamygen is making a script by hand, or steamytoy is minimised (its picture pass doesn't run then): wait
+            while ((auFlow || document.hidden) && !lqStopping) { q.wait = auFlow ? 'waits – steamygen is making a script' : 'waits – steamytoy is minimised, bring it back'; lqRender(); await lqSleep(1000); }
+            q.wait = '';
+            if (lqStopping) { q.state = 'waiting'; break; }
+            const t0 = Date.now();
+            let r;
+            try { r = await lqItem(q); } catch (e) { q.state = 'error'; q.why = String(e?.message || e) === 'no-audio' ? 'No sound steamytoy can read' : String(e?.message || e); }
+            if (r === 'again' || (lqStopping && q.state === 'running')) { q.state = 'waiting'; q.pct = 0; }
+            else if (q.state === 'running') {
+                q.state = q.made.length ? 'done' : 'skip';
+                if (q.made.length && q.dur > 20) {   // the time guess learns
+                    const rate = lqRate(), k = q.made.some(s => s.endsWith('+pro')) ? 'pro' : 'classic';
+                    rate[k] = rate[k] * .6 + (Date.now() - t0) / 1000 / q.dur / q.made.length * .4;
+                    try { localStorage.setItem('st-lq-rate', JSON.stringify(rate)); } catch (_) {}
                 }
-                const params = { ...autoDefaults(kind), toy: kind, bands: env.bands.map(b => { let s = 0; for (const x of b) s += x; return 10 * Math.log10(s / Math.max(1, b.length) + 1e-12); }) };
-                await invoke('autogen_save', { key: r.key, videoPath: r.video_path, name: r.name, params, existing: null });
-                batch.made++;
-            } catch (e) { batch.skipped++; }
-            batch.i++;
+            }
+            lqCur = null; lqSave(); lqRender();
+            if (q.made.length) { clearTimeout(libReloadT); libReloadT = setTimeout(loadLibrary, 1500); }
         }
-        if (batch.made && batch.made % 5 === 0) loadLibrary();
+    } finally {
+        clearInterval(lqTickT);
+        invoke('keep_awake', { on: false }).catch(() => {});
+        const all = !lqStopping && !lqQ.some(q => q.state === 'waiting');
+        const made = lqQ.reduce((a, q) => a + (q.state === 'done' ? q.made.length : 0), 0);
+        lqRun = false; lqStopping = false; lqCur = null; lqSave(); lqRender();
+        loadLibrary();
+        if (all) toast(`The steamyscript queue is done – ${made} made`, 8000);
+        if (all && made && $('#lq-shut').classList.contains('s-on')) {
+            invoke('upscale_shutdown', { cancel: false, what: 'steamylib' }).catch(fail);
+            toast('The queue is done – Windows shuts down in 60 s. Switch “Shut down when done” off to cancel.', 60000);
+        }
     }
-    clearInterval(tick);
-    batch.state = 'done';
-    renderBatch(); loadLibrary();
-    toast(`steamyscripts done: ${batch.made} made${batch.skipped ? `, ${batch.skipped} skipped` : ''}`, 6000);
+}
+function lqStop() {
+    if (!lqRun) return;
+    lqStopping = true;
+    if (lqCur) { lqCur.makeCancel = true; if (lqCur.pro) invoke('pro_cancel').catch(() => {}); }
+    lqRender();
+}
+/** one video: every version that's picked and not there yet – the same steps as steamygen's "Make a steamyscript" */
+async function lqItem(q) {
+    const jobs = lqJobs(q);
+    if (!jobs.length) { q.why = 'Has these versions already'; return; }
+    if (jobs.some(j => j[1]) && (!GOBLIN?.ffmpeg || WATCH_NA)) throw new Error("Pro's AI isn't complete – steamygen → Pro gets the missing files");
+    const info = { id: q.id, key: q.key, name: q.name, video_path: q.path, duration: q.dur || 0 };
+    await invoke('allow_file', { path: q.path }).catch(() => {});
+    const skipped = [];
+    for (let j = 0; j < jobs.length; j++) {
+        const [kind, pro, slot] = jobs[j], what = LQ_WORD[slot], base = j / jobs.length * 100, span = 100 / jobs.length;
+        if (lqStopping) return;
+        const c = { bg: true, pro, info, makeCancel: false, lqBase: base, lqSpan: span, lqWhat: what };
+        lqCur = c;
+        c.auto = autoDefaultsFor(kind, pro, info);
+        q.step = `${what}: reading the sound…`; q.pct = base; lqRender();
+        const kept = await loadKeptSound(c);
+        let env = null;
+        if (!kept) {
+            const un = await listen('sound-progress', p => { q.pct = base + p * span * (pro ? .1 : .8); q.step = `${what}: reading the sound… ${Math.round(p * 100)} %`; });
+            try { env = await invoke('read_sound', { path: q.path }); }
+            catch (e) {
+                const m = String(e?.message || e);
+                if (m === 'no-audio' && pro && q.dur) { const n = Math.ceil(q.dur * 100), z = () => new Array(n).fill(0); env = { full: z(), low: z(), bands: BANDS.map(z) }; }
+                else if (/^unsupported/.test(m)) { env = await decodeInWindow(q.path, () => {}); }
+                else throw e;
+            } finally { un?.(); }
+            c.bandDb = env.bands.map(b => { let s = 0; for (const x of b) s += x; return 10 * Math.log10(s / Math.max(1, b.length) + 1e-12); });
+        }
+        if (c.makeCancel) return;
+        if (pro) {
+            c.lqStep = 'look'; q.step = `${what}: the AI is watching…`;
+            const hid = () => { if (document.hidden) c.hid = true; };
+            document.addEventListener('visibilitychange', hid);
+            try { await scanCuts(c, true); } finally { document.removeEventListener('visibilitychange', hid); }
+            c.lqStep = '';
+            if (c.makeCancel) return;
+            if (c.hid) { q.why = ''; return 'again'; }   // minimised meanwhile: the picture pass didn't run – this video again
+        }
+        q.step = `${what}: building the script…`; q.pct = base + span * .92; lqRender();
+        const r = kept ? await invoke('autogen_tune', { key: q.key, params: c.auto })
+                       : await invoke('autogen_build', { key: q.key, env, params: c.auto, videoPath: q.path });
+        if (r.silent) { skipped.push(`${what}: the sound is silent`); continue; }
+        if (!r.actions) { skipped.push(`${what}: no clear beats`); continue; }
+        // what steamygen's applyAuto does with the settings: a recipe picked by itself goes into them
+        if (r.map?.recipe && c.auto.auto_recipe === 'auto') { const [id] = r.map.recipe; Object.assign(c.auto, AP_DEF, AP_RECIPES[id]?.set || {}, { auto_recipe: '', cut_accent: c.auto.cut_accent ?? .6 }); }
+        else if (c.auto.auto_recipe === 'auto') c.auto.auto_recipe = '';
+        q.step = `${what}: saving…`;
+        await invoke('autogen_save', { key: q.key, videoPath: q.path, name: q.name, params: { ...c.auto, bands: c.bandDb || c.auto.bands || [] }, existing: null, videoLen: q.dur || null, label: defaultStyleFor(kind)?.name || null });
+        q.made.push(slot); q.slots = [...new Set([...(q.slots || []), slot])];
+        q.pct = base + span;
+    }
+    q.why = skipped.join(' · ');
+}
+// drag a tile from steamylib into the queue (pointer events – the window's own file drop leaves no HTML drag here)
+let lqDrag = null;
+function lqDragStart(e, t) {
+    if (e.button !== 0 || !lqOpen() || e.target.closest('.fav, .more, .tg')) return;
+    lqDrag = { t, x: e.clientX, y: e.clientY, on: false };
+    const move = ev => {
+        if (!lqDrag) return;
+        if (!lqDrag.on && Math.hypot(ev.clientX - lqDrag.x, ev.clientY - lqDrag.y) < 8) return;
+        const g = $('#lq-ghost');
+        if (!lqDrag.on) { lqDrag.on = true; stopPreview(t); const r = lib.find(x => x.id === +t.dataset.id); g.textContent = '+ ' + (S.censor?.on && S.censor?.names !== false ? 'a video' : r?.name || ''); g.classList.remove('hidden'); }
+        g.style.left = ev.clientX + 14 + 'px'; g.style.top = ev.clientY + 10 + 'px';
+        $('#lq').classList.toggle('drop-on', !!document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#lq'));
+    };
+    const up = ev => {
+        removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+        const d = lqDrag; lqDrag = null; if (!d?.on) return;
+        $('#lq-ghost').classList.add('hidden'); $('#lq').classList.remove('drop-on');
+        libResortAt = performance.now();   // the tile's click doesn't open the video
+        if (document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#lq')) { const r = lib.find(x => x.id === +t.dataset.id); if (r) lqAdd(r); }
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up);
+}
+function bindLq() {
+    $('#lib-batch').onclick = () => lqToggle();
+    $('#lq-x').onclick = () => lqToggle(false);
+    $$('#lq-kinds [data-lk]').forEach(l => l.onclick = e => { e.preventDefault(); const k = l.dataset.lk; lqSet.kinds = lqSet.kinds.includes(k) ? lqSet.kinds.filter(x => x !== k) : [...lqSet.kinds, k]; if (lqSet.kinds.length) { S.library.make_kinds = [...lqSet.kinds]; save(); } lqSave(); lqRender(); });
+    $$('#lq-eng [data-le]').forEach(l => l.onclick = e => { e.preventDefault(); const k = l.dataset.le; lqSet.eng = lqSet.eng.includes(k) ? lqSet.eng.filter(x => x !== k) : [...lqSet.eng, k]; if (lqSet.eng.length) { S.library.make_engines = [...lqSet.eng]; save(); } lqSave(); lqRender(); });
+    $('#lq-view').onclick = () => lqAddMany(batchTargets());
+    $('#lq-clear').onclick = () => { lqQ = lqQ.filter(q => q.state === 'waiting' || q.state === 'running'); lqSave(); lqRender(); };
+    $('#lq-go').onclick = lqStart;
+    $('#lq-stop').onclick = lqStop;
+    $('#lq-shut').onclick = e => { e.preventDefault(); const on = !e.currentTarget.classList.contains('s-on'); e.currentTarget.classList.toggle('s-on', on); if (!on) invoke('upscale_shutdown', { cancel: true }).catch(() => {}); };
+    lqRender();
 }
 // ------------------------------------------------------------------ close call, jump to the next drop, skip silent parts
 let calmTimer = null, calmEnd = 0, calmHoldEnd = 0;
@@ -3881,10 +6060,18 @@ async function closeCall() {
     };
     tick(); calmTimer = setInterval(tick, 250);
 }
-/** The parts to jump to: drops and build-ups from the song map, else where the script starts moving again after a pause. */
+/** 1.4.3 – a script's parts: the song map's (a steamyscript), else the funscript's own chapters (a scripter's – OFS and
+ *  OFS-SE write them into its metadata) as [name, start s, end s, true] */
+function scriptParts(c = cur) {
+    if (c?.autoMap?.sections?.length) return c.autoMap.sections;
+    return (c?.script?.chapters || []).map(([n, a, b]) => [String(n || 'part').trim().toLowerCase() || 'part', a, b, true]);
+}
+/** The parts to jump to: drops and build-ups from the song map (every chapter of a funscript that has them), else where
+ *  the script starts moving again after a pause. */
 function jumpTargets() {
-    const map = cur?.autoMap;
-    if (map?.sections?.length) return map.sections.filter(s => s[0] === 'drop' || s[0] === 'build-up').map(s => s[1]);
+    const secs = scriptParts();
+    if (secs.length && secs[0][3]) return secs.map(s => s[1]);
+    if (secs.length) return secs.filter(s => s[0] === 'drop' || s[0] === 'build-up').map(s => s[1]);
     const pts = cur?.script?.points || [], out = [];
     for (let i = 1; i < pts.length; i++) if (pts[i][0] - pts[i - 1][0] >= 4000) out.push(pts[i - 1][0] / 1000 + Math.max(0, (pts[i][0] - pts[i - 1][0]) / 1000 - 1));
     if (pts.length && pts[0][0] > 4000) out.unshift(pts[0][0] / 1000 - 1);
@@ -3896,8 +6083,8 @@ function jumpPart(dir) {
     const t = dir > 0 ? ts.find(x => x > now + .5) : [...ts].reverse().find(x => x < now - 1.5);
     if (t == null) { msg(dir > 0 ? 'No more drops ahead' : 'No drop before this'); return; }
     v.currentTime = Math.max(0, t - .3);
-    const kind = cur.autoMap?.sections?.find(s => Math.abs(s[1] - t) < .01)?.[0];
-    msg(kind ? `${kind === 'drop' ? 'Drop' : 'Build-up'} at ${fmt(t)}` : `Action again at ${fmt(t)}`);
+    const sec = scriptParts().find(s => Math.abs(s[1] - t) < .01), kind = sec?.[0];
+    msg(sec?.[3] ? `“${kind}” at ${fmt(t)}` : kind ? `${kind === 'drop' ? 'Drop' : 'Build-up'} at ${fmt(t)}` : `Action again at ${fmt(t)}`);
 }
 // skipping long parts without action: a countdown, then a jump to just before the script starts again
 let gapSkip = null, gapDismissed = -1;
@@ -3941,7 +6128,18 @@ function drawHeat() {
         for (let k = a; k <= b; k++) speeds[k] = Math.max(speeds[k], sp);
     }
     const cw = w / cols;
-    for (let k = 0; k < cols; k++) { g.fillStyle = col(speeds[k] / 500); g.fillRect(Math.floor(k * cw), 0, Math.ceil(cw), h); }
+    // 1.2.0, steamygen Pro: the strip in the colour of who leads there – pink the music, amber the bodies (user: "we
+    // should color this bar line the right colors for when it uses what")
+    const leads = $('#v-fun').dataset.kind === 'gen' && cur.auto?.engine === 'gen' ? cur.autoMap?.leads : null;
+    const BODY = [[42, 39, 48], [140, 82, 18], [255, 181, 71], [255, 244, 222]];
+    const colW = (t, wb) => { t = clamp(t, 0, .999) * 3; const i = Math.floor(t), f = t - i;
+        const mixS = j => stops[j].map((x, q) => x + (BODY[j][q] - x) * wb);
+        const a = mixS(i), b = mixS(i + 1); return `rgb(${a.map((x, q) => Math.round(x + (b[q] - x) * f)).join(',')})`; };
+    for (let k = 0; k < cols; k++) {
+        let wb = 0;
+        if (leads?.length) { const t = (k + .5) / cols * total, l = leads.find(x => t >= x[0] && t < x[1]); if (l) wb = leadMix(l).w; }
+        g.fillStyle = leads?.length ? colW(speeds[k] / 500, wb) : col(speeds[k] / 500); g.fillRect(Math.floor(k * cw), 0, Math.ceil(cw), h);
+    }
 }
 // Vibrators: what the toy really does along the script – the same steps as tick_script_vibe in engine.rs
 // ------------------------------------------------------------------ steamyhelper (on-screen dots that move like the toy)
@@ -4195,7 +6393,7 @@ function tmBeatBar(on, R, ts, H, low, high, kind) {
     const layout = ['rail', 'lane', 'converge'].includes(H.beatLayout) ? H.beatLayout : 'rail';
     const size = clamp(H.size, .4, 3), alpha = clamp(H.opacity, .15, 1), glow = clamp(H.beatGlow ?? 0, 0, 1);
     const showParts = H.beatParts !== false;
-    const secs = showParts ? cur.autoMap?.sections : null;
+    const secs = showParts ? (scriptParts(cur).length ? scriptParts(cur) : null) : null;   // (1.4.3: a funscript's chapters too)
     const partAt = t => secs?.find(s => s[1] * 1000 <= t && t < s[2] * 1000)?.[0];
     const PART_LBL = { drop: 'DROP', 'build-up': 'BUILD-UP', groove: 'GROOVE', pump: 'PUMP', break: 'BREAK', calm: 'CALM' };
     // colours: the song's parts (drop = high colour, build-up / groove = low colour) – else low → high by how hard it hits
@@ -4545,8 +6743,40 @@ function scriptHolds(pts) {
     }
     return (pts._holds = holds);
 }
+/** Contrast (1.3.0) – the same S-curve as `contrast` in engine.rs: around 40 %, low lower, high higher, timing as is */
+function contrastOf(x, c) {
+    c = clamp(c, 0, 1); if (c <= 0) return x;
+    const p = .4, g = 1 + 3 * c; x = clamp(x, 0, 1);
+    return x < p ? p * Math.pow(x / p, g) : 1 - (1 - p) * Math.pow((1 - x) / (1 - p), g);
+}
+/** 1.3.2 – the same half time as engine.rs half_time: hits closer than 0.85 / max_rate s after the last kept one are
+ *  taken out (flat at the lower dip); every kept hit stays where it was */
+let thinMemo = { pts: null, rate: 0, out: null };
+function thinForRate(a, rate) {
+    if (!(rate > 0) || a.length < 5) return a;
+    if (thinMemo.pts === a && thinMemo.rate === rate) return thinMemo.out;
+    const minGap = 850 / rate, peaks = [];
+    for (let i = 1; i < a.length - 1; i++) if (a[i][1] > a[i - 1][1] && a[i][1] >= a[i + 1][1] && a[i][1] >= 15) peaks.push(i);
+    let out = a;
+    if (peaks.length >= 3) {
+        out = a.map(x => [x[0], x[1]]);
+        const low = (f, t) => { let m = f; for (let i = f; i <= t; i++) if (a[i][1] < a[m][1]) m = i; return m; };
+        let last = null;
+        peaks.forEach((pk, k) => {
+            const before = low(k === 0 ? 0 : peaks[k - 1], pk), after = low(pk, k + 1 < peaks.length ? peaks[k + 1] : a.length - 1);
+            if (a[pk][1] - Math.max(a[before][1], a[after][1]) < 12) return;
+            if (last != null && a[pk][0] - last < minGap) { const fl = Math.min(a[before][1], a[after][1]); for (let i = before + 1; i < after; i++) out[i][1] = fl; }
+            else last = a[pk][0];
+        });
+    }
+    thinMemo = { pts: a, rate, out };
+    return out;
+}
 function vibeLevels(pts, from, to, step) {
-    const p = cur.settings || {}, t = tset();
+    if (toyKind() === 'vibrate' && (tset().max_rate || 0) > 0) pts = thinForRate(pts, tset().max_rate);   // (1.3.2)
+    // exactly what the engine gets (0.28.20): a funscript played as made has Strength, Curve, Smoothing, Quiet below …
+    // off – the view drew it with the feel settings (60 % Strength → hits at 60 %, while the toy played 100 %)
+    const p = engineParams() || {}, t = tset();
     const last = pts.length ? pts[pts.length - 1][0] : 0, first = pts.length ? pts[0][0] : 0;
     const holds = scriptHolds(pts), holdMin = Math.max(0.5, p.hold_secs ?? 3) * 1000;
     const exp = p.curve === 'soft' ? 1.6 : p.curve === 'punchy' ? 0.55 : 1;
@@ -4573,7 +6803,7 @@ function vibeLevels(pts, from, to, step) {
             moving = true;
         }
         if ((p.quiet_below || 0) > 0 && raw < Math.min(.5, p.quiet_below)) raw = 0;   // quiet_cut in engine.rs
-        let tgt = Math.pow(raw, exp) * strength;
+        let tgt = contrastOf(Math.pow(raw, exp), p.contrast || 0) * strength;
         if ((p.pulse || 0) > 0 && tgt > .55) tgt *= 1 - Math.min(1, p.pulse) * .45 * (.5 + .5 * Math.sin(tt / 1000 * Math.PI * 2 * 4));
         if (moving && (p.base_level || 0) > 0) tgt = Math.max(tgt, Math.min(.3, p.base_level));
         sm += (tgt - sm) * (p.follow === 'speed' && tgt > sm ? Math.min(1, a * 6) : a);   // speed: rise at once, fade smoothly
@@ -4587,6 +6817,65 @@ function shapeEase(shape, up, f) {
     if (shape === 'peak') return up ? f * f : 1 - (1 - f) * (1 - f);
     return f;
 }
+/** The video repeats: the script drawn as a ring – the round before and the next round beside this one, so its end runs
+ *  into its start, as the engine plays it (0.28.23, user: "it is still not a clean loop … look where it starts and
+ *  where it ends"). A script longer than the video (or no repeat) stays as it is. */
+function ringPoints(pts, from, to) {
+    const v = video(), L = v.loop && isFinite(v.duration) ? v.duration * 1000 : 0;
+    if (L < 1000 || !pts.length || pts[0][0] < 0 || pts[pts.length - 1][0] > L + 50) return pts;
+    const out = [];
+    for (let k = Math.floor((from - 3000) / L) - 1; k * L <= to + L; k++) for (const [t, p] of pts) out.push([t + k * L, p]);
+    return out;
+}
+/** steamygen's waveform: on / off (remembered) and the sound of the open video (read once, kept like for a steamyscript) */
+let svWave = (() => { try { return localStorage.getItem('st-sv-wave') === '1'; } catch (_) { return false; } })();
+let svWaveData = { key: null, low: null, full: null, busy: false };
+function svWaveBtn() { const b = $('#sv-wave'); if (b) { b.classList.toggle('on', svWave); b.title = svWave ? 'The sound behind the script is shown – click to hide it' : 'Show the sound behind the script – the bass and everything'; } }
+async function svWaveLoad() {
+    const c = cur; if (!c?.info?.key || !c.info.video_path || svWaveData.busy || (svWaveData.key === c.info.key && svWaveData.full)) return;
+    svWaveData = { key: c.info.key, low: null, full: null, busy: true };
+    const params = { ...(c.auto || AUTO_DEFAULTS), shape: 'rhythm', toy: c.auto?.toy || toyKind() || 'vibrate' };
+    try {
+        let r;
+        try { r = await invoke('edit_grid', { key: c.info.key, videoPath: c.info.video_path, params }); }
+        catch (e) {
+            if (String(e) !== 'need-audio') throw e;
+            const env = await decodeEnvelope(c.info.video_path, () => {});
+            await invoke('autogen_keep', { key: c.info.key, env, videoPath: c.info.video_path });
+            r = await invoke('edit_grid', { key: c.info.key, videoPath: c.info.video_path, params });
+        }
+        if (svWaveData.key === c.info.key) { svWaveData.low = r?.wave_low || null; svWaveData.full = r?.wave_full || null; }
+    } catch (_) {}
+    svWaveData.busy = false;
+}
+// ---- 1.3.22 – the script view's layers (user: "Let's also be able to toggle all the things in the wave viewer. And change
+// transparency of them and the background"): each one on / off and how strong, the background's strength, and the
+// script view over the picture (then the background's strength shows the video through)
+const SV_LAYERS = [['area', 'The vibration'], ['line', 'The script line'], ['sound', 'The sound'], ['bodies', "The bodies' movement"], ['lanes', 'The AI lane on top'], ['guides', 'Guides – 100 %, quiet below, start / end']];
+const SV_DEF = () => ({ ...Object.fromEntries(SV_LAYERS.map(([k]) => [k, { on: true, a: 1 }])), bg: 1, over: false });
+let svL = (() => { try { const s = JSON.parse(localStorage.getItem('st-sv-layers') || 'null'); const d = SV_DEF(); return s ? { ...d, ...s, ...Object.fromEntries(SV_LAYERS.map(([k]) => [k, { ...d[k], ...(s[k] || {}) }])) } : d; } catch (_) { return SV_DEF(); } })();
+function svLSave() { try { localStorage.setItem('st-sv-layers', JSON.stringify(svL)); } catch (_) {} svLApply(); drawScriptView(); }
+function svLApply() {
+    const el = $('#scriptview'); if (!el) return;
+    el.style.background = `rgba(5,4,7,${svL.bg})`;
+    const st = $('#stage'), ctl = $('#player .controls');
+    if (svL.over && st && el.parentNode !== st) { st.appendChild(el); el.classList.add('sv-over'); }
+    if (!svL.over && el.classList.contains('sv-over') && ctl) { ctl.parentNode.insertBefore(el, ctl); el.classList.remove('sv-over'); }
+}
+function svLMenu(m = $('#sv-menu'), withShow = false) {
+    if (!m) return;
+    const row = (k, label) => { const L = k === 'sound' ? { on: svWave, a: svL.sound.a } : svL[k]; return `<div class="svm-r${L.on ? '' : ' off'}" data-k="${k}"><i class="sw${L.on ? ' on' : ''}"></i><span>${esc(label)}</span><input type="range" min="10" max="100" value="${Math.round(L.a * 100)}"><em>${Math.round(L.a * 100)} %</em></div>`; };
+    m.innerHTML = `<div class="svm-h"><span>Script view</span><button class="svm-reset">Back to the default</button></div>${withShow ? pbSw('show', 'Show the script', !!S.playback.show_script) + '<i class="svm-sep"></i>' : ''}${SV_LAYERS.map(([k, l]) => row(k, l)).join('')}
+        <i class="svm-sep"></i><div class="svm-r" data-k="bg"><i></i><span>Background</span><input type="range" min="0" max="100" value="${Math.round(svL.bg * 100)}"><em>${Math.round(svL.bg * 100)} %</em></div>
+        <div class="svm-r${svL.over ? '' : ' off'}" data-k="over"><i class="sw${svL.over ? ' on' : ''}"></i><span>Over the picture</span><span></span><span></span></div>`;
+    $$('.svm-r', m).forEach(r => {
+        const k = r.dataset.k, sw = r.querySelector('.sw'), rg = r.querySelector('input');
+        if (sw) sw.onclick = () => { if (k === 'show') { setReveal(!S.playback.show_script, true); svLMenu(m, withShow); return; } if (k === 'over') svL.over = !svL.over; else if (k === 'sound') $('#sv-wave')?.click(); else svL[k].on = !svL[k].on; svLSave(); svLMenu(m, withShow); };
+        if (rg) rg.oninput = () => { const v = +rg.value / 100; if (k === 'bg') svL.bg = v; else svL[k].a = v; r.querySelector('em').textContent = rg.value + ' %'; svLSave(); };
+    });
+    m.querySelector('.svm-reset').onclick = () => { const o = svL.over; svL = SV_DEF(); svL.over = o; svLSave(); svLMenu(m, withShow); };
+    if (m.id === 'pb-menu') pbMenuPlace();
+}
 function drawScriptView() {
     const c = $('#sview');
     if (!c.offsetParent) return;
@@ -4594,15 +6883,45 @@ function drawScriptView() {
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     const g = c.getContext('2d'); g.clearRect(0, 0, w, h);
     if (!cur?.script) return;
-    const now = video().currentTime * 1000 - (cur.settings?.offset_ms || 0) - (tset().latency_ms || 0);
-    const from = now - svSpan * .3, to = now + svSpan * .7, X = t => (t - from) / (to - from) * w, Y = p => h - 4 * dpr - p / 100 * (h - 8 * dpr);
-    const pts = cur.script.points;
+    // (1.2.0: without the toy timing – with −150 ms everything was drawn 150 ms ahead of the picture: the line, the
+    // dots; user: "Is the wave line displaced because of the -150ms sex toy setting?")
+    const now = video().currentTime * 1000 - (cur.settings?.offset_ms || 0);
+    // steamygrind: the story (scenes, reveals, turns) on top – the vibration under it
+    const grindV = actK(), genV = $('#v-fun').dataset.kind === 'gen';
+    const story = grindV && !genV && cur.auto?.ai_seen?.length ? grindStory(cur.auto) : null;
+    const leads = genV ? cur.autoMap?.leads || null : null;
+    // steamytoy Pro, steamybeat: the clips the AI described (their strength) on top
+    const clipLane = !grindV && isPro() && cur.auto?.ai_clips?.length ? true : false;
+    const topH = story || clipLane || leads?.length ? 30 * dpr : 0;
+    const from = now - svSpan * .3, to = now + svSpan * .7, X = t => (t - from) / (to - from) * w, Y = p => h - 4 * dpr - p / 100 * (h - 8 * dpr - topH);
+    const pts = ringPoints(cur.script.points, from, to);
+    // the sound behind the script (1.0.0, user: "an option to also have the waveform visible in steamygen – but it needs
+    // to look good"): the bass (violet) and everything (soft pink), mirrored around the middle, under the script – on
+    // repeat it goes round with the video
+    if (svWave && svWaveData.key === cur.info?.key && svWaveData.full?.length) {
+        g.globalAlpha = svL.sound.a;
+        const vv = video(), L = vv.loop && isFinite(vv.duration) && vv.duration >= 1 ? vv.duration * 1000 : 0;
+        const mid = Y(50), half = (Y(0) - Y(100)) / 2 * .92 * (svL.sound.h ?? 1), step = Math.max(1, Math.round(dpr));
+        for (const [arr, col, k] of [[svWaveData.full, 'rgba(255,61,242,.11)', 'all'], [svWaveData.low, 'rgba(123,44,255,.30)', 'bass']]) {
+            if (!arr?.length || svL.sound[k] === false) continue;
+            g.fillStyle = col;
+            for (let x = 0; x < w; x += step) {
+                let ta = from + x / w * (to - from); const span = Math.max(1, Math.floor((to - from) / w * step / 20));
+                if (L) ta = ((ta % L) + L) % L; else if (ta < 0) continue;
+                const a = Math.floor(ta / 20); let m = 0;
+                for (let i = a; i < a + span; i++) { const k = L ? i % arr.length : i; if (k >= arr.length) break; if (arr[k] > m) m = arr[k]; }
+                if (m) { const hh = m / 255 * half; g.fillRect(x, mid - hh, step, Math.max(1, hh * 2)); }
+            }
+        }
+        g.globalAlpha = 1;
+    }
     let lo = 0, hi = pts.length - 1;
     while (lo < hi) { const m = (lo + hi) >> 1; if (pts[m][0] < from) lo = m + 1; else hi = m; }
     // a vibrator: its real vibration as a pink area under the line (Curve, Strength, Smoothing … all show here)
     if (toyKind() === 'vibrate') {
         const lv = vibeLevels(pts, from, to, Math.max(2, Math.round(svSpan / 5000)));
-        if (lv.length) {
+        if (lv.length && svL.area.on) {
+            g.globalAlpha = svL.area.a;
             g.beginPath(); g.moveTo(X(lv[0][0]), h);
             lv.forEach(([tt, l]) => g.lineTo(X(tt), Y(l * 100)));
             g.lineTo(X(lv[lv.length - 1][0]), h); g.closePath();
@@ -4611,42 +6930,58 @@ function drawScriptView() {
             const grad = g.createLinearGradient(0, 0, 0, h);
             if (both) { grad.addColorStop(0, 'rgba(181,140,255,.6)'); grad.addColorStop(1, 'rgba(57,243,255,.2)'); }
             else if (spd) { grad.addColorStop(0, 'rgba(57,243,255,.55)'); grad.addColorStop(1, 'rgba(40,90,255,.25)'); }
+            else if (leads?.length) { g.fillStyle = leadGrad(g, leads, X, w, .5); g.fill(); g.fillStyle = 'rgba(0,0,0,0)'; }   // steamygen: the leader's colour
+            else if ($('#v-fun').dataset.kind === 'grind') { grad.addColorStop(0, 'rgba(255,181,71,.62)'); grad.addColorStop(1, 'rgba(255,106,61,.26)'); }   // steamygrind: amber
             else { grad.addColorStop(0, 'rgba(255,61,242,.62)'); grad.addColorStop(1, 'rgba(155,59,255,.28)'); }
             g.fillStyle = grad; g.fill();
             // the outline only where it vibrates (no flat line along the bottom)
             g.beginPath(); let pen = false;
             lv.forEach(([tt, l]) => { if (l < .005) { pen = false; return; } pen ? g.lineTo(X(tt), Y(l * 100)) : g.moveTo(X(tt), Y(l * 100)); pen = true; });
-            g.strokeStyle = both ? '#b58cff' : spd ? '#39f3ff' : '#ff3df2'; g.lineWidth = 1.8 * dpr; g.stroke();
+            g.strokeStyle = both ? '#b58cff' : spd ? '#39f3ff' : leads?.length ? leadGrad(g, leads, X, w, 1) : $('#v-fun').dataset.kind === 'grind' ? '#ffb547' : '#ff3df2'; g.lineWidth = 1.8 * dpr; g.stroke();
+            g.globalAlpha = 1;
         }
         // 100 % and the most it really plays here (Strength × the toy's max vibration) – the area can't go higher, and a
         // script hit at 100 % looked like 60 % without saying why (0.28.17)
-        {
-            const real = Math.min(tset().max_vibe ?? 1, cur.settings?.strength ?? .8);
+        if (svL.guides.on) {
+            g.globalAlpha = svL.guides.a;
+            const ep = engineParams() || {}, real = Math.min(tset().max_vibe ?? 1, ep.strength ?? .8);
             g.font = `${9.5 * dpr}px Segoe UI, sans-serif`; g.textAlign = 'right';
             const y100 = Math.round(Y(100)) + .5;
             g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 1 * dpr; g.beginPath(); g.moveTo(0, y100); g.lineTo(w, y100); g.stroke();
             g.fillStyle = 'rgba(255,255,255,.4)'; g.fillText('100 %', w - 6 * dpr, y100 + 11 * dpr);
             if (real < .995) {
-                const y = Math.round(Y(real * 100)) + .5, st = cur.settings?.strength ?? .8, mx = tset().max_vibe ?? 1;
+                const y = Math.round(Y(real * 100)) + .5, st = ep.strength ?? .8, mx = tset().max_vibe ?? 1;
                 g.save(); g.setLineDash([2 * dpr, 4 * dpr]); g.strokeStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); g.restore();
                 g.fillStyle = 'rgba(255,255,255,.6)';
                 g.fillText(`your max ${Math.round(real * 100)} % · ${st <= mx ? `Strength ${Math.round(st * 100)} %` : `toy max ${Math.round(mx * 100)} %`}`, w - 6 * dpr, y - 4 * dpr);
             }
-            g.textAlign = 'left';
+            g.textAlign = 'left'; g.globalAlpha = 1;
+        }
+        // (1.4.4) the funscript's bookmarks – a thin amber line with its name
+        const bms = cur.script?.bookmarks;
+        if (bms?.length) {
+            g.font = `600 ${9.5 * dpr}px Segoe UI, sans-serif`;
+            for (const [nm, s] of bms) { const x = Math.round(X(s * 1000)) + .5; if (x < 0 || x > w) continue;
+                g.strokeStyle = 'rgba(255,181,71,.7)'; g.lineWidth = 1 * dpr; g.beginPath(); g.moveTo(x, topH); g.lineTo(x, h); g.stroke();
+                g.fillStyle = 'rgba(255,181,71,.95)'; g.fillText('⚑ ' + (nm || 'bookmark'), x + 4 * dpr, topH + 11 * dpr); }
         }
         // Quiet below: a dashed line where the toy switches off
-        const qb = cur.settings?.quiet_below || 0;
-        if (qb > 0) {
+        const qb = engineParams()?.quiet_below || 0;
+        if (qb > 0 && svL.guides.on) {
+            g.globalAlpha = svL.guides.a;
             const y = Math.round(Y(qb * 100)) + .5;
             g.save(); g.setLineDash([4 * dpr, 4 * dpr]); g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 1 * dpr;
             g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); g.restore();
             g.fillStyle = 'rgba(255,255,255,.55)'; g.font = `${10 * dpr}px Inter, Segoe UI, sans-serif`;
             g.fillText(`quiet below ${Math.round(qb * 100)} %`, 6 * dpr, y - 4 * dpr);
+            g.globalAlpha = 1;
         }
     }
     // with a stroker and Stroke shape round / peak, longer strokes are drawn on the same curve the toy follows
-    const shape = toyKind() === 'stroke' ? (cur.settings?.stroke_shape || 'straight') : 'straight';
-    g.strokeStyle = '#b4b2bd'; g.lineWidth = 1.5 * dpr; g.lineJoin = 'round'; g.beginPath();
+    const shape = toyKind() === 'stroke' ? (engineParams()?.stroke_shape || 'straight') : 'straight';
+    // steamygrind on a vibrator: the area is the script – its line only while hovering
+    const showLine = !grindV || svHover || toyKind() !== 'vibrate';
+    g.strokeStyle = grindV && toyKind() !== 'vibrate' ? '#ffb547' : grindV ? 'rgba(180,178,189,.7)' : '#b4b2bd'; g.lineWidth = 1.5 * dpr; g.lineJoin = 'round'; g.beginPath();
     const first = Math.max(0, lo - 1);
     for (let i = first; i < pts.length && pts[i][0] <= to + 1000; i++) {
         const x = X(pts[i][0]), y = Y(pts[i][1]);
@@ -4657,7 +6992,84 @@ function drawScriptView() {
         }
         g.lineTo(x, y);
     }
-    g.stroke();
+    if (showLine && svL.line.on) { g.globalAlpha = svL.line.a; g.stroke(); g.globalAlpha = 1; }
+    if (svL.lanes.on) {
+        g.globalAlpha = svL.lanes.a;
+        if (story) drawStoryLane(g, story, X, w, dpr, from, to);
+        else if (leads?.length) drawLeadLane(g, cur.auto, leads, X, w, dpr, from, to);
+        else if (clipLane) drawClipLane(g, cur.auto, X, w, dpr, from, to);
+        g.globalAlpha = 1;
+    }
+    // steamytoy Pro: where the AI saw nudity – a pink strip along the top (older scripts without the story only)
+    const nu = grindV ? cur.auto?.nudity : null, seenA = grindV ? cur.auto?.ai_seen : null;
+    if (!story && !leads?.length && (seenA?.length || nu?.length) && svL.lanes.on) {
+        const sh = 6 * dpr, s0 = Math.max(0, Math.floor(from / 1000)), s1 = Math.ceil(to / 1000);
+        g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(0, 0, w, sh);
+        g.font = `600 ${9.5 * dpr}px Inter, Segoe UI, sans-serif`;
+        let lastTxt = '', lastX = -1e9;
+        for (let s = s0; s <= s1; s++) {
+            const parts = seenA?.[s] ? seenA[s].split('+') : [];
+            const x = X(s * 1000), xw = Math.max(1, X((s + 1) * 1000) - x);
+            if (parts.length) {
+                // one colour lane per body part it saw that second
+                parts.forEach((pt, k) => { g.fillStyle = AI_COL[pt] || '#fff'; g.fillRect(x, k * sh / parts.length, xw, sh / parts.length); });
+                const txt = parts.join(' + ');
+                if (txt !== lastTxt && x - lastX > 70 * dpr && svSpan <= 30000) { g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText(txt, x + 2 * dpr, sh + 11 * dpr); lastX = x; }
+                lastTxt = txt;
+            } else {
+                lastTxt = '';
+                if (!seenA?.length && nu?.[s] >= .05) { g.fillStyle = `rgba(255,61,140,${(.25 + .75 * Math.min(1, nu[s])).toFixed(2)})`; g.fillRect(x, 0, xw, sh); }
+            }
+        }
+    }
+    // the bodies' movement the AI tracked (cyan) – user: "The blue line is bodies? why is it so weird?". It was scaled to
+    // the biggest swing in view (a still moment's jitter filled the height) and ran on across every cut (each clip is
+    // tracked on its own). Now: one scale for the whole video, broken at cuts, and in steamygen only where the bodies
+    // play – as strong as their share (none in the music's parts)
+    const thr = grindV && (svHover || !story) ? cur.auto?.thrust : null;
+    if (thr?.length > 1 && svL.bodies.on) {
+        g.globalAlpha = svL.bodies.a;
+        if (!thr._ref) { const v = thr.map(Math.abs).filter(x => x > 1e-4).sort((x, y) => x - y); thr._ref = Math.max(.02, v[Math.floor(v.length * .95)] || .02); }
+        const k0 = Math.max(0, Math.floor(from / 50)), k1 = Math.min(thr.length - 1, Math.ceil(to / 50));
+        const cuts = cur.auto?.cuts || [], share = t => { if (!leads?.length) return 1; const l = leads.find(x => t >= x[0] && t < x[1]) || leads[leads.length - 1]; return leadMix(l).w; };
+        const midY = topH + (h - topH) / 2, amp = (h - topH) * .4;
+        let open = false, alpha = -1, ci = cuts.findIndex(c => c > k0 * 50);
+        const flush = () => { if (open) { g.strokeStyle = `rgba(57,243,255,${(.65 * alpha).toFixed(2)})`; g.lineWidth = 1.2 * dpr; g.stroke(); } open = false; };
+        for (let k = k0; k <= k1; k++) {
+            const t = k * 50, a = Math.round(share(t) * 10) / 10;
+            const cut = ci >= 0 && ci < cuts.length && cuts[ci] <= t;
+            if (cut) { while (ci < cuts.length && cuts[ci] <= t) ci++; flush(); }
+            if (a <= 0) { flush(); continue; }
+            if (a !== alpha) { flush(); alpha = a; }
+            const x = X(t), y = midY - clamp(thr[k] / thr._ref, -1.2, 1.2) * amp;
+            if (!open) { g.beginPath(); g.moveTo(x, y); open = true; } else g.lineTo(x, y);
+        }
+        flush();
+        g.fillStyle = 'rgba(57,243,255,.75)'; g.font = `600 ${9 * dpr}px Segoe UI, sans-serif`; g.textAlign = 'right';
+        g.fillText(`bodies' movement${moveLabel(cur.auto?.thrust_src) ? ' · ' + moveLabel(cur.auto?.thrust_src) : ''}`, w - 6 * dpr, h - 6 * dpr); g.textAlign = 'left';
+        g.globalAlpha = 1;
+    }
+    // where the video starts and ends (0.29.1, user: "it's not clear where a video actually starts, i tried to drag it
+    // to the left"): outside this round it's dimmed – on repeat the rounds before / after (the script goes on there),
+    // else the time before the start and after the end – and the start has a line with "▶ start" (on repeat "↺ start")
+    {
+        const v = video(), D = isFinite(v.duration) ? v.duration * 1000 : 0;
+        if (D > 0 && svL.guides.on) {
+            g.globalAlpha = svL.guides.a;
+            const loop = v.loop && D >= 1000, k = loop ? Math.floor(Math.max(0, now) / D) : 0, a = k * D, e = a + D;
+            g.fillStyle = 'rgba(5,4,7,.62)';
+            if (X(a) > 0) g.fillRect(0, 0, X(a), h);
+            if (X(e) < w) g.fillRect(X(e), 0, w - X(e), h);
+            g.font = `600 ${10 * dpr}px Inter, Segoe UI, sans-serif`;
+            for (const [t, label] of [[a, loop ? '↺ start' : '▶ start'], [e, loop ? '↺ start' : '■ end']]) {
+                const x = Math.round(X(t)) + .5; if (x < -40 * dpr || x > w + 40 * dpr) continue;
+                g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(x - .5 * dpr, 0, 1.5 * dpr, h);
+                g.fillStyle = 'rgba(255,255,255,.85)'; g.textAlign = t === a ? 'left' : 'right';
+                g.fillText(label, x + (t === a ? 5 : -5) * dpr, h - 6 * dpr);
+            }
+            g.textAlign = 'left'; g.globalAlpha = 1;
+        }
+    }
     g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(Math.round(X(now)), 0, Math.max(1, dpr), h);
 }
 // Drag the script view sideways to move through the video – like pulling the line itself:
@@ -4665,6 +7077,7 @@ function drawScriptView() {
 // While dragging, the video pauses (the toy rests) and plays on afterwards if it was playing.
 // ---- 0.25.0: zoom (mouse wheel, − / +) and height (drag the top edge), both remembered
 let svSpan = clamp(+localStorage.getItem('st-sview-span') || 10000, 3000, 60000);
+let svHover = false;   // steamygrind: the script line and the bodies' movement only while the mouse is on the view
 function applyKeyHints() { $('.app')?.classList.toggle('show-keys', !!S?.playback?.show_keys); }
 function svSetSpan(ms) {
     svSpan = clamp(Math.round(ms / 500) * 500, 3000, 60000);
@@ -4679,8 +7092,17 @@ function svApplySize() {
 }
 function bindScriptZoom() {
     const el = $('#scriptview'), grip = $('#sv-grip');
+    el.addEventListener('mouseenter', () => { svHover = true; drawScriptView(); });
+    el.addEventListener('mouseleave', () => { svHover = false; drawScriptView(); });
     el.addEventListener('wheel', e => { e.preventDefault(); svSetSpan(svSpan * (e.deltaY > 0 ? 1.2 : 1 / 1.2)); }, { passive: false });
     $('#sv-zin').onclick = e => { e.stopPropagation(); svSetSpan(svSpan / 1.5); };
+    // (1.3.22) the layers menu
+    $('#sv-layers-b').onclick = e => { e.stopPropagation(); const m = $('#sv-menu'); const open = m.classList.contains('hidden'); m.classList.toggle('hidden', !open); if (open) svLMenu(); };
+    $('#sv-layers-b').addEventListener('pointerdown', e => e.stopPropagation());
+    $('#sv-menu').addEventListener('pointerdown', e => e.stopPropagation());
+    $('#sv-menu').addEventListener('wheel', e => e.stopPropagation());
+    document.addEventListener('pointerdown', e => { if (!e.target.closest('#sv-menu, #sv-layers-b')) $('#sv-menu')?.classList.add('hidden'); });
+    svLApply();
     $('#sv-zout').onclick = e => { e.stopPropagation(); svSetSpan(svSpan * 1.5); };
     for (const b of [$('#sv-zin'), $('#sv-zout')]) b.addEventListener('pointerdown', e => e.stopPropagation());
     let rs = null;
@@ -4732,6 +7154,8 @@ function bindScriptScrub() {
 }
 async function onDropped(paths) {
     if (!paths?.length) return;
+    // (1.3.25) on steamylib with its queue open: the videos go into the queue
+    if (lqOpen() && $('#v-lib').offsetParent) { $('#lq').classList.remove('drop-on'); const vids = paths.filter(isVideo); if (vids.length) lqAddMany(vids); else toast('steamylib\'s queue takes mp4, m4v, webm and mov videos.'); return; }
     const p = paths[0];
     if (/\.steamystyle$/i.test(p)) { importStyle(p); return; }
     if (/\.funscript$/i.test(p)) {
@@ -4749,8 +7173,19 @@ async function onDropped(paths) {
 }
 
 // ------------------------------------------------------------------ settings window
+// ---- 1.3.15: the interface size (user on the 4K TV: steamyedit was tiny to read) – the window zooms as a whole.
+// 1.3.17 (user: "Keep the app ui size how it was before, but have an option to increase the size if people want"):
+// 100 % unless you pick more – no Auto any more (an old "auto" counts as 100 %)
+let uiZoomNow = 1;
+function uiZoomApply() {
+    const st = localStorage.getItem('st-ui-zoom'), v = st && st !== 'auto' ? st : '1', z = +v || 1;
+    if (Math.abs(z - uiZoomNow) > .001) { uiZoomNow = z; invoke('ui_zoom', { scale: z }).catch(() => {}); }
+    $$('#set-zoom button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+}
 function bindSettings() {
     $('#gear').onclick = openSettings;
+    $$('#set-zoom button').forEach(b => b.onclick = () => { localStorage.setItem('st-ui-zoom', b.dataset.v); uiZoomApply(); });
+    uiZoomApply();
     $('#closeset').onclick = closeSettings;
     $('#modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') closeSettings(); });
     $$('#snav button').forEach(b => b.onclick = () => {
@@ -4758,11 +7193,10 @@ function bindSettings() {
         $$('.spage').forEach(p => p.classList.toggle('on', p.dataset.p === b.dataset.p));
     });
     $('#set-addf').onclick = addFolder;
-    $('#as-name').addEventListener('input', () => {
-        S.library.auto_suffix = cleanSuffix($('#as-name').value);
-        renderAutoName(); save();
-    });
-    $('#as-name').addEventListener('blur', () => { $('#as-name').value = autoSuffix(); renderAutoName(); });
+    $('#ss-skip').onclick = () => closeSSetup();
+    $('#ss-done').onclick = () => closeSSetup();
+    $('#ssren-x').onclick = () => $('#ssren').classList.remove('on');
+    $('#ssren-go').onclick = ssRenameGo;
     $('#set-eagle-script').addEventListener('change', e => { S.library.eagle_script_folder = e.target.value; save(); });
     $('#set-eagle-auto').addEventListener('change', e => { S.library.eagle_auto_folder = e.target.value; save(); });
     $('#set-resync').onclick = () => resync();
@@ -4895,7 +7329,9 @@ function renderSettings() {
                 <div class="field"><div class="top">Highest point<b>${Math.round(t.stroke_max)}</b></div><input type="range" class="rng" min="0" max="100" data-toy="${i}" data-k="stroke_max" value="${t.stroke_max}"></div>
                 <div class="field"><div class="top">Speed limit<b>${Math.round(t.speed_limit * 100)} %</b></div><input type="range" class="rng" min="5" max="100" data-toy="${i}" data-k="speed_limit" value="${t.speed_limit * 100}"></div>`
             : `<div class="field"><div class="top">Max vibration<b>${Math.round(t.max_vibe * 100)} %</b></div><input type="range" class="rng" min="5" max="100" data-toy="${i}" data-k="max_vibe" value="${t.max_vibe * 100}"></div>`}
+            ${t.has_air ? airBox(n, t) : ''}
         </div>`).join('') : '<div class="hint">No toys yet. Toys you connect show up here with their safety caps.</div>';
+    bindAirBoxes();
     $$('#set-toys input[data-toy]').forEach(el => {
         setRange(el, el.value);
         el.addEventListener('input', () => {
@@ -4921,6 +7357,84 @@ function renderSettings() {
     renderPrivacy();
     $('#dev-sim').value = S.dev_sim || '';
 }
+// ------------------------------------------------------------------ 1.4.2 – the air pump (Lovense Max / Max 2)
+// (user: "Does the Lovense max 2 work well with our setup?" → "Yes, plan it" → "I have ordered it now"). The toy's card in
+// Settings → Toys: a switch (off), the top level 1–3, what it follows, Try it. Every second while a video plays the page
+// asks for the level the music wants – the rules (top level, a change at most every 2.5 s, 30 s squeezed then 10 s let
+// go, let go when the page goes quiet, every stop lets go) are in Rust, right before Bluetooth (toy.rs AirGate).
+let airLast = -1, airNow = 0, airTryUntil = 0;
+function airBox(n, t) {
+    const seg = (k, opts, cur) => `<div class="seg" data-air-seg="${esc(n)}" data-k="${k}">${opts.map(([v, l]) => `<button data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    return `<div class="air-box${t.air_on ? ' on' : ''}">
+        <div class="air-h"><b>Air pump</b><em>new · not tried with a real toy yet</em></div>
+        <label class="s-switch${t.air_on ? ' s-on' : ''}" data-air-on="${esc(n)}"><i></i>Let steamytoy use the air pump</label>
+        ${t.air_on ? `<div class="air-row"><span>At most</span>${seg('air_top', [[1, 'Level 1'], [2, 'Level 2'], [3, 'Level 3']], t.air_top || 1)}</div>
+        <div class="air-row"><span>It follows</span>${seg('air_mode', [['', 'Big moments'], ['intensity', 'The intensity']], t.air_mode || '')}</div>
+        <div class="hint">${(t.air_mode || '') === 'intensity' ? 'Squeezes more where the script is busy – works with every script.' : 'Build-ups tighten it, drops squeeze it, calm parts let go (steamyscripts – a funscript follows its intensity).'}
+          A video with a suction script (<i>Clip.suck.funscript</i>) is followed instead.
+          It changes at most every few seconds, lets go after 30 s squeezed, and <b>Stop</b> (Pause · Esc Esc) lets go at once.</div>
+        <div class="air-row"><button class="s-btn" data-air-try="${esc(n)}">Try it – 3 s at level 1</button><span class="air-now" id="air-now"></span></div>` : ''}
+    </div>`;
+}
+function bindAirBoxes() {
+    $$('[data-air-on]').forEach(l => l.onclick = e => {
+        e.preventDefault(); const t = S.toys[l.dataset.airOn]; if (!t) return;
+        t.air_on = !t.air_on; if (!t.air_top) t.air_top = 1; save(); renderSettings();
+        if (t.air_on) toast('Air pump on – the sleeve tightens around you. Start at level 1; Stop lets go at once.', 7000);
+        else invoke('toy_air', { level: 0 }).catch(() => {});
+    });
+    $$('[data-air-seg] button').forEach(b => b.onclick = () => {
+        const g = b.parentElement, t = S.toys[g.dataset.airSeg]; if (!t) return;
+        t[g.dataset.k] = g.dataset.k === 'air_top' ? +b.dataset.v : b.dataset.v; save(); renderSettings();
+    });
+    $$('[data-air-try]').forEach(b => b.onclick = async () => {
+        if (toyName() !== b.dataset.airTry) { toast('Connect it first – the try needs the toy'); return; }
+        await invoke('save_settings', { settings: S }).catch(() => {});
+        airTryUntil = Date.now() + 3000; airTick();
+    });
+}
+/** the level the music wants now: song parts (Big moments) or the script's intensity around now */
+function airWant(t, ms) {
+    // (1.4.4) the video has a suction script (Clip.suck.funscript – A1): the air pump follows it, whatever is picked below
+    const sk = cur?.suck;
+    if (sk?.length) {
+        let i = sk.findIndex(q => q[0] > ms); if (i < 0) i = sk.length; const a = sk[Math.max(0, i - 1)], b = sk[Math.min(sk.length - 1, i)];
+        const pos = !a ? 0 : b === a ? a[1] : a[1] + (b[1] - a[1]) * clamp((ms - a[0]) / Math.max(1, b[0] - a[0]), 0, 1);
+        return Math.min(t.air_top || 1, Math.round(pos / 100 * 3));
+    }
+    const top = t.air_top || 1, all = scriptParts(cur), KNOWN = ['drop', 'build-up', 'pump', 'groove', 'break', 'calm'];
+    const secs = all.some(s => KNOWN.includes(s[0])) ? all : null;   // a funscript's chapters count when they're named like song parts
+    if ((t.air_mode || '') !== 'intensity' && secs?.length) {
+        const s = ms / 1000, sec = secs.find(x => s >= x[1] && s < x[2]);
+        if (!sec) return 0;
+        const p = (s - sec[1]) / Math.max(.1, sec[2] - sec[1]);
+        return Math.min(top, sec[0] === 'drop' ? 3 : sec[0] === 'build-up' ? (p > .6 ? 2 : 1) : sec[0] === 'pump' ? 1 : 0);
+    }
+    const pts = cur?.script?.points; if (!pts?.length) return 0;
+    const a = ms - 4000, b = ms + 4000, win = pts.filter(q => q[0] >= a && q[0] <= b);
+    if (win.length < 2) return 0;
+    let lvl;
+    if (cur?.auto?.toy === 'vibrate') {   // a vibration steamyscript: its points are levels
+        const m = win.reduce((x, q) => x + q[1], 0) / win.length;
+        lvl = m < 30 ? 0 : m < 50 ? 1 : m < 70 ? 2 : 3;
+    } else {                              // a stroke script: how fast it moves (pos units a second)
+        let d = 0; for (let i = 1; i < win.length; i++) d += Math.abs(win[i][1] - win[i - 1][1]);
+        const sp = d / Math.max(.5, (win[win.length - 1][0] - win[0][0]) / 1000);
+        lvl = sp < 60 ? 0 : sp < 150 ? 1 : sp < 260 ? 2 : 3;
+    }
+    return Math.min(top, lvl);
+}
+function airTick() {
+    const n = toyName(), t = n && S.toys[n];
+    if (!t?.has_air || !t.air_on || toy?.state !== 'connected') { if (airLast > 0 && T) invoke('toy_air', { level: 0 }).catch(() => {}); airLast = 0; return; }
+    if (cur && cur.suckKey !== cur.info?.key) { const c = cur; c.suckKey = c.info?.key; c.suck = null; if (c.info?.video_path) invoke('funscript_axis', { videoPath: c.info.video_path, axis: 'suck' }).then(p => { c.suck = p || null; }).catch(() => {}); }
+    const v = video(), testing = calibOn || $('#toysetup')?.classList.contains('on');
+    const playing = cur && v && !v.paused && !v.ended && !testing && ['fun', 'edit', 'k4'].some(x => $('#v-' + x)?.classList.contains('on'));
+    const level = Date.now() < airTryUntil ? 1 : playing ? airWant(t, v.currentTime * 1000 + 1500)   /* the pump needs a moment to fill: it looks 1.5 s ahead, so a squeeze lands on the drop */ : 0;
+    airLast = level;
+    invoke('toy_air', { level }).then(now => { airNow = now; const el = $('#air-now'); if (el) el.textContent = now ? `now: level ${now}` : 'now: off'; }).catch(() => {});
+}
+setInterval(airTick, 1000);
 // ---- Privacy & data, About links, licenses, first start
 const WELCOME_VERSION = 1;
 const fmtBytes = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
@@ -4966,7 +7480,7 @@ function askThenDelete(btn, id, note) {
 function bindPrivacy() {
     $('#pv-folder').onclick = () => invoke('open_link', { target: 'data' }).catch(fail);
     $('#pv-backup').onclick = () => $('#exp').click();
-    $('#pv-all').onclick = e => askThenDelete(e.currentTarget, 'all', 'Deletes settings, library, play history, thumbnails, spare steamyscripts, logs and the window cache. Your videos and scripts stay.');
+    $('#pv-all').onclick = e => askThenDelete(e.currentTarget, 'all', 'Deletes everything listed here – settings, library, play history, thumbnails, sound analysis, logs, the window cache and, where there, Pro’s results and models, deleted steamyscripts and steamyedit backups. Your videos and scripts stay.');
     $$('[data-link]').forEach(b => b.onclick = () => invoke('open_link', { target: b.dataset.link }).catch(fail));
     invoke('links').then(l => { if (l.github) $$('[data-link="github"]').forEach(b => b.classList.remove('hidden')); }).catch(() => {});
     $('#ab-lic').onclick = openLicenses;
@@ -4981,7 +7495,6 @@ function bindPrivacy() {
         if (toy?.state !== 'connected') toast(`${name} isn't connected – the setup works, but the tries need the toy`, 5000);
         openToySetup(name);
     };
-    $('#ab-edintro').onclick = () => { localStorage.removeItem('st-ed-intro'); closeSettings(); show('edit'); };
     $('#ab-new').onclick = () => { closeSettings(); openWhatsNew(); };
     $('#upd-now').onclick = checkUpdateNow;
     $('#upd-pill').onclick = $('#upd-get').onclick = () => invoke('open_link', { target: 'releases' }).catch(fail);
@@ -5107,11 +7620,138 @@ async function renderEagleDest() {
     $('#set-eagle-script').innerHTML = opts([['', hasFun ? `${hasFun.name} (found)` : 'A folder called “Funscripts” (none yet: the video\'s folder)'], ['video', "The video's own folder"]], S.library.eagle_script_folder || '');
     $('#set-eagle-auto').innerHTML = opts([['', hasAuto ? `${hasAuto.name} (found)` : 'A new folder “steamyscripts”'], ['video', "The video's own folder"]], S.library.eagle_auto_folder || '');
 }
-function renderAutoName() {
-    const el = $('#as-name');
-    if (document.activeElement !== el) el.value = autoSuffix();
-    const v = cleanSuffix(el.value) || scriptWord();
-    $('#as-prev').textContent = `My video ${v} vibe.funscript`;
+// ------------------------------------------------------------------ 1.3.26 – steamyscripts: where, how named, again, what's made
+// (user: "We have to have a robust naming system and maybe a setup with options for people" → the mock-up → "build it").
+// One form, drawn twice: the first-start setup (with an example folder) and Settings → Library. Eagle isn't offered
+// here (user: "Eagle should be only got me and me only") – Eagle videos keep theirs in Eagle, its box stays as it was.
+const SS_TAKEN = ['vibe', 'stroke', 'pro', 'gen', 'beat', 'grind', 'funscript', 'steamyproscript'];
+const ssL = () => S.library;
+const ssKinds = () => (ssL().make_kinds?.length ? ssL().make_kinds : [wantedKind()]);
+const ssEngs = () => (ssL().make_engines?.length ? ssL().make_engines : [isPro() ? 'pro' : 'classic']).filter(e => e !== 'pro' || (proOk() && !proHidden()));
+function ssWord(pro) {
+    const own = ssL().auto_names === 'own' && (ssL().auto_suffix || '').trim() && !SS_TAKEN.includes(ssL().auto_suffix.trim().toLowerCase()) ? ssL().auto_suffix.trim() : '';
+    return own ? (pro ? own + ' pro' : own) : (pro ? 'steamyproscript' : 'steamyscript');
+}
+const SS_KW = { vibrate: 'vibe', stroke: 'stroke' };
+/** the files `video` would get – like the Rust side names them */
+function ssFiles(video, hasReal) {
+    const L = ssL(), kinds = ssKinds(), engs = ssEngs(), out = [];
+    const mainK = kinds.includes(L.auto_main_kind || 'vibrate') ? (L.auto_main_kind || 'vibrate') : kinds[0];
+    const mainE = engs.includes(L.auto_main || 'pro') ? (L.auto_main || 'pro') : engs[0];
+    for (const k of kinds) for (const e of engs) {
+        const pro = e === 'pro'; let nm = `${video} ${ssWord(pro)} ${SS_KW[k]}.funscript`, all = false;
+        if (L.auto_names === 'players' && L.auto_place !== 'folder' && !hasReal && k === mainK && e === mainE) { nm = `${video}.funscript`; all = true; }
+        // (1.4.4) a vibrator version that doesn't get the video's name: Clip.vib.funscript – what players use for vibrators
+        else if (L.auto_names === 'players' && L.auto_place !== 'folder' && k === 'vibrate' && !out.some(f => f.vib)) { nm = `${video}.vib.funscript`; all = true; out.push({ nm, pro, all, vib: true }); continue; }
+        out.push({ nm, pro, all });
+    }
+    return out;
+}
+function ssForm(el) {
+    // (1.4.1, user: "The popup design is really bad") – one row per question: the question on the left, its choices on
+    // the right; the three names as full rows with their file name, not three squeezed cards
+    const L = ssL(), proOn = proOk() && !proHidden();
+    const kinds = ssKinds(), engs = ssEngs(), ow = (L.auto_suffix || '').trim();
+    const owTaken = SS_TAKEN.includes(ow.toLowerCase());
+    const seg = (q, opts, cur) => `<div class="seg" data-ssq="${q}">${opts.map(([v, t]) => `<button data-v="${v}" class="${v === cur ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+    const tog = (k, on, t, sub) => `<button class="ss-tog${on ? ' on' : ''}" data-ssw="${k}"><i></i><span><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+    const opt = (v, t, sub, file, tag) => `<div class="ss-opt${(L.auto_names || '') === v ? ' on' : ''}" data-ssn="${v}" role="button" tabindex="-1"><i class="rad"></i>
+        <span class="t"><b>${t}${tag ? ` <em class="${tag[0]}">${tag[1]}</em>` : ''}</b><small>${sub}</small></span><code>${file}</code></div>`;
+    const both = (kinds.length > 1 || engs.length > 1) && L.auto_names === 'players';
+    const row = (q, sub, body) => `<div class="ss-row"><div class="ss-l"><b>${q}</b>${sub ? `<small>${sub}</small>` : ''}</div><div class="ss-r">${body}</div></div>`;
+    el.innerHTML =
+      row('Where they go', '', `${seg('auto_place', [['', 'Next to the video'], ['folder', 'One folder of mine']], L.auto_place === 'folder' ? 'folder' : '')}
+        ${L.auto_place === 'folder' ? `<div class="ss-path"><code>${esc(L.auto_dir || 'no folder picked yet')}</code><button class="s-btn" data-ssdir>Change…</button></div>` : ''}
+        <span class="hint">${L.auto_place === 'folder' ? 'All in one folder – your video folders stay as they are. Other players won\'t find them there.' : 'Beside each video, like a funscript.'}</span>`)
+    + row('How they\'re named', 'after the video\'s name', `<div class="ss-opts">
+        ${opt('', 'steamytoy style', 'Clear at a glance which is which.', 'Clip steamyscript vibe.funscript', ['rec', 'recommended'])}
+        ${opt('players', 'Works in other players', 'A video without a funscript gets yours under its own name – every player loads it.', 'Clip.funscript')}
+        ${opt('own', 'Your own word', 'Instead of “steamyscript”.', `Clip <input data-ssword maxlength="30" spellcheck="false" value="${esc(ow && ow.toLowerCase() !== 'steamyscript' ? ow : '')}" placeholder="myscript"> vibe.funscript`)}</div>
+        ${L.auto_names === 'own' && owTaken ? `<span class="bad">“${esc(ow)}” is taken – steamytoy uses it itself. Pick another word.</span>` : ''}
+        ${L.auto_names === 'players' && L.auto_place === 'folder' ? '<span class="bad">This needs <b>Next to the video</b> – other players look there.</span>' : ''}
+        ${both ? `<div class="ss-main"><span>Gets the video's name:</span>${engs.length > 1 ? seg('auto_main', [['pro', 'steamyproscript'], ['classic', 'steamyscript']], L.auto_main || 'pro') : ''}${kinds.length > 1 ? seg('auto_main_kind', [['vibrate', 'vibrator'], ['stroke', 'stroker']], L.auto_main_kind || 'vibrate') : ''}</div>` : ''}`)
+    + row('Making one again', 'same video, same toy', `${seg('auto_again', [['', 'Replace it'], ['keep', 'Keep both']], L.auto_again === 'keep' ? 'keep' : '')}
+        <span class="hint">${L.auto_again === 'keep' ? 'The new one gets its style\'s name: <code>Clip steamyscript vibe – Wild</code>. The newest plays.' : 'The old one goes to <b>deleted steamyscripts</b> – you can get it back.'}</span>`)
+    + (el.dataset.ssf === 'setup' ? row('Every new video', 'how it feels in the sidebar', `${seg('reset_feel', [['1', 'Starts with the default feel'], ['0', 'Keeps my last changes']], resetFeel() ? '1' : '0')}
+        <span class="hint">${resetFeel() ? 'What you change in the sidebar is for that video – the next one starts fresh.' : 'What you change in the sidebar is kept for your toy, for every video.'} Also in Settings → Playback.</span>`) : '')
+    + row('What\'s made', 'the queue starts with this', `<div class="ss-togs">${tog('k:vibrate', kinds.includes('vibrate'), 'For vibrators')}${tog('k:stroke', kinds.includes('stroke'), 'For strokers')}
+        ${tog('e:classic', engs.includes('classic'), 'steamyscript', 'Classic · from the music')}${proOn ? tog('e:pro', engs.includes('pro'), 'steamyproscript', 'Pro · the AI watches') : ''}</div>`);
+    const redraw = () => { save(); lqSet = null; ssRenderAll(); };
+    $$('[data-ssq] button', el).forEach(b => b.onclick = () => { const q = b.parentElement.dataset.ssq; if (q === 'reset_feel') { S.playback.reset_feel = b.dataset.v === '1'; save(); renderSwitches?.(); ssRenderAll(); return; } L[q] = b.dataset.v; redraw(); });
+    $$('[data-ssn]', el).forEach(b => b.onclick = e => {
+        if (e.target.matches('input')) return;
+        L.auto_names = b.dataset.ssn; if (L.auto_names === 'own' && !(L.auto_suffix || '').trim()) L.auto_suffix = 'myscript';
+        redraw(); if (L.auto_names === 'own') setTimeout(() => $(`[data-ssf="${el.dataset.ssf}"] [data-ssword]`)?.focus(), 0);
+    });
+    const wi = el.querySelector('[data-ssword]');
+    if (wi) {
+        wi.onfocus = () => { if (L.auto_names !== 'own') { L.auto_names = 'own'; save(); el.querySelectorAll('.ss-opt').forEach(o => o.classList.toggle('on', o.dataset.ssn === 'own')); ssRenderPrev(); } };
+        wi.oninput = () => {
+            L.auto_suffix = cleanSuffix(wi.value) || 'myscript'; save(); ssRenderPrev();
+            const bad = SS_TAKEN.includes(wi.value.trim().toLowerCase()), box = el.querySelector('.ss-opts');
+            box.parentElement.querySelector('.bad')?.remove();
+            if (bad) box.insertAdjacentHTML('afterend', `<span class="bad">“${esc(wi.value.trim())}” is taken – steamytoy uses it itself. Pick another word.</span>`);
+        };
+        wi.onblur = () => ssRenderAll();
+    }
+    $$('[data-ssw]', el).forEach(l => l.onclick = e => {
+        e.preventDefault(); const [t, v] = l.dataset.ssw.split(':'), key = t === 'k' ? 'make_kinds' : 'make_engines';
+        const cur = t === 'k' ? ssKinds() : ssEngs(), next = cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v];
+        if (!next.length) { toast('At least one – otherwise there\'s nothing to make'); return; }
+        L[key] = next; redraw();
+    });
+    const db = el.querySelector('[data-ssdir]');
+    if (db) db.onclick = async () => { const f = await invoke('pick_folder', { title: 'Choose the folder for your steamyscripts' }); if (f) { L.auto_dir = f; redraw(); } };
+}
+function ssRenderPrev() {
+    const fl = (ic, nm, k, cls = '', note = '', nc = '') => `<div class="ss-fl ${cls}"><i>${ic}</i><span class="nm">${esc(nm)}</span>${k}${note ? `<span class="note ${nc}">${note}</span>` : ''}</div>`;
+    const tag = f => f.all ? '<b class="k all">ALL PLAYERS</b>' : f.pro ? '<b class="k pro">PRO</b>' : '<b class="k cl">STEAMY</b>';
+    const vids = [['Neon city ride', false], ['Beach sunset loop', true]], folder = ssL().auto_place === 'folder';
+    let a = '', b = '';
+    for (const [v, real] of vids) {
+        a += fl('▶', v + '.mp4', '', 'vid');
+        if (real) a += fl('≋', v + '.funscript', '<b class="k fun">FUNSCRIPT</b>');
+        const files = ssFiles(v, real).map(f => fl('≋', f.nm, tag(f), 'new', f.vib ? 'players load this one for vibrators' : f.all ? 'other players load this one' : '', 'ok')).join('')
+            + (real && ssL().auto_names === 'players' && !folder ? fl('', '', '', '', 'its own funscript keeps its name – yours get the steamytoy name', 'w') : '');
+        if (folder) b += files; else a += files;
+    }
+    const box = $('#ss-prev');
+    if (box) box.innerHTML = `<div class="ss-fold"><div class="fh">📁 D:\\Videos</div>${a}</div>` + (folder ? `<div class="ss-fold"><div class="fh">📁 ${esc(ssL().auto_dir || 'your steamyscript folder')}</div>${b}</div>` : '');
+    const line = $('#ss-prevline');
+    if (line) line.innerHTML = ssFiles('My video', false).map(f => `<span>${esc(f.nm)}</span>`).join('');
+}
+function ssRenderAll() { $$('[data-ssf]').forEach(ssForm); ssRenderPrev(); }
+function openSSetup() { if (!S?.library) return; ssRenderAll(); $('#ssetup').classList.add('on'); }
+function closeSSetup() { S.library.script_setup = 1; save(); $('#ssetup').classList.remove('on'); renderSettingsLibrary?.(); }
+// older names: the box in Settings → Library, the list before anything is renamed, and Undo
+let ssRen = [];
+async function ssOldBox() {
+    const box = $('#ss-old'); if (!box) return;
+    let list = [], undo = false;
+    try { [list, undo] = await Promise.all([invoke('names_check'), invoke('names_can_undo')]); } catch (_) {}
+    ssRen = list || [];
+    const n = ssRen.filter(r => !r[2]).length;
+    box.classList.toggle('hidden', !n && !undo);
+    box.innerHTML = (n ? `<span>⚠</span><span><b>${n} steamyscript${n === 1 ? '' : 's'}</b> still ${n === 1 ? 'has an older name' : 'have older names'}. They keep working.</span><span class="grow"></span><button class="s-btn" id="ss-ren">Rename them…</button>` : '<span>All your steamyscripts have the new names.</span><span class="grow"></span>')
+        + (undo ? '<button class="s-btn s-btn-ghost" id="ss-undo">Undo the last renaming</button>' : '');
+    $('#ss-ren') && ($('#ss-ren').onclick = ssRenameOpen);
+    $('#ss-undo') && ($('#ss-undo').onclick = async () => { try { const [b, all] = await invoke('names_undo'); toast(`${b} of ${all} name${all === 1 ? '' : 's'} put back`); resync(true); ssOldBox(); } catch (e) { fail(e); } });
+}
+function ssRenameOpen() {
+    const cens = S.censor?.on && S.censor?.names !== false, fn = p => cens ? '…' + p.split(/[\\/]/).pop().replace(/^.*?( steamy| AUTO| [a-z]+ pro)/i, '$1') : p.split(/[\\/]/).pop();
+    const go = ssRen.filter(r => !r[2]).length;
+    $('#ssren-h').textContent = `Rename ${go} steamyscript${go === 1 ? '' : 's'} to the new names?`;
+    $('#ssren-list').innerHTML = ssRen.map(([o, n, why]) => `<div class="ssren-r${why ? ' skip' : ''}"><span class="o">${esc(fn(o))}</span><span class="a">→</span><span class="n">${why ? 'stays – ' + esc(why) : esc(fn(n))}</span></div>`).join('');
+    $('#ssren-go').textContent = `Rename ${go}`; $('#ssren-go').disabled = !go;
+    $('#ssren').classList.add('on');
+}
+async function ssRenameGo() {
+    try {
+        const n = await invoke('names_rename', { items: ssRen.filter(r => !r[2]).map(r => [r[0], r[1]]) });
+        $('#ssren').classList.remove('on');
+        toast(`${n} steamyscript${n === 1 ? '' : 's'} renamed – Undo is in Settings → Library`, 6000);
+        await loadLibrary(); ssOldBox();
+    } catch (e) { fail(e); }
 }
 
 // ---- Eagle folders whose videos are all shown (picker)
@@ -5203,7 +7843,7 @@ async function renderSettingsLibrary() {
         save(); renderSettingsLibrary(); scheduleResync();
     });
     renderEagleFolderSum();
-    renderAutoName(); renderEditDir(); renderEagleDest();
+    ssRenderAll(); ssOldBox(); renderEditDir(); renderEagleDest();
     if (!$('#modal').classList.contains('on')) return;
     const orph = await invoke('library_orphans').catch(() => []);
     $('#set-orph-t').textContent = `Scripts without a video · ${orph.length}`;
@@ -5285,9 +7925,45 @@ const Mock = {
                 : [{ id: 's1', name: 'Speakers (Realtek)', default: true }, { id: 's2', name: 'Headphones (USB)', default: false }];
             case 'audio_stop': clearInterval(this.audioT); this.listeners['audio-state']?.({ running: false }); return;
             case 'autogen_map': return { note: this.songNote, map: this.songMap };
+            case 'toy_air': return Math.min(a.level, 1);
+            case 'names_check': return [['C:/Videos/Neon city ride steamyscript pro vibe.funscript', 'C:/Videos/Neon city ride steamyproscript vibe.funscript', ''], ['C:/Videos/Beach sunset loop steamytoy-auto-script.funscript', 'C:/Videos/Beach sunset loop steamyscript.funscript', ''], ['C:/Videos/Slow rhythm study steamyscript beat vibe.funscript', 'C:/Videos/Slow rhythm study steamyscript vibe.funscript', 'a file with the new name is there already']];
+            case 'names_can_undo': return false;
+            case 'names_rename': return a.items.length;
+            case 'names_undo': return [0, 0];
+            case 'queue_resolve': { const r = lib.find(x => x.video_path === a.path); return { info: { id: r?.id ?? null, key: r?.key || a.path, name: r?.name || a.path.split(/[\\/]/).pop().replace(/\.[^.]+$/, ''), video_path: a.path }, slots: r?.auto ? ['vibrate'] : [] }; }
             case 'edit_auto': { const o = []; for (let t = 180, i = 0; t < 240000; t += 60000 / 145, i++) { o.push([t, a.params.toy === 'stroke' ? Math.round(a.params.floor * 100) : Math.round(a.params.depth * 100 * (.6 + .4 * Math.sin(i / 3)))]); o.push([t + 200, a.params.toy === 'stroke' ? Math.round(a.params.depth * 100) : Math.round(a.params.floor * 100)]); } return o; }
-            case 'edit_grid': { const b = []; for (let t = 180; t < 240000; t += 60000 / 145) b.push(t); return { beats: b, sections: [['groove', 0, 20], ['build-up', 20, 34], ['break', 34, 38], ['drop', 38, 80]] }; }
+            case 'edit_grid': {
+                const b = []; for (let t = 180; t < 240000; t += 60000 / 145) b.push(t);
+                // a made-up sound: a kick on every beat (the bass), hats and a pad around it – for the waveform
+                const n = 12000, low = [], full = [], per = 60000 / 145 / 20;
+                for (let i = 0; i < n; i++) { const ph = ((i * 20 - 180) / 20 % per + per) % per, kick = Math.exp(-ph / 3.2), brk = i * 20 > 34000 && i * 20 < 38000 ? .15 : 1;
+                    low.push(Math.round(255 * brk * Math.min(1, .08 + .9 * kick))); full.push(Math.round(255 * Math.min(1, brk * (.35 + .45 * kick) + .12 * Math.abs(Math.sin(i * 1.7))))); }
+                return { beats: b, sections: [['groove', 0, 20], ['build-up', 20, 34], ['break', 34, 38], ['drop', 38, 80]], wave_low: low, wave_full: full };
+            }
             case 'edit_preview': return null;
+            case 'pro_check': {
+                await new Promise(r => setTimeout(r, 300));
+                const R = (id, what, sub, maker, host, license, size, here, need = 'extra') => ({ id, what, sub, maker, host, page: 'https://example.org', license, license_url: 'https://example.org', url: '', size, need, here });
+                const weak = this.weakPc, none = !!this.noModels;
+                const rows = [R('pose', 'Body pose', 'where the people are and their hips', 'OpenMMLab (RTMO-L, MMPose)', 'download.openmmlab.com', 'Apache-2.0', 163241029, !none, 'core'),
+                    R('nude', "What's shown", 'uncovered body parts', 'notAI-tech (NudeNet 640m)', 'github.com', 'AGPL-3.0', 103538690, !none, 'core'),
+                    R('nude-small', "What's shown (live view)", "the AI view's boxes on the video", 'notAI-tech (NudeNet 320n)', 'github.com', 'AGPL-3.0', 12150158, !none, 'core'),
+                    R('cotracker', "Bodies' movement", 'follows 64 points on the bodies', 'Meta AI (CoTracker3) – exported for steamytoy by steamycorner', 'github.com/steamycorner', 'CC-BY-NC 4.0', 109181645, !none),
+                    R('beat', 'The beat', 'beats and bars in the music', 'JKU Linz (Beat This!) – ONNX by musetric', 'huggingface.co', 'MIT', 190649026, !none),
+                    R('depth', 'Distance (POV)', 'how near the bodies come', 'Depth Anything V2 Small – ONNX by onnx-community', 'huggingface.co', 'Apache-2.0', 99060839, false),
+                    R('caption', 'Scene words', 'oral, sex, dancing, what she wears', 'fancyfeast (JoyCaption Beta One, Llama 3.1 based) – GGUF by mradermacher', 'huggingface.co', 'Llama 3.1 Community License', 8540773024, !none),
+                    R('llama', 'Runs the scene model', 'llama.cpp, on your graphics card (Vulkan)', 'ggml.org (llama.cpp b12859)', 'github.com', 'MIT', 39436629, !none)];
+                const missing = rows.filter(r => !r.here).reduce((a, r) => a + r.size, 0) + (none ? 9e7 : 0);
+                return { gpu_name: weak ? 'Intel(R) UHD Graphics 770' : 'NVIDIA GeForce RTX 4090', nvidia: !weak, vram_total: weak ? 128 : 24564, vram_free: weak ? 0 : 21000,
+                    models: { pose: !none, nude_small: !none, cotracker: !none, beatthis: !none, depth: false, joycaption: !none }, ffmpeg: !none, goblin: false, downloading: false,
+                    list: { rows, ffmpeg_here: !none, dir: 'C:\\Users\\you\\AppData\\Roaming\\steamytoy\\models', free_bytes: 214e9, missing_bytes: missing },
+                    models_dir: 'C:\\Users\\you\\AppData\\Roaming\\steamytoy\\models' };
+            }
+            case 'pro_models_download': return null;
+            case 'pro_models_stop': return null;
+            case 'pro_speedtest': await new Promise(r => setTimeout(r, 600)); return 92;
+            case 'pro_engines': return { pose: true, depth: true, joycaption: true, goblin: false, cotracker: true, beatthis: true, ffmpeg: true, gpu: [21000, 24564, 50] };
+            case 'goblin_status': return { exe: '', ffmpeg: '', ok: false };
             case 'toy_try_vibe': case 'toy_try_stroke': case 'edit_live': return null;
             case 'library_check': return [{ id: 2, name: this.lib()[1].name, kind: 'long', detail: 'The script runs to 6:12 – the video is only 4:03 long. Probably a script for another version of the video.' }, { id: 4, name: this.lib()[3].name, kind: 'short', detail: 'The script ends at 1:20 – the video runs 5:10. Maybe only part of it is scripted, or it belongs to a shorter cut.' }, { id: 5, name: this.lib()[4].name, kind: 'copy', detail: 'Exactly the same moves as the script of: ' + this.lib()[6].name + ' – a copy under another name?' }];
             case 'edit_save': return { path: a.path, backup: 'C:/Users/you/AppData/Roaming/steamytoy/edit-backups/2026-11-29 – video.funscript' };
@@ -5303,7 +7979,7 @@ const Mock = {
                 const pts = []; for (let t = 0; t < 168000; t += 410) pts.push([t, pts.length % 2 ? 26 : 82 + Math.random() * 18]);
                 const auto = { ...AUTO_DEFAULTS, toy: 'vibrate' };
                 return { info: { id: 2, key: 'k1', name: this.lib()[1].name, video_path: '', script_path: 'x', script_source: 'auto' }, script: { path: 'x', actions: pts.length, duration_ms: 168000, points: pts },
-                    auto, auto_kind: 'vibrate', auto_versions: ['vibrate'], settings: null, fav: false };
+                    auto, auto_kind: 'vibrate', auto_versions: ['vibrate'], settings: { ...FACTORY_FINE }, fav: false };   // (the real app always sends settings)
             } {
                 const pts = []; for (let t = 0; t < 240000; t += 300 + Math.random() * 400) pts.push([t, pts.length % 2 ? 10 + Math.random() * 20 : 70 + Math.random() * 30]);
                 return { info: { id: a.id, key: 'k', name: this.lib()[0].name, video_path: '', script_path: 'x', script_source: 'library' }, script: { path: 'x', actions: pts.length, duration_ms: 240000, points: pts }, settings: { offset_ms: -40, stroke_min: null, stroke_max: null, speed_limit: null, strength: .6, curve: 'linear', smoothing: .25, invert: false }, error: null };

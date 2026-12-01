@@ -172,8 +172,49 @@ pub struct AutoParams {
     pub cuts_done: bool,
     /// "auto": pick a recipe from what it heard (new steamyscripts); "" = use the settings as they are
     pub auto_recipe: String,
-    /// the steamyscript engine's version it was made with (BEAT_GEN; 0 = before there was one – counts as 1)
+    // ---- 0.28.0 steamygrind
+    /// "" = steamybeat (the music), "grind" = steamygrind (the action: movement + voice + slaps)
+    pub engine: String,
+    /// steamygrind: how much moves in the picture, every 200 ms (from the window); [] = not read yet
+    pub motion: Vec<f64>,
+    /// steamygrind: follow | tease | build | edging
+    pub grind_recipe: String,
+    /// steamygrind: 0 = the movement drives it … 1 = the voice drives it
+    pub grind_mix: f64,
+    /// steamygrind: how much the slaps count (0 … 1)
+    pub slaps: f64,
+    /// steamytoy Pro: how much nudity the local AI model saw, one value per second of video ([] = not looked)
+    pub nudity: Vec<f64>,
+    /// steamytoy Pro: the body's back-and-forth where the AI found the bodies (20 per second, + = in) ([] = not looked)
+    pub thrust: Vec<f64>,
+    /// steamytoy Pro: what the AI saw, one per second ("penis+vagina", "" = nothing)
+    pub ai_seen: Vec<String>,
+    /// steamytoy Pro: where `thrust` came from – "goblin" (GoblinScript) or "track" (steamytoy's own tracking)
+    pub thrust_src: String,
+    /// steamytoy Pro: how many looks a second `ai_seen` comes from (4 = already filtered per second; older: 1)
+    pub ai_fps: f64,
+    /// steamytoy Pro: the steamygrind engine version it was made with (grind::GEN; 0 = before there was one)
     pub engine_gen: u32,
+    /// steamytoy Pro: per second, when each shown part was first seen clearly – "ass:600,vagina:200" (ms into it)
+    pub ai_onset: Vec<String>,
+    /// steamytoy Pro, PMVs: what the AI saw per clip (from ms, to ms, tokens like ai_seen) – one JoyCaption look per clip
+    #[serde(default)]
+    pub ai_clips: Vec<(f64, f64, String)>,
+    /// steamytoy Pro, steamybeat: clips where the bodies clearly move back and forth follow them (snapped to the beat)
+    #[serde(default)]
+    pub act_follow: bool,
+    /// steamytoy Pro, steamygrind: the swings lock onto the music's beat (when she moves to it)
+    #[serde(default)]
+    pub beat_lock: bool,
+    /// steamytoy Pro, steamygen: 0 = all the music … 0.5 = each part as the AI picked it … 1 = all the bodies – a
+    /// crossfade, not a switch
+    #[serde(default = "half")]
+    pub gen_balance: f64,
+    /// steamytoy Pro: Beat This!'s beats (ms) – the beat grid for the music when `beat_ai` is on
+    #[serde(default)]
+    pub ext_beats: Vec<f64>,
+    #[serde(default)]
+    pub beat_ai: bool,
 }
 impl Default for AutoParams {
     fn default() -> Self {
@@ -182,12 +223,14 @@ impl Default for AutoParams {
                build_ramp: 0.5, drop_impact: "hit".into(), breaks: "auto".into(), progression: 0.0, rest_min: 0.0,
                accent: 0.0, push_ms: 0.0, fills: 0.0, variety: 0.0, hit_soft: 0.0, tail: 0.5, stroke_tilt: 0.0, short_fast: 0.0,
                layers: false, layer_kick: 1.0, layer_snare: 0.5, layer_voice: 0.0, handmade: String::new(),
-               phrasing: true, contrast: true, cuts: vec![], cut_accent: 0.6, cuts_done: false, auto_recipe: String::new(), engine_gen: 0 }
+               phrasing: true, contrast: true, cuts: vec![], cut_accent: 0.6, cuts_done: false, auto_recipe: String::new(),
+               engine: String::new(), motion: vec![], grind_recipe: "follow".into(), grind_mix: 0.35, slaps: 0.6, nudity: vec![], thrust: vec![], ai_seen: vec![], thrust_src: String::new(), ai_fps: 0.0, engine_gen: 0, ai_onset: vec![], ai_clips: vec![], act_follow: false, beat_lock: false, gen_balance: 0.5, ext_beats: vec![], beat_ai: false }
     }
 }
 
 /// The kinds a steamyscript can be made for. "any" = an older steamyscript without a kind (works for both).
 pub const KINDS: [&str; 3] = ["vibrate", "stroke", "any"];
+fn half() -> f64 { 0.5 }
 
 /// "vibrate" → "vibe", "stroke" → "stroke" (the word at the end of the file name); "any" → none
 fn kind_word(kind: &str) -> Option<&'static str> {
@@ -199,10 +242,37 @@ fn kind_word(kind: &str) -> Option<&'static str> {
 }
 
 /// Which saved version to play for a toy: its own kind, else an older one without a kind, else the other kind.
+/// The version to play. `want` is a toy kind ("vibrate" / "stroke"), optionally with the way it was made: "+pro"
+/// (steamygen Pro) or "+classic". 1.3.18: Classic and Pro versions of the same kind live side by side – a Pro one's
+/// slot is "<kind>+pro". Without a wish for the way, the newer file of the two plays.
 pub fn pick_version<'a>(versions: &'a [(String, String)], want: &str) -> Option<&'a (String, String)> {
-    versions.iter().find(|v| v.0 == want)
-        .or_else(|| versions.iter().find(|v| v.0 == "any"))
-        .or_else(|| versions.first())
+    let (wk, eng) = want.split_once('+').unwrap_or((want, ""));
+    let mtime = |p: &str| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    for k in [wk, "any"] {
+        let c: Vec<&(String, String)> = versions.iter().filter(|v| kind_of_slot(&v.0) == k).collect();
+        if c.is_empty() { continue; }
+        let pref = match eng { "pro" => c.iter().find(|v| slot_is_pro(&v.0)).copied(), "classic" => c.iter().find(|v| !slot_is_pro(&v.0)).copied(), _ => None };
+        return pref.or_else(|| c.iter().copied().max_by_key(|v| mtime(&v.1)));
+    }
+    versions.first()
+}
+/// "vibrate+pro" → "vibrate"
+pub fn kind_of_slot(s: &str) -> &str { s.strip_suffix("+pro").unwrap_or(s) }
+pub fn slot_is_pro(s: &str) -> bool { s.ends_with("+pro") }
+/// A steamyscript made by steamygen Pro? Its name says " pro" (1.3.18) or " gen" (before 0.28.13); else the settings
+/// inside say engine "gen" (0.28.13 – 1.3.17 named both the same) – looked up as text, without reading the JSON.
+pub fn is_pro_path(path: &str) -> bool {
+    let p = std::path::Path::new(path);
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+    let base = stem.strip_suffix(" vibe").or_else(|| stem.strip_suffix(" stroke")).unwrap_or(&stem);
+    if base.ends_with(" pro") || base.ends_with(" gen") || base.ends_with(" steamyproscript") { return true; }
+    if base.ends_with(" beat") || base.ends_with(" grind") { return false; }
+    std::fs::read(p).map(|b| b.windows(14).any(|w| w == br#""engine":"gen""#)).unwrap_or(false)
+}
+/// the slot a version of `kind` at `path` takes: "vibrate" or "vibrate+pro"
+pub fn slot(kind: &str, path: &str) -> String {
+    let k = kind_of_slot(kind);
+    if is_pro_path(path) { format!("{k}+pro") } else { k.to_string() }
 }
 
 fn moving_mean(v: &[f64], half: usize) -> Vec<f64> {
@@ -219,6 +289,10 @@ fn moving_mean(v: &[f64], half: usize) -> Vec<f64> {
         .collect()
 }
 
+/// steamytoy Pro: when `part` was first seen clearly in second `s` (ms into that second; 0 = not known)
+pub fn onset_ms(p: &AutoParams, s: usize, part: &str) -> f64 {
+    p.ai_onset.get(s).and_then(|x| x.split(',').find_map(|q| q.strip_prefix(part)?.strip_prefix(':')?.parse::<f64>().ok())).unwrap_or(0.0).clamp(0.0, 999.0)
+}
 /// The steamyscript engine's version. Raise it when steamybeat makes clearly better scripts – steamyscripts made with an
 /// older one then say so in their card and offer to rebuild (never automatically: they may be tuned by hand).
 pub const BEAT_GEN: u32 = 1;
@@ -265,11 +339,35 @@ pub struct SongMap {
     pub tempos: Vec<(f64, f64, f64)>,
     /// the recipe picked by itself for a new steamyscript: (id, why) – the window shows it and takes its settings
     pub recipe: Option<(String, String)>,
+    /// steamytoy Pro, steamygen: who leads each part – (from ms, to ms, "m" music | "a" bodies | "g" both, how much of
+    /// it the bodies play 0 … 1 – the Balance slider crossfades)
+    pub leads: Vec<(f64, f64, String, f64)>,
 }
 
 /// The same, plus a short note for the window ("130 BPM · drops at 0:30 and 1:44", or why "On the beat"
 /// fell back to following the sound) and the song map.
 pub fn generate_with_note(env: &Envelope, p: &AutoParams) -> (Vec<(f64, f64)>, String, Option<SongMap>) {
+    let (mut pts, note, map) = generate_inner(env, p);
+    // steamytoy Pro: a steamybeat script with the picture (what the AI saw per clip)
+    if let Some(pn) = crate::picture::shape(&mut pts, p) { return (pts, if note.is_empty() { pn } else { format!("{note} · {pn}") }, map); }
+    (pts, note, map)
+}
+
+fn generate_inner(env: &Envelope, p: &AutoParams) -> (Vec<(f64, f64)>, String, Option<SongMap>) {
+    // steamytoy Pro: steamygen – per part the music or the bodies
+    if p.engine == "gen" { return crate::steamygen::generate(env, p); }
+    if p.engine == "grind" {
+        return match crate::grind::generate(env, p) {
+            Some((pts, info)) if pts.len() >= 2 => {
+                let map = SongMap {
+                    sections: info.parts.iter().map(|s| (s.0.to_string(), s.1, s.2)).collect(),
+                    tempos: info.pace.clone(), recipe: None, leads: vec![],
+                };
+                (pts, crate::grind::describe(&info), Some(map))
+            }
+            _ => (generate_sound(env, p), "Too little going on to follow – this one follows the sound".into(), None),
+        };
+    }
     match p.shape.as_str() {
         "beats" => (generate_beats(env, p), String::new(), None),
         "rhythm" => match crate::rhythm::generate(env, p) {
@@ -277,7 +375,7 @@ pub fn generate_with_note(env: &Envelope, p: &AutoParams) -> (Vec<(f64, f64)>, S
                 let map = SongMap {
                     sections: info.sections.iter().map(|s| (s.0.to_string(), s.1, s.2)).collect(),
                     tempos: info.tempos.clone(),
-                    recipe: info.recipe.clone(),
+                    recipe: info.recipe.clone(), leads: vec![],
                 };
                 (pts, crate::rhythm::describe(&info), Some(map))
             }
@@ -480,22 +578,113 @@ pub fn generate_beats(env: &Envelope, p: &AutoParams) -> Vec<(f64, f64)> {
     actions
 }
 
-/// Write the funscript file. The settings go into its metadata, so tuning can continue later.
+/// 1.3.26 – the video a steamyscript belongs to, as its ID card keeps it: the file's name, its length (s) and size (bytes).
+/// No folder – a shared steamyscript says nothing about where your videos are.
+#[derive(Clone, Debug, Default)]
+pub struct VideoRef { pub name: String, pub length: f64, pub size: u64 }
+impl VideoRef {
+    pub fn of(video: &Path, length: f64) -> Self {
+        Self { name: video.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string(), length,
+               size: std::fs::metadata(video).map(|m| m.len()).unwrap_or(0) }
+    }
+}
+/// The ID card inside a steamyscript (1.3.26, user: "We have to have a robust naming system"): what it is and for which
+/// video – steamytoy knows its files by this, whatever they're called. (Other players ignore it.)
+pub fn id_card(params: &AutoParams, video: &VideoRef) -> serde_json::Value {
+    let toy = if params.toy == "stroke" || params.toy == "vibrate" { params.toy.as_str() } else { "any" };
+    serde_json::json!({
+        "type": if params.engine == "gen" { "steamyproscript" } else { "steamyscript" },
+        "toy": toy,
+        "made": chrono_like_now(),
+        "by": format!("steamytoy {}", env!("CARGO_PKG_VERSION")),
+        "video": { "name": video.name, "length": (video.length * 10.0).round() / 10.0, "size": video.size },
+    })
+}
+fn chrono_like_now() -> String {
+    // local time without a date crate: Windows gives it through the file system's clock – UTC is fine for "made"
+    let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let (d, t) = (s.div_euclid(86400), s.rem_euclid(86400));
+    // days → y-m-d (civil from days, Howard Hinnant)
+    let z = d + 719468; let era = z.div_euclid(146097); let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; let y = yoe + era * 400; let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153; let dd = doy - (153 * mp + 2) / 5 + 1; let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    format!("{:04}-{:02}-{:02} {:02}:{:02} UTC", if m <= 2 { y + 1 } else { y }, m, dd, t / 3600, t % 3600 / 60)
+}
+/// The ID card of a file (None: none – an older steamyscript, or not one at all)
+pub fn read_card(path: &Path) -> Option<serde_json::Value> {
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    let c = &v["metadata"]["steamytoy_id"];
+    (!c.is_null()).then(|| c.clone())
+}
+/// Is this file one of steamytoy's? By its contents (the settings inside) – never by its name alone.
+pub fn is_ours(path: &Path) -> bool {
+    std::fs::read_to_string(path).ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .map(|v| !v["metadata"]["steamytoy_auto"].is_null() || v["metadata"]["creator"].as_str().unwrap_or("").contains("steamytoy auto"))
+        .unwrap_or(false)
+}
+/// (kind, pro) of a steamyscript from its contents: "vibrate" / "stroke" / "any", made by Pro
+pub fn kind_of_file(path: &Path) -> Option<(&'static str, bool)> {
+    let p = read_params(path)?;
+    let k = match p.toy.as_str() { "vibrate" => "vibrate", "stroke" => "stroke", _ => "any" };
+    Some((k, p.engine == "gen"))
+}
+
+/// 1.4.3 – what else goes into a steamyscript's metadata, the way other editors read it: the song's parts as chapters
+/// (name, start s, end s) and the length (s)
+#[derive(Clone, Debug, Default)]
+pub struct Extra { pub chapters: Vec<(String, f64, f64)>, pub duration: f64 }
+/// "build-up" → "Build-up"
+pub fn part_name(kind: &str) -> String { let mut c = kind.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() }
+
+/// Write the funscript file. The settings go into its metadata, so tuning can continue later. `video`: the ID card's
+/// video – None keeps the card the file has (a re-save, Undo of a rebuild).
 pub fn write_funscript(path: &Path, title: &str, actions: &[(f64, f64)], params: &AutoParams) -> Result<()> {
+    write_funscript_full(path, title, actions, params, None, None)
+}
+pub fn write_funscript_with(path: &Path, title: &str, actions: &[(f64, f64)], params: &AutoParams, video: Option<&VideoRef>) -> Result<()> {
+    write_funscript_full(path, title, actions, params, video, None)
+}
+pub fn write_funscript_full(path: &Path, title: &str, actions: &[(f64, f64)], params: &AutoParams, video: Option<&VideoRef>, extra: Option<&Extra>) -> Result<()> {
+    // what the file had (its chapters and length stay when nothing new comes – Undo of a rebuild, a re-save)
+    let old_meta: serde_json::Value = std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .map(|v| v["metadata"].clone()).unwrap_or(serde_json::Value::Null);
     let acts: Vec<serde_json::Value> = actions
         .iter()
         .map(|(t, p)| serde_json::json!({ "at": t.round() as i64, "pos": p.round() as i64 }))
         .collect();
+    let card = match video {
+        Some(v) => Some(id_card(params, v)),
+        None => read_card(path).map(|mut c| {   // the same file again: its card stays, what it is follows the settings
+            let fresh = id_card(params, &VideoRef::default());
+            c["type"] = fresh["type"].clone(); c["toy"] = fresh["toy"].clone(); c["by"] = fresh["by"].clone(); c
+        }),
+    };
+    let mut meta = serde_json::json!({
+        "creator": "steamytoy auto-gen",
+        "title": title,
+        "description": "Generated from the video's audio by steamytoy.",
+    });
+    if let Some(c) = card { meta["steamytoy_id"] = c; }
+    match extra {
+        Some(x) => {
+            if x.duration > 0.0 {
+                meta["duration"] = serde_json::json!((x.duration * 1000.0).round() / 1000.0);
+                meta["durationTime"] = serde_json::json!(crate::engine::time_text(x.duration));
+            }
+            if !x.chapters.is_empty() {
+                meta["chapters"] = serde_json::Value::Array(x.chapters.iter().map(|(n, a, b)| serde_json::json!({
+                    "name": n, "startTime": crate::engine::time_text(*a), "endTime": crate::engine::time_text(*b) })).collect());
+            }
+        }
+        None => for k in ["duration", "durationTime", "chapters"] { if !old_meta[k].is_null() { meta[k] = old_meta[k].clone(); } },
+    }
+    meta["steamytoy_auto"] = serde_json::to_value(params)?;
     let json = serde_json::json!({
         "version": "1.0",
         "inverted": false,
         "range": 100,
-        "metadata": {
-            "creator": "steamytoy auto-gen",
-            "title": title,
-            "description": "Generated from the video's audio by steamytoy.",
-            "steamytoy_auto": params,
-        },
+        "metadata": meta,
         "actions": acts,
     });
     let tmp = path.with_extension("funscript.tmp");
@@ -507,8 +696,15 @@ pub fn write_funscript(path: &Path, title: &str, actions: &[(f64, f64)], params:
 /// Settings stored in an auto-generated funscript (None for real scripts).
 pub fn read_params(path: &Path) -> Option<AutoParams> {
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
-    serde_json::from_value(v["metadata"]["steamytoy_auto"].clone()).ok()
+    let m = &v["metadata"]["steamytoy_auto"];
+    if m.is_null() { return None; }   // a real funscript
+    // a steamyscript whose settings don't read (an older format) – said in the log instead of quietly playing it as a funscript
+    serde_json::from_value(m.clone()).map_err(|e| log::warn!("[auto] a steamyscript's settings don't read ({e}): {}", path.display())).ok()
 }
+
+/// steamytoy Pro: is t (ms) right at a cut (from 80 ms before to 400 ms after)? Something first seen there isn't a
+/// reveal – a PMV cutting to a clip where she's already naked uncovers nothing (and played a full hit every time).
+pub fn at_a_cut(p: &AutoParams, t_ms: f64) -> bool { p.cuts.iter().any(|&c| t_ms >= c - 80.0 && t_ms < c + 400.0) }
 
 /// The name added after the video name (0.28.10): "Clip steamyscript beat vibe.funscript" – which app made it, then
 /// how (beat = from the music, grind = from the action), then for which toy.
@@ -555,15 +751,28 @@ pub fn script_name(video_name: &str) -> String {
 
 /// A new steamyscript's name: "Clip", "stroke" → "Clip steamyscript stroke" ("any" → without the toy). 0.28.13: no
 /// word for how it was made any more (one way per app) – "… beat / grind / gen …" from before stay recognised.
-pub fn script_name_new(video_name: &str, kind: &str) -> String {
+pub fn script_name_new(video_name: &str, kind: &str) -> String { script_name_for(video_name, kind, false) }
+/// 1.3.18: a Pro version is its own file – so it doesn't overwrite the Classic one (both stay, and the player swaps
+/// between them). 1.3.26: named with the brand word – "Clip steamyproscript vibe" (with your own word: "Clip <word> pro
+/// vibe"); "… steamyscript pro vibe" from 1.3.18 – 1.3.25 stays recognised.
+pub fn script_name_for(video_name: &str, kind: &str, pro: bool) -> String {
+    let w = suffix();
+    let base = match (pro, w.eq_ignore_ascii_case(DEFAULT_SUFFIX)) {
+        (true, true) => format!("{video_name} steamyproscript"),
+        (true, false) => format!("{video_name} {w} pro"),
+        (false, _) => script_name(video_name),
+    };
     match kind_word(kind) {
-        Some(w) => format!("{} {w}", script_name(video_name)),
-        None => script_name(video_name),
+        Some(w) => format!("{base} {w}"),
+        None => base,
     }
 }
 
 pub fn file_name_new(video_name: &str, kind: &str) -> String {
     format!("{}.funscript", script_name_new(video_name, kind))
+}
+pub fn file_name_for(video_name: &str, kind: &str, pro: bool) -> String {
+    format!("{}.funscript", script_name_for(video_name, kind, pro))
 }
 
 /// Every file name a video's steamyscript of this kind can have – the current name first, then the other build's and
@@ -575,12 +784,57 @@ pub fn file_names_for(video_name: &str, kind: &str) -> Vec<String> {
     for l in LEGACY_SUFFIXES { if !sufs.iter().any(|s| s.eq_ignore_ascii_case(l)) { sufs.push(l.to_string()); } }
     let kw = kind_word(kind).map(|w| format!(" {w}")).unwrap_or_default();
     let mut out = vec![];
-    for s in &sufs { for e in ["", "beat", "grind", "gen"] {
+    for s in &sufs { for e in ["", "pro", "beat", "grind", "gen"] {
         let e = if e.is_empty() { String::new() } else { format!(" {e}") };
         out.push(format!("{video_name} {s}{e}{kw}.funscript"));
     } }
     out
 }
+
+/// 1.3.26 – how steamyscripts are saved (Settings → Library → steamyscripts, and the first-start setup)
+#[derive(Clone, Debug, Default)]
+pub struct Naming {
+    /// "" = steamytoy style, "players" = the main one under the video's own name, "own" = your word (auto_suffix)
+    pub mode: String,
+    /// "" = next to the video, "folder" = all in `dir`
+    pub place: String,
+    pub dir: String,
+    /// "" = replace (the old one to "deleted steamyscripts"), "keep" = keep both (the style's name added)
+    pub again: String,
+    /// in "players": which one gets the video's name – "pro" / "classic", "vibrate" / "stroke"
+    pub main: String,
+    pub main_kind: String,
+}
+static NAMING: std::sync::RwLock<Option<Naming>> = std::sync::RwLock::new(None);
+pub fn naming() -> Naming { NAMING.read().unwrap().clone().unwrap_or_default() }
+/// From the settings: the name word (yours only in "own"; one you used before stays recognised) and the rest
+pub fn set_naming(lib: &crate::store::LibrarySettings) {
+    let mut hist = lib.auto_suffix_history.clone();
+    let custom = !lib.auto_suffix.trim().is_empty() && !lib.auto_suffix.trim().eq_ignore_ascii_case(DEFAULT_SUFFIX);
+    if custom { hist.push(lib.auto_suffix.clone()); }
+    let cur = if lib.auto_names == "own" { lib.auto_suffix.as_str() } else { DEFAULT_SUFFIX };
+    set_suffixes(cur, &hist);
+    *NAMING.write().unwrap() = Some(Naming {
+        mode: lib.auto_names.clone(), place: lib.auto_place.clone(), dir: lib.auto_dir.clone(), again: lib.auto_again.clone(),
+        main: if lib.auto_main.is_empty() { "pro".into() } else { lib.auto_main.clone() },
+        main_kind: if lib.auto_main_kind.is_empty() { "vibrate".into() } else { lib.auto_main_kind.clone() },
+    });
+}
+/// A word steamytoy uses itself – your own word can't be one of them
+pub fn word_taken(w: &str) -> bool {
+    let w = w.trim().to_lowercase();
+    ["vibe", "stroke", "pro", "gen", "beat", "grind", "funscript", "steamyproscript"].contains(&w.as_str())
+}
+/// The file name for `video` + `tail` (" steamyscript vibe", " steamyproscript vibe – Wild" …) in `dir`, kept under
+/// Windows' path limit: a long video name gets shorter ("…") – the tail steamytoy needs stays whole
+pub fn fit_name(dir: &Path, video: &str, tail: &str) -> String {
+    const MAX: usize = 240;
+    let room = MAX.saturating_sub(dir.to_string_lossy().chars().count() + 1 + tail.chars().count() + ".funscript".len());
+    let v: String = if video.chars().count() > room { let mut s: String = video.chars().take(room.max(9) - 1).collect(); s = s.trim_end().to_string(); s.push('…'); s } else { video.to_string() };
+    format!("{v}{tail}.funscript")
+}
+/// " steamyscript vibe" – what comes after the video's name
+pub fn name_tail(kind: &str, pro: bool) -> String { script_name_for("", kind, pro) }
 
 /// Fallback folder for steamyscripts that can't go next to the video / into Eagle.
 pub fn fallback_dir() -> PathBuf {
@@ -623,10 +877,11 @@ pub fn parse_name(script_stem: &str) -> (&str, Option<&'static str>) {
     }
 }
 
-/// "Clip steamyscript beat" / "Clip steamyscript" → ("Clip", true) – the word for how it was made is optional
+/// "Clip steamyscript beat" / "Clip steamyscript" → ("Clip", true, 0); "… grind" → 1; "… gen" (steamygen) → 2 – the
+/// word for how it was made is optional
 fn base_name_engine(stem: &str) -> (&str, bool) {
     let lower = stem.to_lowercase();
-    for w in [" beat", " grind", " gen"] {
+    for w in [" beat", " grind", " gen", " pro"] {
         if lower.ends_with(w) && stem.is_char_boundary(stem.len() - w.len()) {
             if let (base, true) = base_name_plain(&stem[..stem.len() - w.len()]) { return (base, true); }
         }
@@ -970,6 +1225,20 @@ impl Style {
 
 #[cfg(test)]
 mod tests {
+    /// 1.3.26 – names: the brand word for Pro, a long video name made shorter (never the ending), taken words
+    #[test]
+    fn names_fit_and_words() {
+        let _turn = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        set_suffixes(DEFAULT_SUFFIX, &[]);
+        assert_eq!(name_tail("vibrate", true), " steamyproscript vibe");
+        assert_eq!(name_tail("stroke", false), " steamyscript stroke");
+        let long = "x".repeat(300);
+        let n = fit_name(Path::new(r"C:\Videos"), &long, " steamyproscript vibe");
+        assert!(n.ends_with("… steamyproscript vibe.funscript") && n.chars().count() + 10 <= 240, "{}", n.len());
+        assert_eq!(parse_name(n.trim_end_matches(".funscript")).1, Some("vibrate"));
+        assert!(word_taken("Vibe") && word_taken(" pro ") && !word_taken("myscript"));
+        assert!(is_pro_path("C:/v/Clip steamyproscript vibe.funscript"));
+    }
     use super::*;
 
     #[test]
@@ -1179,12 +1448,10 @@ mod tests {
         assert_eq!(script_name_new("Clip", "any"), "Clip my vibes");
         // 0.28.10: who made it and how – all recognised, also the other build's and the older names
         assert_eq!(parse_name("Clip steamyscript beat vibe"), ("Clip", Some("vibrate")));
-        assert_eq!(parse_name("Clip steamyproscript gen vibe"), ("Clip", Some("vibrate")));   // 0.28.12: made in one tab
-        assert_eq!(parse_name("Clip steamyproscript grind stroke"), ("Clip", Some("stroke")));
+        assert_eq!(parse_name("Clip steamyproscript grind stroke"), ("Clip", Some("stroke")));   // an old steamygrind name: a stroke version
         assert_eq!(parse_name("Clip steamyproscript beat"), ("Clip", Some("any")));
         assert_eq!(parse_name("Beat it steamyscript beat vibe"), ("Beat it", Some("vibrate")));
         assert!(file_names_for("Clip", "vibrate").contains(&"Clip steamytoy-auto-script vibe.funscript".to_string()));
-        assert!(file_names_for("Clip", "vibrate").contains(&"Clip steamyproscript grind vibe.funscript".to_string()));
         assert_eq!(parse_name("Clip my vibes vibe"), ("Clip", Some("vibrate")));
         assert_eq!(parse_name("Clip steamytoy-auto-script stroke"), ("Clip", Some("stroke")));
         assert_eq!(parse_name("Clip my vibes"), ("Clip", Some("any")));

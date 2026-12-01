@@ -40,10 +40,12 @@ fn files_in(p: &Path) -> usize {
 }
 
 fn log_dir(app: &AppHandle) -> PathBuf {
+    if let Some(p) = crate::store::profile() { return p.join("logs"); }
     app.path().app_log_dir().unwrap_or_default()
 }
 
 fn webview_dir(app: &AppHandle) -> PathBuf {
+    if let Some(p) = crate::store::profile() { return p.join("webview").join("EBWebView"); }
     app.path().app_local_data_dir().map(|d| d.join("EBWebView")).unwrap_or_default()
 }
 
@@ -64,7 +66,7 @@ pub fn data_info(app: AppHandle, st: State<AppState>) -> Result<Vec<DataItem>, S
     let snd = crate::autoscript::cache_dir();
     let logs = log_dir(&app);
     let web = webview_dir(&app);
-    Ok(vec![
+    let mut items = vec![
         DataItem { id: "settings", name: "Settings", path: d.join("settings.json").to_string_lossy().into(),
             what: "Your toys and their limits, patterns, triggers and hotkeys, library folders, your steamyscript styles and every switch – and, if the update check is on, when it last asked GitHub and the newest version it found.",
             bytes: dir_size(&d.join("settings.json")), count: s_count,
@@ -98,7 +100,38 @@ pub fn data_info(app: AppHandle, st: State<AppState>) -> Result<Vec<DataItem>, S
             what: "The built-in browser engine (Microsoft WebView2) that draws steamytoy's window keeps its own cache here – plus small window settings: steamylib's view, sort and filters, the queue, the sidebar switch.",
             bytes: dir_size(&web), count: String::new(),
             delete_note: "The window's cache and storage are cleared." },
-    ])
+    ];
+    // 1.1.4: everything else steamytoy keeps – listed once it's there (someone who never used Pro or steamyedit
+    // doesn't see them; "Settings → Privacy & data shows everything it keeps" has to stay true)
+    let pro_res: u64 = PRO_RESULTS.iter().map(|x| dir_size(&d.join(x))).sum();
+    let pro_n: usize = PRO_RESULTS.iter().map(|x| files_in(&d.join(x))).sum();
+    let extra = [
+        DataItem { id: "proresults", name: "steamygen Pro's results", path: d.join("watch").to_string_lossy().into(),
+            what: "What steamygen Pro's AI worked out per video (the bodies' movement, what's shown, the scenes, the beat) – so a steamyproscript can be made again in seconds. Numbers only, no pictures, no video names. Also in the \"beats\" and \"goblin\" folders next to it.",
+            bytes: pro_res, count: plural(pro_n as i64, "file", "files"),
+            delete_note: "The AI's results are deleted. Making a steamyproscript then lets the AI watch that video again (about 10 minutes per minute of video). Your steamyproscripts are not touched." },
+        DataItem { id: "models", name: "steamygen Pro's AI models", path: d.join("models").to_string_lossy().into(),
+            what: "The AI models Pro downloaded from their makers (Pro's window lists each one with its maker, source and license).",
+            bytes: dir_size(&d.join("models")), count: plural(files_in_all(&d.join("models")) as i64, "file", "files"),
+            delete_note: "The AI models are deleted (about 10 GB). Pro downloads them again when you use it." },
+        DataItem { id: "deleted", name: "Deleted steamyscripts", path: d.join("deleted steamyscripts").to_string_lossy().into(),
+            what: "steamyscripts you deleted or that a newer one replaced – outside Eagle they come here instead of being deleted for good, so you can get one back.",
+            bytes: dir_size(&d.join("deleted steamyscripts")), count: plural(files_in(&d.join("deleted steamyscripts")) as i64, "script", "scripts"),
+            delete_note: "These steamyscripts are deleted for good." },
+        DataItem { id: "editbackups", name: "steamyedit backups", path: d.join("edit-backups").to_string_lossy().into(),
+            what: "A copy of each funscript steamyedit saved over – taken right before it saved.",
+            bytes: dir_size(&d.join("edit-backups")), count: plural(files_in(&d.join("edit-backups")) as i64, "copy", "copies"),
+            delete_note: "The backup copies are deleted for good. Your funscripts are not touched." },
+    ];
+    items.extend(extra.into_iter().filter(|x| x.bytes > 0));
+    Ok(items)
+}
+
+/// steamygen Pro's per-video results (watch.rs, beatthis.rs, goblin.rs)
+const PRO_RESULTS: [&str; 3] = ["watch", "beats", "goblin"];
+
+fn files_in_all(p: &Path) -> usize {
+    walkdir::WalkDir::new(p).into_iter().filter_map(|e| e.ok()).filter(|e| e.file_type().is_file()).count()
 }
 
 fn remove_files(dir: &Path) {
@@ -133,6 +166,10 @@ fn clear_one(app: &AppHandle, st: &AppState, id: &str) -> Result<(), String> {
             st.db.clear_thumbs().map_err(e)?;
         }
         "autogen" => remove_files(&st.data_dir.join("auto-gen")),
+        "proresults" => for x in PRO_RESULTS { remove_files(&st.data_dir.join(x)); },
+        "models" => remove_files(&st.data_dir.join("models")),
+        "deleted" => remove_files(&st.data_dir.join("deleted steamyscripts")),
+        "editbackups" => remove_files(&st.data_dir.join("edit-backups")),
         "soundcache" => remove_files(&crate::autoscript::cache_dir()),
         "logs" => remove_files(&log_dir(app)),
         "webview" => {
@@ -150,7 +187,7 @@ fn clear_one(app: &AppHandle, st: &AppState, id: &str) -> Result<(), String> {
 #[tauri::command]
 pub fn data_clear(app: AppHandle, st: State<AppState>, id: String) -> Result<(), String> {
     if id == "all" {
-        for i in ["library", "thumbs", "autogen", "soundcache", "logs", "webview", "settings"] {
+        for i in ["library", "thumbs", "autogen", "soundcache", "proresults", "models", "deleted", "editbackups", "logs", "webview", "settings"] {
             clear_one(&app, &st, i)?;
         }
         Ok(())
@@ -171,6 +208,16 @@ pub fn open_link(app: AppHandle, st: State<AppState>, target: String) -> Result<
         "data" => st.data_dir.to_string_lossy().into(),
         "logs" => log_dir(&app).to_string_lossy().into(),
         "webview" => webview_dir(&app).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+        // steamygen Pro's window (1.0.1): a model's maker page / license – only the fixed ones from the model list
+        "models" => st.data_dir.join("models").to_string_lossy().into(),
+        "ffmpeg-page" => "https://github.com/FFmpeg-Builds/FFmpeg-Builds".into(),
+        "ffmpeg-license" => "https://ffmpeg.org/legal.html".into(),
+        t if t.starts_with("model-page:") || t.starts_with("model-license:") => {
+            let (kind, id) = t.split_once(':').unwrap_or_default();
+            let ups = [crate::models::UPSCALE, crate::models::UPSCALE_SHARP, crate::models::UPSCALE_CLEAN];
+            let it = crate::models::ITEMS.iter().chain(ups.iter()).find(|i| i.id == id).ok_or("unknown link")?;
+            (if kind == "model-page" { it.page } else { it.license_url }).into()
+        }
         _ => return Err("unknown link".into()),
     };
     if !t.starts_with("https://") {

@@ -80,6 +80,9 @@ if ($code -ne 0) {
 # 5. copy
 $exe = Join-Path $root "release\steamytoy-$ver-portable.exe"
 Copy-Item (Join-Path $target 'release\steamytoy.exe') $exe -Force
+# steamygen Pro (0.30.0): the ONNX Runtime wants a newer DirectML.dll than Windows has – next to the exe (else the AI falls
+# back to the processor). The AI models themselves are never copied or built in: Pro finds them in its models folders.
+Get-ChildItem (Join-Path $target 'release') -Filter 'DirectML.dll' | ForEach-Object { Copy-Item $_.FullName (Join-Path $root 'release') -Force }
 if ($Installer) {
     $setup = Get-ChildItem (Join-Path $target 'release\bundle\nsis') -Filter "*$ver*setup.exe" | Select-Object -First 1
     if ($setup) { Copy-Item $setup.FullName (Join-Path $root "release\steamytoy-$ver-setup.exe") -Force; Write-Host "Installer: release\steamytoy-$ver-setup.exe" }
