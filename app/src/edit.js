@@ -105,10 +105,11 @@ const edFunPath = () => cur?.realPath || (cur?.script && !cur.auto ? cur.script.
 async function edLoad(src) {
     if (!cur) return;
     ed.key = cur.info.key; ed.src = src; ed.sel.clear(); ed.undo = []; ed.redo = []; ed.dirty = false; ed.loop = null; ed.saveTo = null; ed.ap = null;
-    // the right script has to be the one playing: switch between the funscript and the steamyscript if needed
+    // the right script has to be the one playing – and read from its file again (1.4.13, user: "in edit, if i click on empty
+    // and back the steamyscript is not comming back": Empty had emptied the points in memory, and those were taken back)
     try {
-        if (src === 'fun' && cur.auto && cur.realPath) await chooseScript('');
-        if (src === 'steamy' && !cur.auto && edHasSteamy()) await chooseScript('steamy');
+        if (src === 'fun' && cur.realPath) await chooseScript('', { force: true, quiet: true });
+        if (src === 'steamy' && edHasSteamy()) await chooseScript(cur.auto && ['classic', 'pro'].includes(cur.playing) ? cur.playing : 'steamy', { force: true, quiet: true });
     } catch (_) {}
     ed.pts = src === 'empty' ? [] : (cur.script?.points || []).map(p => [p[0], p[1]]);
     const dur = (video().duration || 0) * 1000 || (ed.pts.length ? ed.pts[ed.pts.length - 1][0] : 60000);
@@ -370,6 +371,7 @@ async function edSave(asNew = false) {
             ed.dirty = false; edRender();
             toast(eaglePath ? `Saved into Eagle – folder “${folder}”. It's this video's script now.` : `Saved as ${p.split(/[\\/]/).pop()} – steamylib finds it after the next resync`, 6000);
         }
+        loadLibrary().catch(() => {});   // (steamylib shows it right away)
         return true;
     } catch (e) { toast(String(e?.message || e), 6000); return false; }
 }
@@ -548,7 +550,7 @@ function edRender() {
     $('#ed-undo').disabled = !ed.undo.length; $('#ed-redo').disabled = !ed.redo.length;
     const fun = !!ed.saveTo || (ed.src === 'fun' && !!edFunPath());
     $('#ed-save').classList.toggle('hidden', !fun);
-    $('#ed-save').title = ed.saveTo ? `Save to ${ed.saveTo.split(/[\\/]/).pop()} (Ctrl+S)` : "Save over the video's funscript – a copy of the old one is kept (Ctrl+S)";
+    $('#ed-save').dataset.tip = ed.saveTo ? `Saves to ${ed.saveTo.split(/[\\/]/).pop()} (Ctrl+S)` : "Saves over the video's funscript. A copy of the old one is kept. (Ctrl+S)";
     if (ed.saveTo) $('#ed-src-note').textContent = `saving to ${ed.saveTo.split(/[\\/]/).pop()}`;
     $('#ed-save').disabled = !ed.dirty;
     $('#ed-saveas').classList.toggle('s-btn-primary', !fun);
@@ -845,6 +847,7 @@ function edLivePos() {
 function edRecToggle() {
     if (!cur) return;
     const v = video();
+    if (!ed.rec && playNo()) return;
     if (!ed.rec) {
         const rate = +($('#ed-recspeed .on')?.dataset.r || .75);
         ed.rec = { take: [], pos: 50, t0: v.currentTime * 1000, rate, oldRate: v.playbackRate };

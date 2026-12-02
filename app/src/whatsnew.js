@@ -4,6 +4,57 @@
 // ADDING A VERSION: put it on top – same version number as tauri.conf.json.
 // Texts with an apostrophe (it's) go in "double quotes". build.ps1 checks this file and stops if it's broken.
 const WHATS_NEW = [
+    { v: '1.5.8', date: '2026-12-02', notify: false, items: [
+        "Fixed: new scripts and copies only go into the library their video is in.",
+    ] },
+    { v: '1.5.7', date: '2026-12-02', notify: false, items: [
+        "The EDITED mark is gone: a script you saved from steamyedit simply says FUNSCRIPT again.",
+    ] },
+    { v: '1.5.6', date: '2026-12-02', notify: true, items: [
+        "Safety: closing steamytoy or pressing Disconnect while the toy is running always turns it off first. Before, it could keep going.",
+    ] },
+    { v: '1.5.5', date: '2026-12-02', notify: false, items: [
+        "While a script is being made, the play buttons are grey and a press tells you why. The video plays once the script is ready.",
+        "The box, the note on the video and the tab show the same number now: how far the whole script is.",
+    ] },
+    { v: '1.5.4', date: '2026-12-02', notify: false, items: [
+        "steamylib: the play button is small now and sits in the bottom left corner, so it no longer covers the picture.",
+    ] },
+    { v: '1.5.3', date: '2026-12-02', notify: false, items: [
+        "You can delete a script you saved from steamyedit: right-click the video in steamylib → Delete edited script… You can get it back from the “deleted steamyscripts” folder.",
+    ] },
+    { v: '1.5.2', date: '2026-12-02', notify: false, items: [
+        "A script saved from steamyedit is marked EDITED in steamylib, so you can tell it from a normal funscript. The script filter can show only those.",
+    ] },
+    { v: '1.5.1', date: '2026-12-02', notify: false, items: [
+        "Far fewer tooltips: they only show where the screen doesn't say it already, and only when the mouse rests.",
+        "A name with a dotted line under it has help: rest the mouse on it. You can switch tooltips off in Settings → Playback.",
+    ] },
+    { v: '1.5.0', date: '2026-12-02', notify: true, items: [
+        "steamylib works like the Windows Explorer: one click selects a video, a double click (or the play button on the picture) opens it. One click as before: Settings → Library.",
+        "Pick many videos with Ctrl, Shift or a frame, then play, move, tag or hide them all at once.",
+        "Drag videos onto a folder and the real files move there. Scripts, stars and tags come along, and Ctrl + Z takes it back.",
+        "The folder list shows every folder. Add, make and rename folders right there, and drop files in from Explorer.",
+    ] },
+    { v: '1.4.16', date: '2026-12-02', notify: false, items: [
+        "steamytoy starts in a bigger window (1600 × 960). If you resized it before, your size stays.",
+        "Popups wait for their answer: the tabs and keys behind them no longer react. Stop always does.",
+    ] },
+    { v: '1.4.15', date: '2026-12-02', notify: false, items: [
+        "Censored mode has options now (the arrow next to the eye): blur, pixels or cover, how strong, which colours and what it covers.",
+        "For screenshots: cover only some spots of a paused video – draw the boxes, or let Pro's AI find them.",
+        "Censored mode also covers folders, tags, file paths and some names it missed.",
+    ] },
+    { v: '1.4.14', date: '2026-12-02', notify: false, items: [
+        "Safer: when steamytoy's window hangs or crashes during a video, the toy stops after 5 seconds and the video pauses.",
+        "After the PC slept, the toy doesn't go on by itself.",
+    ] },
+    { v: '1.4.13', date: '2026-12-01', notify: false, items: [
+        "steamyedit: after Start from → Empty, the steamyscript or funscript comes back when you switch to it.",
+    ] },
+    { v: '1.4.12', date: '2026-12-01', notify: false, items: [
+        "New versions show up right away: the update check also asks at the start, and a new one opens a notice – with Don't show again.",
+    ] },
     { v: '1.4.11', date: '2026-12-01', notify: false, items: [
         "Pro's window no longer asks again when Pro's files are already on your PC.",
     ] },

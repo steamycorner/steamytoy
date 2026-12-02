@@ -1,6 +1,6 @@
 [package]
 name = "steamytoy"
-version = "1.4.11"
+version = "1.5.8"
 license = "MIT"
 authors = ["steamycorner"]
 description = "steamytoy – toy control, vibes and funscript player"
@@ -19,7 +19,8 @@ tauri-build = { version = "2.7.6", features = [] }
 [target.'cfg(windows)'.dependencies]
 # to switch off the Edge (WebView2) browser features in the window – the same versions Tauri already uses
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_System_Power"] }   # (1.0.1: the graphics card's own memory, every brand)
+windows-core = "0.62"   # (1.5.0: dragging files out; comes with windows anyway)
+windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_System_Power", "Win32_System_Ole", "Win32_System_Com", "Win32_System_SystemServices", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }   # (1.0.1: the graphics card's own memory, every brand)
 
 [dependencies]
 tauri = { version = "2.12.7", features = ["tray-icon", "protocol-asset"] }
@@ -37,6 +38,7 @@ rustfft = "6"   # steamytoy Pro: Beat This!'s spectrogram
 rusqlite = { version = "0.37", features = ["bundled"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 walkdir = "2"
+same-file = "1"
 dirs = "6"
 buttplug_client = "11.0.1"
 buttplug_client_in_process = { version = "12.0.4", default-features = false, features = ["tokio-runtime"] }
@@ -69,6 +71,7 @@ strip = true
 
 [dev-dependencies]
 btleplug = "=0.13.5"
+async-trait = "0.1"
 
 # Buttplug's server with one steamytoy change (the Handy's stroke zone is set to full on connect) –
 # see vendor/buttplug_server/STEAMYTOY-CHANGES.md

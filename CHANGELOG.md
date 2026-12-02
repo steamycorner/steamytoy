@@ -2,6 +2,111 @@
 
 Newest first.
 
+## 1.5.8 — 2026-12-02
+
+- **Scripts stay in their own library:** new scripts, saved scripts and bigger copies only go into the library their video is
+  in, never into another one that happens to be open.
+
+**New since 1.4.11, the last version on GitHub:**
+
+- **Please update:** closing steamytoy or pressing *Disconnect* always turns the toy off first. In older versions it could keep running.
+- **steamylib works like the Windows Explorer:** pick many videos, drag them into folders, undo with Ctrl + Z.
+- **No play while a script is being made**, and one number shows how far it is.
+- The toy stops when steamytoy hangs, and stays off after the PC slept.
+- **Censored mode** with options, tooltips only where you need them, a bigger first window.
+
+## 1.5.7 — 2026-12-02
+
+- **No more EDITED mark:** a script you saved from steamyedit simply says **FUNSCRIPT** again, in steamylib and in steamygen.
+  The mark was confusing. Deleting such a script still works: right-click the video → *Delete funscript…*.
+
+## 1.5.6 — 2026-12-02
+
+- **Closing steamytoy always turns the toy off first.** If you closed steamytoy or pressed *Disconnect* while the toy was
+  running, the last "off" could get lost and the toy kept going. Now steamytoy lets go of the toy only after the "off" has
+  been sent. Older versions have this problem too, so please update.
+
+## 1.5.5 — 2026-12-02
+
+- **No play while a script is being made:** the video already had to wait until its script was ready, but the play button
+  and the mark on the picture still looked as if you could press them. Now the mark is gone, the play buttons in steamygen
+  and steamyedit are grey, and a press tells you why. Once the script is ready or you cancel, everything is back.
+- **One number:** the box, the note on the video and the tab all show how far the whole script is. Before, the box and the
+  note counted only the step it was on.
+- While a script is being made, its card says "being made…" instead of "saving…", and a steamyscript's card no longer
+  says steamyproscript.
+
+## 1.5.4 — 2026-12-02
+
+- **The play button in steamylib** is small now and sits in the picture's bottom left corner. It no longer covers the
+  middle of the picture. With *Open a video with one click* on, it's gone, because you don't need it.
+
+## 1.5.3 — 2026-12-02
+
+- **Delete an edited script:** right-click a video marked EDITED in steamylib → *Delete edited script…*. It asks first and
+  never deletes for good: the script moves to steamytoy's **deleted steamyscripts** folder. The video stays, and if it has
+  a steamyscript, that one plays from then on. Scripts that weren't saved from steamyedit are never touched.
+
+## 1.5.2 — 2026-12-02
+
+- **EDITED:** a script saved from steamyedit has its own mark in steamylib now, dark with a white outline. Before, it
+  looked like a normal FUNSCRIPT, even when it started as a steamyscript. Scripts you saved earlier get it too.
+- The script filter can show only those (*Edited in steamyedit*), and steamygen says where the script comes from.
+- After saving in steamyedit, steamylib shows the change right away.
+
+## 1.5.1 — 2026-12-02
+
+- **Tooltips only where you need them.** Most of them are gone, because they only repeated what you can read anyway. Left are:
+  - buttons that are just an icon: their name and their key,
+  - buttons with a key: just the key,
+  - a few buttons that do more than their word says,
+  - names that don't fit: the whole name.
+- **Help on settings:** a name with a **dotted line** under it explains itself when you rest the mouse on it, with every option in one list. It opens beside the column, so it's not in the way of the sliders.
+- They only show when the mouse **rests**, and stay away after a click. Nothing pops up over videos, pictures or the script view any more.
+- You don't want any? Settings → Playback → **Tooltips**.
+- steamygen's column no longer gets a sideways scrollbar.
+
+## 1.5.0 — 2026-12-02
+
+**steamylib works like the Windows Explorer.**
+
+- **The folder list:** it shows all your folders now, also empty ones. **+ Add a folder…** at the bottom adds one, or drag a folder in from Explorer. Ctrl + click shows several folders at once. Right-click a folder for *New folder*, *Rename* (`F2`), *Show in Explorer*, and to take it out of steamylib. The arrow keys work, and you can drag the list wider.
+- **Selecting:** **one click selects a video, a double click opens it.** The play button on the picture opens it with one click. Ctrl + click, Shift + click, Ctrl + A, the arrow keys, or draw a frame with the mouse. A bar at the bottom says how many you picked and what you can do with them: play them one after another, move them, make steamyscripts, tags, favorites, hide, steamy4k.
+- **Dragging:** drag one or many videos onto a folder, and **the real files move there**. Their scripts, subtitles, stars, tags and where you stopped come along. Whole folders can be dragged too. A closed folder opens when you wait over it.
+- **Files from Explorer** can be dropped onto a folder: from the same drive they're moved, from another drive they're copied. Videos dragged out of steamytoy are always copied, with their scripts.
+- **Ctrl + Z** (or *Undo* in the message) takes a move or a new name back. Nothing is ever written over: if a name is taken, the file stays where it is and steamytoy says so.
+- You want one click to open a video, as before? Settings → Library → **Open a video with one click**.
+- In a small window, the menus at the top of steamylib no longer get squashed.
+
+## 1.4.16 — 2026-12-02
+
+- **A bigger window to begin with:** 1600 × 960 instead of 1280 × 800, and smaller on a small screen. If you resized steamytoy before, your size stays.
+- **Popups wait for their answer:** the tabs behind an open popup could still be clicked, so you got past the 18+ question or a new toy's limits without answering. Now the popup lights up instead, and the space bar no longer plays the video behind it. **Stop** works at any time. With Settings open, a click on a tab closes Settings and goes there.
+- *Your steamyscripts* is wider, so it fits without scrolling. The setup for a new toy says that toy's name (it always said *Gush*).
+
+## 1.4.15 — 2026-12-02
+
+- **Censored mode, your way:** the small arrow next to the eye (or a right-click on the eye) opens its options.
+  - **Look:** *Blur*, *Pixels* (a mosaic) or *Cover* (one flat colour). **Strength** from 30 to 250 %. **Colours:** *Real*, *Grey* or *steamy*.
+  - **What it covers**, each with its own switch: the video · the pictures in steamylib · video names · folders, tags and file paths · what the AI saw (Pro).
+  - **Only boxes:** pause the video, draw a box over each spot, and the rest of the picture stays clear. With Pro's files, **Find them** lets the AI put the boxes there – look yourself too, it can miss something. The boxes are only for that one picture: when the video plays or you jump, the whole picture is covered again.
+- **Censored mode missed some things:** names in the script check, in steamy4k's queue and in short messages stayed readable, and so did steamy4k's before / after picture, folders, tags and file paths (in Settings with your Windows user name). All of it is covered now.
+- The guide calls the tab *steamygen* everywhere, says what to do without a Pause key (**Esc twice**), and the README says which toys steamytoy is tested with.
+
+## 1.4.14 — 2026-12-02
+
+- **The toy stops when steamytoy hangs:** while a script plays, the window tells the toy's part of steamytoy every second where the video is. When the window hung or crashed, the script went on by itself until its end – with a repeating video without an end. Now steamytoy asks the window after 2 seconds of silence, and after 5 it **stops the toy and pauses the video**. The same goes for the sync & speed test. It starts again only when you press play.
+- **Also when the PC slept** or steamytoy stood still for 2 seconds or more: whatever was running (script, pattern, sound mode) stays off when it's back.
+- If steamytoy's process doesn't end by itself within 4 seconds after closing, it's ended – it could stay behind invisibly and keep steamytoy from starting again.
+
+## 1.4.13 — 2026-12-01
+
+- **steamyedit: back from *Empty*, the script comes back** – *Start from → Empty* emptied the script in memory, and switching back to *steamyscript* (or *Funscript*) took that empty copy. Both now read their file again.
+
+## 1.4.12 — 2026-12-01
+
+- **New versions show up right away:** with the update check on, steamytoy now also asks when it starts (it asked only once a day, so a version released today showed up tomorrow). A new version opens a small **notice** at the bottom right – *Get it*, *Later*, and **Don't show again** for that version; the **Update** button at the top stays either way. Before, it was one short note, once – easy to miss.
+
 ## 1.4.11 — 2026-12-01
 
 - **Pro's window no longer asks again when Pro is already set up** – steamytoy only remembered that you said yes to Pro; when that memory was emptied (a fresh start, *Settings → Privacy*), it showed the window again although every file was there. Now Pro counts as set up as soon as its files are on the PC. The sound check's *Switch to Pro* button also decides on the click.

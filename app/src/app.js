@@ -96,7 +96,8 @@ function appLike() {
     // 1.4.6 (user: "when a script is being generated, the clip in gen, edit, and 4k should not be able to be played. Only after
     // it finished the script") – the one player refuses to play while this video's script is made (steamygen's Make, or
     // steamylib's queue working on this very video); it plays again once it's ready
-    { let told = 0; $('#video').addEventListener('play', e => { if (!makingNow()) return; e.target.pause(); if (Date.now() - told > 4000) { told = Date.now(); msg('The script is being made – the video plays once it\'s ready'); } }); }
+    // (1.5.5: playNo says it before anything starts; this one catches every other way to play – and the player's own listeners don't hear of it)
+    $('#video').addEventListener('play', e => { if (!makingNow()) return; e.stopImmediatePropagation(); e.target.pause(); playNo(); });
     // Alt pressed and let go on its own opens Windows' window menu (Restore / Move / Size …) in a window without a
     // normal title bar – steamyedit uses Alt (Alt + wheel), so it popped up there. A lone Alt is ours; Alt+F4 still works.
     for (const ev of ['keydown', 'keyup']) window.addEventListener(ev, e => { if (e.key === 'Alt') e.preventDefault(); }, true);
@@ -122,7 +123,6 @@ function enhanceSelect(sel) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = sel.className + ' cselect';
-    btn.title = sel.title || '';
     if (sel.getAttribute('style')) btn.setAttribute('style', sel.getAttribute('style'));
     if (sel.offsetWidth) btn.style.minWidth = sel.offsetWidth + 'px';   // as wide as the list was (its longest entry)
     btn.innerHTML = '<span></span>';
@@ -193,7 +193,7 @@ function enhanceColour(inp) {
         closeCs();
         const pop = document.createElement('div');
         pop.className = 'cpop'; pop._for = inp;
-        pop.innerHTML = `<div class="grid">${SWATCHES.map(c => `<button type="button" data-c="${c}" style="background:${c}" class="${c.toLowerCase() === (inp.value || '').toLowerCase() ? 'on' : ''}" title="${c}"></button>`).join('')}</div>
+        pop.innerHTML = `<div class="grid">${SWATCHES.map(c => `<button type="button" data-c="${c}" style="background:${c}" class="${c.toLowerCase() === (inp.value || '').toLowerCase() ? 'on' : ''}" aria-label="${c}"></button>`).join('')}</div>
             <div class="hex">Hex <input class="s-input" maxlength="7" value="${esc(inp.value || '')}"></div>`;
         pop.addEventListener('click', ev => ev.stopPropagation());
         pop.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { set(b.dataset.c); closeCs(); });
@@ -246,6 +246,18 @@ async function boot() {
     listen('output', o => pushMeter(o.v));
     listen('intensity', v => { S.vibe.intensity = v; renderVibe(); });
     listen('stopped', () => { const v = $('#video'); if (!v.paused) v.pause(); });
+    // the engine asks when it hasn't heard from the window for 2 s (a minimised window's timers are slow) – no answer for
+    // 5 s and it stops the toy (1.4.14)
+    listen('alive', () => { invoke('window_alive'); if (!$('#video').paused) sync(); });
+    // … which happened: the window hung, or the PC slept. Pause, and tell the engine it's paused – it waits for that
+    listen('halted', () => {
+        const v = $('#video');
+        if (!v.paused) v.pause();
+        sync();
+        if (Date.now() - haltedAt > 5000) toast('steamytoy hung for a moment or the PC slept, so the toy was stopped. Start it again when you’re ready.', 9000);
+        haltedAt = Date.now();
+        msg('The toy was stopped');
+    });
     // the toy is gone: pause the video at once (the backend already stopped all output)
     listen('toy-lost', () => {
         const v = $('#video');
@@ -257,7 +269,7 @@ async function boot() {
     listen('library-progress', p => { $('#lib-sync-t').textContent = p.found ? `${p.what} · ${p.found.toLocaleString()} videos found so far` : p.what; });
     if (T) T.event.listen('log://log', ev => onEngineLog(ev.payload));
     if (T) {
-        T.event.listen('tauri://drag-enter', () => { $('#player').classList.add('dropping'); if (lqOpen() && $('#v-lib').offsetParent) $('#lq').classList.add('drop-on'); });
+        T.event.listen('tauri://drag-enter', () => { $('#player').classList.add('dropping'); });
         T.event.listen('tauri://drag-leave', () => { $('#player').classList.remove('dropping'); $('#lq')?.classList.remove('drop-on'); });
         T.event.listen('tauri://drag-drop', () => $('#player').classList.remove('dropping'));
     }
@@ -473,13 +485,21 @@ function bindStatic() {
     $('#w-max').onclick = () => invoke('win_toggle_max');
     $('#w-close').onclick = async () => { if (await confirmLeaveAuto('close')) invoke('win_close'); };
     $('#panic').onclick = $('#panic2').onclick = () => invoke('stop_all');
-    $$('.tab').forEach(t => t.onclick = () => show(t.dataset.view));
+    // 1.4.16: the bar stays free while a popup is open (Stop!), but the tabs don't go on behind it – Settings closes, every
+    // other popup wants its answer first (before: a click on a tab got past the 18+ question and the toy's limits)
+    $$('.tab').forEach(t => t.onclick = () => {
+        if ($('#modal').classList.contains('on')) closeSettings();
+        const p = document.querySelector('.modal.on .s-window');
+        if (p) { p.classList.remove('nudge'); void p.offsetWidth; p.classList.add('nudge'); return; }
+        show(t.dataset.view);
+    });
     $$('input[data-setn]').forEach(i => i.addEventListener('input', () => { setP(S, i.dataset.setn, +i.value); save(); renderSwitches(); }));
     $$('label.s-switch[data-set]').forEach(l => l.onclick = e => {
         e.preventDefault();
         setP(S, l.dataset.set, !getP(S, l.dataset.set)); save(); renderSwitches();
         if (l.dataset.set === 'playback.show_script') setReveal(S.playback.show_script, false);
         if (l.dataset.set === 'playback.show_keys') applyKeyHints();
+        if (l.dataset.set === 'library.one_click') renderLibrary();   // (the play button on the pictures)
         if (l.dataset.set.startsWith('censor.')) applyCensor();
         if (l.dataset.set === 'updates.check') { if (S.updates.check) checkUpdateNow(); else renderUpdate(); }
     });
@@ -516,20 +536,22 @@ function bindStatic() {
     $('#n-no').onclick = () => invoke('toy_switch', { accept: false });
     bindVibe(); bindFun(); bindSettings(); bindSwap(); bindK4(); bindCalib(); bindAuto(); bindStrokeEditor(); bindMarker(); bindPaneTabs(); bindToySetup();
     $('#censor-btn').onclick = () => {
-        S.censor = { names: true, ...(S.censor || {}), on: !S.censor?.on };
+        S.censor = { ...CZ_DEF, ...(S.censor || {}), on: !S.censor?.on };
         save(); renderSwitches(); applyCensor();
     };
+    bindCensor();
     $('#np-fav').onclick = () => toggleFav(cur?.info?.id != null ? lib.find(r => r.id === cur.info.id) : null);
 }
 
 function renderSwitches() {
-    $$('label.s-switch[data-set]').forEach(l => l.classList.toggle('s-on', !!getP(S, l.dataset.set)));
+    $$('label.s-switch[data-set]').forEach(l => l.classList.toggle('s-on', !!getP(S, l.dataset.set))); document.body.classList.toggle('notips', S.playback.tooltips === false);
     $$('input[data-setn]').forEach(i => setRange(i, getP(S, i.dataset.setn) ?? +i.min));
     $$('[data-setn-v]').forEach(b => b.textContent = `${Math.round(getP(S, b.dataset.setnV) ?? 0)}${b.dataset.unit || ''}`);
 }
 
 // steamyvibe and steamybeat's sidebar lock when no toy is connected (steamylib and the video player stay open);
 // after a disconnect they stay open for 3 s, so a quick reconnect changes nothing.
+let haltedAt = 0;   // when the engine last stopped everything by itself
 let lostSince = 0, lockTimer = null, resumeView = null, lastKind = null;
 function locked() {
     if (!toy) return true;
@@ -836,15 +858,15 @@ function renderToy() {
     const uses = st === 'connected' && t?.uses ? t.uses : '';
     const handyTip = st !== 'connected' && st !== 'starting' && handyKnown();
     $('#a-uses').classList.toggle('hidden', !uses && !handyTip);
-    $('#a-uses').innerHTML = uses ? `Uses <b>${esc(uses)}</b>${t.unused?.length ? ` · leaves alone: ${esc(t.unused.join(', '))}` : ''}`
+    $('#a-uses').innerHTML = uses ? `Uses <b>${esc(uses)}</b>${t.unused?.length ? ` · <span data-help="steamytoy only drives what it was made for. The other functions stay off. Stop still stops everything on the toy.">leaves alone</span>: ${esc(t.unused.join(', '))}` : ''}`
         : handyTip ? '<b>The Handy:</b> hold its Action button to switch it back to Bluetooth mode – it leaves Bluetooth mode whenever a connection ends.' : '';
-    $('#a-uses').title = t?.unused?.length ? 'steamytoy only drives what it was made for. The other functions stay off – the Stop button still stops everything on the toy.' : '';
+    
     $('#a-meta').classList.toggle('hidden', !name);
     $('#a-indet').classList.toggle('hidden', st === 'connected' || !!toy.paused);
     $('#a-test').innerHTML = kind === 'stroke' ? `${icon('i-stroke')}Test stroke` : `${icon('i-zap')}Test buzz`;
     const ts = tset();
     $('#m1').textContent = st === 'connected' && t.battery != null ? `${t.battery} %` : st === 'connected' ? 'not reported' : '–';
-    $('#m1').title = st === 'connected' && t.battery == null ? "This toy doesn't send its battery level over Bluetooth" : '';
+    tipHelp($('#m1'), st === 'connected' && t.battery == null ? "This toy doesn't send its battery level over Bluetooth." : '');
     $('#hello-l').textContent = kind === 'stroke' ? 'Short move on connect' : 'Short buzz on connect';
     $('#m3').textContent = name ? fmtMs(ts.latency_ms ?? 0) : '–';
     $('#m2').textContent = kind === 'stroke' ? `${Math.round(ts.stroke_min)}–${Math.round(ts.stroke_max)} · ${Math.round(ts.speed_limit * 100)} %` : `${Math.round(ts.max_vibe * 100)} %`;
@@ -1038,7 +1060,7 @@ function renderVibe() {
     $('#vb-range-v').textContent = `${lo} – ${hi}`;
     const sm = Math.round((S.vibe.stroke_smooth ?? .5) * 100);
     setRange($('#vb-smooth'), sm); $('#vb-smooth-v').textContent = sm < 10 ? 'sharp' : sm < 45 ? 'light' : sm < 80 ? 'medium' : 'very smooth';
-    $('#vb-int').title = kind === 'stroke' ? '100 % = the pattern plays as drawn · lower = slower' : '';
+    tipHelp($('#vb-int-l'), kind === 'stroke' ? '100 %: the pattern plays as drawn. Lower: slower.' : '');
     $('#ed-hint').textContent = kind === 'stroke' ? 'bar height = position of the stroker · draw with the mouse' : 'bar height = strength · draw with the mouse';
     $('#vb-toy').textContent = shortName(toyName());
     setRange($('#vb-int'), v); $('#vb-int-v').textContent = v + ' %';
@@ -1109,7 +1131,6 @@ function renderAudioDevices() {
     if (a.device && !known) opts.push(`<option value="${esc(a.device)}">Not connected – uses the default</option>`);
     sel.innerHTML = opts.join('');
     sel.value = a.device || '';
-    sel.title = mic ? 'Which microphone or input to listen to' : 'Which speakers or headset to listen to – what plays there drives the toy';
 }
 function renderSound() {
     if (!S) return;
@@ -1147,7 +1168,6 @@ function onAudioLevel(e) {
     const spec = $('#snd-spec');
     [...spec.children].forEach((el, j) => {
         el.firstChild.style.transform = `scaleY(${Math.max(.03, Math.min(1, (e.bands[j] - (sndPeak - 45)) / 45)).toFixed(3)})`;
-        el.title = `${fmtHz(BANDS[j][0])}–${fmtHz(BANDS[j][1])}: ${e.bands[j].toFixed(0)} dB`;
     });
     if (e.beat !== sndBeat) {
         sndBeat = e.beat; spec.classList.add('beat');
@@ -1428,7 +1448,7 @@ function renderEditor() {
     $('#ed-del').classList.toggle('hidden', p.builtin);
     $('#ed-reset').classList.toggle('hidden', !p.builtin || p.name === 'Random');
     $('#ed-name').disabled = p.builtin;
-    $('#ed-name').title = p.builtin ? 'Built-in pattern: your changes are kept, Reset brings back the original' : 'Rename';
+    
     $('#ed-count').disabled = p.name === 'Random';
     drawBars();
 }
@@ -1492,8 +1512,8 @@ function renderTriggers() {
             html += `<div class="trig-ed" data-id="${t.id}">
                 <button class="s-btn full t-key">${capturing === t.id ? 'Press a key or mouse button…' : 'Change key'}</button>
                 <select class="s-select t-act">${Object.entries(ACTIONS).map(([k, v]) => `<option value="${k}" ${k === t.action ? 'selected' : ''}>${v}</option>`).join('')}</select>
-                <select class="s-select t-pat" title="Pattern with a vibrator" ${['up', 'down'].includes(t.action) ? 'disabled' : ''}>${S.patterns.filter(isVibePat).map(p => `<option ${p.name === t.pattern ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
-                <select class="s-select t-spat full" title="Pattern with a stroker" ${['up', 'down'].includes(t.action) ? 'disabled' : ''}>${strokePats().map(p => `<option value="${esc(p.name)}" ${p.name === (t.stroke_pattern || 'Steady') ? 'selected' : ''}>Stroker: ${esc(p.name)}</option>`).join('')}</select>
+                <select class="s-select t-pat" data-tip="The pattern when a vibrator is connected" ${['up', 'down'].includes(t.action) ? 'disabled' : ''}>${S.patterns.filter(isVibePat).map(p => `<option ${p.name === t.pattern ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+                <select class="s-select t-spat full" data-tip="The pattern when a stroker is connected" ${['up', 'down'].includes(t.action) ? 'disabled' : ''}>${strokePats().map(p => `<option value="${esc(p.name)}" ${p.name === (t.stroke_pattern || 'Steady') ? 'selected' : ''}>Stroker: ${esc(p.name)}</option>`).join('')}</select>
                 <select class="s-select t-lvl" ${['up', 'down'].includes(t.action) ? 'disabled' : ''}><option value="0">Current intensity</option>${[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(l => `<option value="${l}" ${l === t.level ? 'selected' : ''}>${l} %</option>`).join('')}</select>
                 <button class="s-btn s-btn-ghost t-del">${icon('i-trash')}Delete</button></div>`;
         }
@@ -1569,23 +1589,180 @@ function drawMeter() {
 
 // ------------------------------------------------------------------ 03 steamybeat: library
 // ------------------------------------------------------------------ censored mode (SFW screenshots)
-// Blur radius grows with the covered area: √(width × height) × 0.06, at least 10 px.
-const blurFor = el => { const r = el.getBoundingClientRect(); return Math.max(10, Math.round(Math.sqrt(r.width * r.height) * .06)); };
-const censorRO = new ResizeObserver(entries => {
-    for (const e of entries) e.target.style.setProperty('--blur', blurFor(e.target) + 'px');
-});
+// How strong: grows with the covered area – √(width × height) × 0.06, at least 10 px – times the strength you picked.
+// 1.4.15 (user: "a more costumizable censore mode, where you can choose how strong, where and so on"): the look (blur,
+// pixels, cover), strength and colours are one CSS filter per covered element (--czf), what's covered are classes on #app.
+// "Only boxes": boxes drawn on a paused picture – they belong to that one frame; as soon as it plays or jumps, or another
+// video opens, the whole picture is covered again (nothing uncovered slips through while you don't look).
+const CZ_DEF = { on: false, names: true, look: 'blur', strength: 100, color: 'real', player: true, pictures: true, folders: true, ai: true, area: 'all' };
+const czHas = k => !!S?.censor?.on && S.censor[k] !== false;
+const czName = n => czHas('names') ? 'a video' : n;   // (for messages: they can't be blurred in the middle)
+/** the SVG filters: one mosaic per block size, and the steamy colours (dark violet → violet → magenta → amber) */
+function czSvg() {
+    let s = $('#cz-svg');
+    if (!s) {
+        s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.id = 'cz-svg'; s.setAttribute('width', 0); s.setAttribute('height', 0); s.style.position = 'absolute';
+        s.innerHTML = `<filter id="cz-steamy" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0 .3 .59 .11 0 0 .3 .59 .11 0 0 0 0 0 1 0"/><feComponentTransfer><feFuncR type="table" tableValues=".03 .3 .8 1 1"/><feFuncG type="table" tableValues=".02 .1 .2 .55 .85"/><feFuncB type="table" tableValues=".06 .7 .85 .45 .6"/></feComponentTransfer></filter>`;
+        document.body.appendChild(s);
+    }
+    return s;
+}
+function czMosaic(n) {
+    const id = 'cz-px' + n, s = czSvg();
+    if (!document.getElementById(id)) {
+        const h = Math.floor(n / 2);
+        // soften (so a block shows the average of what's under it), take one pixel per block, spread it over the block; under it the softened picture, so a cut-off block at the edge is covered too
+        s.insertAdjacentHTML('beforeend', `<filter id="${id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="${(n / 2.5).toFixed(1)}"/><feComponentTransfer result="soft"><feFuncA type="linear" slope="0" intercept="1"/></feComponentTransfer><feFlood x="${h}" y="${h}" width="1" height="1"/><feComposite width="${n}" height="${n}"/><feTile result="grid"/><feComposite in="soft" in2="grid" operator="in"/><feMorphology operator="dilate" radius="${h}" result="blocks"/><feMerge><feMergeNode in="soft"/><feMergeNode in="blocks"/></feMerge></filter>`);
+    }
+    return `url(#${id})`;
+}
+/** w, h: the size it's for (a box is covered by its own size, a bit stronger – it's drawn around one spot) */
+function czFilter(el, w, h) {
+    const c = S?.censor || CZ_DEF, r = w ? { width: w, height: h } : el.getBoundingClientRect();
+    const px = Math.max(4, Math.round(Math.max(10, Math.sqrt(r.width * r.height) * (w ? .1 : .06)) * (c.strength || 100) / 100));
+    const tone = c.color === 'grey' ? ' grayscale(1) brightness(.9)' : c.color === 'steamy' ? ' url(#cz-steamy)' : ' saturate(.7) brightness(.9)';
+    if (c.look === 'cover') return c.color === 'steamy' ? 'contrast(0) brightness(.45) url(#cz-steamy)' : 'contrast(0) brightness(.25)';
+    if (c.look === 'pixel') {
+        // the block size next to the wanted one whose last column and row are whole, or at least half a block
+        const n0 = Math.max(3, Math.round(px * .9)) * 2 + 1, fits = (v, n) => { const m = Math.floor(v) % n; return m === 0 || m > n / 2 + 1; };
+        let n = n0;
+        for (let d = 0; d <= n0 * .4; d += 2) { const k = [n0 + d, n0 - d].find(q => q > 4 && fits(r.width, q) && fits(r.height, q)); if (k) { n = k; break; } }
+        return czMosaic(n) + tone;
+    }
+    return `blur(${px}px)` + tone;
+}
+const czSet = el => el.style.setProperty('--czf', czFilter(el));
+const censorRO = new ResizeObserver(entries => { for (const e of entries) { czSet(e.target); if (e.target.id === 'stage') czDraw(); } });
 function applyCensor() {
     if (!S) return;
-    const on = !!S.censor?.on;
-    const app = document.getElementById('app');
+    S.censor = { ...CZ_DEF, ...(S.censor || {}) };
+    const on = !!S.censor.on, c = S.censor;
+    const app = document.body;   // (the dialogs and Settings are outside #app)
+    czSvg();
     app.classList.toggle('censor', on);
-    app.classList.toggle('names', on && S.censor?.names !== false);
+    for (const [k, cl] of [['names', 'names'], ['player', 'cz-player'], ['pictures', 'cz-pics'], ['folders', 'cz-folders'], ['ai', 'cz-ai']]) app.classList.toggle(cl, on && c[k]);
+    app.classList.toggle('cz-blur', c.look === 'blur');
+    $$('#cz-pop [data-cz]').forEach(g => g.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === c[g.dataset.cz])));
+    $('#cz-str').classList.toggle('off', c.look === 'cover');
+    $('#cz-area').classList.toggle('hidden', !c.player);
+    $('#cz-boxrow').classList.toggle('hidden', c.area !== 'boxes');
+    $('#cz-find').classList.toggle('hidden', proHidden());
+    if (!on || !c.player || c.area !== 'boxes') czEditEnd();
+    renderSwitches();
+    [$('#stage'), ...$$('#grid .thumb')].forEach(czSet);
+    czSync();
     $('#censor-btn').classList.toggle('on', on);
     $('#censor-btn').innerHTML = icon(on ? 'i-eyeoff' : 'i-eye');
-    $('#censor-btn').title = on ? 'Censored mode is on – click to turn it off' : 'Censored mode (for SFW screenshots)';
+    $('#censor-btn').title = on ? 'Censored mode is on' : 'Censored mode: covers everything private, for screenshots';
     censorRO.observe($('#stage'));
     $$('#grid .thumb').forEach(t => censorRO.observe(t));
     renderLibrary();
+}
+/** the boxes: in parts of the picture (0 … 1), for one frame of one video */
+const czB = { key: null, t: -1, list: [], edit: false };
+const czHere = () => { const v = video(); return v.paused && !v.seeking && czB.key === (cur?.info?.video_path || v.src) && Math.abs(v.currentTime - czB.t) < .001; };
+function czSync() {
+    const part = czHas('player') && S.censor.area === 'boxes' && czHere() && czB.list.length > 0;
+    document.body.classList.toggle('cz-part', part);
+    czDraw();
+}
+function czDraw() {
+    const el = $('#cz-boxes'), r = k4VideoRect(), show = !!r && (czB.edit || document.body.classList.contains('cz-part'));
+    el.classList.toggle('hidden', !show);
+    if (!show) return;
+    Object.assign(el.style, { left: r.l + 'px', top: r.t + 'px', width: r.w + 'px', height: r.h + 'px' });
+    el.innerHTML = czB.list.map((b, i) => `<i data-i="${i}" style="left:${b[0] * 100}%;top:${b[1] * 100}%;width:${b[2] * 100}%;height:${b[3] * 100}%;--czf:${esc(czFilter(null, Math.max(40, b[2] * r.w), Math.max(40, b[3] * r.h)))}">${czB.edit ? '<b></b><u title="Remove this box">×</u>' : ''}</i>`).join('');
+}
+/** this frame gets its own boxes (the ones of another frame are gone) */
+function czFrame() {
+    const v = video();
+    if (!cur || !v.videoWidth) { toast('Open a video first.'); return false; }
+    if (!v.paused) v.pause();
+    const here = czB.key === (cur.info?.video_path || v.src) && Math.abs(v.currentTime - czB.t) < .001;
+    if (!here) czB.list = [];
+    czB.key = cur.info?.video_path || v.src; czB.t = v.currentTime;
+    return true;
+}
+function czEditStart() {
+    if (!czFrame()) return;
+    if (!S.censor.on) { S.censor.on = true; save(); applyCensor(); }
+    czB.edit = true; document.body.classList.add('cz-edit');
+    if (!$('#cz-bar')) {
+        const b = document.createElement('div'); b.id = 'cz-bar'; b.className = 'cz-bar';
+        b.innerHTML = '<span>Drag over each spot to cover it</span><button class="s-btn s-btn-primary">Done</button>';
+        b.querySelector('button').onclick = e => { e.stopPropagation(); czEditEnd(); };
+        for (const ev of ['click', 'dblclick', 'pointerdown', 'mousedown']) b.addEventListener(ev, e => e.stopPropagation());
+        $('#stage').appendChild(b);
+    }
+    czSync();
+}
+function czEditEnd() {
+    if (!czB.edit) return;
+    czB.edit = false; document.body.classList.remove('cz-edit'); $('#cz-bar')?.remove();
+    czB.list = czB.list.filter(b => b[2] > .008 && b[3] > .008);
+    czSync();
+    if (!czB.list.length && czHas('player') && S.censor.area === 'boxes') toast('No boxes – the whole picture stays covered.');
+}
+async function czFind() {
+    if (!czFrame()) return;
+    const v = video(), b = $('#cz-find'); b.disabled = true; b.textContent = 'Looking…';
+    try {
+        const g = Object.assign(document.createElement('canvas'), { width: 320, height: 320 }).getContext('2d', { willReadFrequently: true });
+        const t = v.currentTime, found = (await invoke('pro_detect', { frames: [aiFrame(v, g)] }))?.[0]?.[1] || [];
+        if (v.currentTime !== t || !v.paused) return;
+        let n = 0;
+        for (const f of found) {
+            const q = aiToVideo([f], v), px = q.w * .2, py = q.h * .2;   // a bit bigger than what it found
+            const x = clamp((q.x - px) / v.videoWidth, 0, 1), y = clamp((q.y - py) / v.videoHeight, 0, 1);
+            const nb = [x, y, clamp((q.x + q.w + px) / v.videoWidth, 0, 1) - x, clamp((q.y + q.h + py) / v.videoHeight, 0, 1) - y];
+            const o = a => ({ x: a[0], y: a[1], w: a[2], h: a[3] });
+            if (!czB.list.some(a => { const A = o(a), B = o(nb), w = Math.min(A.x + A.w, B.x + B.w) - Math.max(A.x, B.x), h = Math.min(A.y + A.h, B.y + B.h) - Math.max(A.y, B.y); return w > 0 && h > 0 && w * h > .8 * B.w * B.h; })) { czB.list.push(nb); n++; }
+        }
+        toast(n ? `${n} box${n === 1 ? '' : 'es'} added. Check the picture – the AI can miss something.` : 'The AI found nothing new here. Check the picture yourself – it can miss something.', 6000);
+        czEditStart();
+    } catch (e) { toast("⚠ Pro's AI can't look – it needs steamygen Pro's files (steamygen → Pro). Or draw the boxes yourself.", 7000); console.warn('czFind', e); }
+    finally { b.disabled = false; b.textContent = 'Find them (Pro)'; }
+}
+function bindCensor() {
+    const pop = $('#cz-pop'), open = on => { pop.classList.toggle('hidden', !on); $('#cz-more').classList.toggle('open', on); };
+    const toggle = e => { e.preventDefault(); e.stopPropagation(); open(pop.classList.contains('hidden')); };
+    $('#cz-more').onclick = toggle; $('#censor-btn').oncontextmenu = toggle;
+    $('#cz-open').onclick = () => { closeSettings(); setTimeout(() => open(true), 0); };
+    document.addEventListener('pointerdown', e => { if (!pop.classList.contains('hidden') && !e.target.closest('.cz-wrap, #stage, .s-toast, .toast')) open(false); });
+    $$('#cz-pop [data-cz] button').forEach(b => b.onclick = () => { S.censor[b.parentNode.dataset.cz] = b.dataset.v; save(); applyCensor(); });
+    $('#cz-pop [data-setn]').addEventListener('input', () => { [$('#stage'), ...$$('#grid .thumb')].forEach(czSet); czDraw(); });
+    $('#cz-draw').onclick = czEditStart; $('#cz-find').onclick = czFind;
+    $('#cz-clear').onclick = () => { czB.list = []; czSync(); };
+    for (const ev of ['play', 'seeking', 'emptied', 'loadedmetadata']) video().addEventListener(ev, () => { if (czB.edit) { czB.edit = false; document.body.classList.remove('cz-edit'); $('#cz-bar')?.remove(); } czSync(); });
+    for (const ev of ['pause', 'seeked']) video().addEventListener(ev, czSync);
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        if (czB.edit) { e.stopPropagation(); e.preventDefault(); czEditEnd(); } else if (!pop.classList.contains('hidden')) { e.stopPropagation(); open(false); }
+    }, true);
+    // drawing: on the picture = a new box, on a box = move it, its corner = resize, × = remove
+    const el = $('#cz-boxes');
+    for (const ev of ['click', 'dblclick', 'mousedown', 'contextmenu']) el.addEventListener(ev, e => { if (czB.edit) { e.stopPropagation(); e.preventDefault(); } });
+    el.addEventListener('pointerdown', e => {
+        if (!czB.edit || e.button !== 0) return;
+        e.stopPropagation(); e.preventDefault();
+        const r = el.getBoundingClientRect(), at = ev => [clamp((ev.clientX - r.left) / r.width, 0, 1), clamp((ev.clientY - r.top) / r.height, 0, 1)];
+        const box = e.target.closest('i'), [x0, y0] = at(e); let i = box ? +box.dataset.i : -1;
+        if (e.target.tagName === 'U') { czB.list.splice(i, 1); czSync(); return; }
+        const size = e.target.tagName === 'B', from = i >= 0 ? [...czB.list[i]] : null;
+        if (i < 0) { czB.list.push([x0, y0, 0, 0]); i = czB.list.length - 1; }
+        const move = ev => {
+            const [x, y] = at(ev);
+            czB.list[i] = !from ? [Math.min(x0, x), Math.min(y0, y), Math.abs(x - x0), Math.abs(y - y0)]
+                : size ? [from[0], from[1], clamp(from[2] + x - x0, .02, 1 - from[0]), clamp(from[3] + y - y0, .02, 1 - from[1])]
+                : [clamp(from[0] + x - x0, 0, 1 - from[2]), clamp(from[1] + y - y0, 0, 1 - from[3]), from[2], from[3]];
+            czDraw();
+        };
+        const up = () => {
+            removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+            czB.list = czB.list.filter(b => b[2] > .008 && b[3] > .008); czSync();
+        };
+        addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    });
 }
 
 // ------------------------------------------------------------------ 1.4.9 – the sound check before a script is made
@@ -1702,6 +1879,7 @@ async function loadLibrary() {
     try { lib = await invoke('library_list'); } catch (e) { lib = []; fail(e); }
     try { eagleTrees = await invoke('library_eagle_trees') || []; } catch (e) { eagleTrees = []; }
     libLoaded = true;
+    if (!busy) invoke('library_dirs').then(d => { if (d && JSON.stringify(d) !== JSON.stringify(libDirs)) { libDirs = d; renderLibrary(); } }).catch(() => {});
     renderLibrary(); queueThumbs(); fillStatsSoon();
 }
 // (1.3.26, user: "the funscript bar line is not showing here. it is generated with the right sidebar") – the strip under a
@@ -1754,6 +1932,7 @@ async function resync(quiet) {
 }
 function bindFun() {
     bindLibExtras();
+    bindLibX();   // (lib.js: folders, selecting, dragging)
     bindScriptScrub();
     setupAiView();
     setupPbMenus();
@@ -1778,7 +1957,7 @@ function bindFun() {
     bindPlayer();
 }
 // steamylib's own state (this window's storage): view, tile size, extra filters
-let libView = 'grid', libSize = 196, libF = { len: '', int: '', tag: '', folder: '' }, lastRows = [], libTreeOn = true;
+let libView = 'grid', libSize = 196, libF = { len: '', int: '', tag: '', dirs: [] }, lastRows = [], libTreeOn = true;
 // Intensity from the script: average speed while it moves (units per second)
 const INT_LEVELS = [['calm', 'Calm', 100], ['easy', 'Easy', 175], ['medium', 'Medium', 250], ['fast', 'Fast', 325], ['wild', 'Wild', Infinity]];
 function intLevel(r) {
@@ -1790,11 +1969,14 @@ const LENGTHS = [['short', 'Under 5 min', d => d < 300], ['medium', '5 – 20 mi
 const tagsOf = r => (r.tags || '').split(',').filter(Boolean);
 /** 1.4.4 – what a funscript says about itself (title, creator, tags, performers …) – from the library row, parsed once */
 const scriptMetaOf = r => { if (r._meta === undefined) { try { r._meta = r.script_meta ? JSON.parse(r.script_meta) : {}; } catch (_) { r._meta = {}; } } return r._meta; };
+/** its script was saved from steamyedit: steamytoy wrote it, so steamylib's right-click menu can delete it. (1.5.2 marked
+ *  these EDITED; 1.5.7 took the mark out – user: "it just very confusing what is edited") */
+const isEdited = r => !!r.script_path && !r.auto && !!scriptMetaOf(r).edited;
 const metaText = r => { const m = scriptMetaOf(r); return [m.title, m.creator, ...(m.tags || []), ...(m.performers || [])].filter(Boolean).join(' ').toLowerCase(); };
 const allTags = () => [...new Set(lib.flatMap(tagsOf))].sort((a, b) => a.localeCompare(b));
 function libFiltered() {
     const q = $('#lib-q').value.trim().toLowerCase(), kind = $('#lib-kind').value;
-    const inFolder = r => !libF.folder || (libTree.members.get(libF.folder)?.has(r.id) ?? false);
+    const inFolder = r => !libF.dirs.length || libF.dirs.some(k => libTree.members.get(k)?.has(r.id));
     const len = LENGTHS.find(l => l[0] === libF.len);
     return lib.filter(r => (kind === 'hidden' ? r.hidden : !r.hidden)
         && (!q || r.name.toLowerCase().includes(q) || tagsOf(r).some(t => t.toLowerCase().includes(q)) || metaText(r).includes(q)) && inFolder(r)
@@ -1819,11 +2001,11 @@ function renderLibrary() {
     renderSortDir(sort);
     $('#lib-count').textContent = lib.filter(r => !r.hidden).length;
     const grid = $('#grid'), empty = $('#lib-empty');
-    grid.classList.toggle('list', libView === 'list');
+    grid.classList.toggle('list', libView === 'list'); grid.classList.toggle('one', oneClick());
     grid.style.setProperty('--tile', libSize + 'px');
     // favorites get their own section on top; the rest follows below (nothing shows twice).
     // "Continue watching" (if switched on) is a shortcut row above them, only while nothing is filtered.
-    const plain = !$('#lib-q').value.trim() && !$('#lib-kind').value && !libF.len && !libF.int && !libF.tag && !libF.folder;
+    const plain = !$('#lib-q').value.trim() && !$('#lib-kind').value && !libF.len && !libF.int && !libF.tag && !libF.dirs.length;
     const cw = S.library.continue_watching && plain ? lib.filter(halfWatched).sort((a, b) => b.last_played - a.last_played).slice(0, libView === 'list' ? 5 : 8) : [];
     const favs = rows.filter(r => r.fav), rest = rows.filter(r => !r.fav);
     const head = libView === 'list' ? `<div class="listhead"><span></span>${[['name', 'Name'], ['', 'Script'], ['intensity', 'Intensity'], ['duration', 'Length'], ['plays', 'Played'], ['last', 'Last played']]
@@ -1833,15 +2015,7 @@ function renderLibrary() {
     grid.innerHTML = section(`${icon('i-play')}Continue watching`, cw, 'cw', true)
         + section(`${icon('i-star')}Favorites`, favs, 'favs') + section(favs.length || cw.length ? 'All videos' : '', rest, 'rest');
     $$('#grid .tile').forEach(t => {
-        const row = () => lib.find(r => r.id === +t.dataset.id);
-        t.onclick = () => { if (performance.now() - libResortAt < 600) return; openVideo({ id: +t.dataset.id, resume: t.dataset.resume === '1' }); };
-        t.querySelector('.fav').onclick = e => { e.stopPropagation(); toggleFav(row()); };
-        t.querySelector('.more').onclick = e => { e.stopPropagation(); openTileMenu(row(), e.currentTarget); };
-        t.addEventListener('contextmenu', e => { e.preventDefault(); openTileMenu(row(), t, e); });
-        $$('.tg b', t).forEach(b => b.onclick = e => { e.stopPropagation(); libF.tag = b.textContent; saveLibView(); renderLibrary(); });
-        t.addEventListener('mouseenter', () => startPreview(t));
-        t.addEventListener('mouseleave', () => stopPreview(t));
-        t.addEventListener('pointerdown', e => lqDragStart(e, t));
+        bindTile(t);   // (lib.js)
     });
     $$('#grid .listhead [data-sort]').forEach(s => s.onclick = () => {
         if ($('#lib-sort').value === s.dataset.sort) libReverse = !libReverse;
@@ -1849,7 +2023,8 @@ function renderLibrary() {
         saveSort(); renderLibrary();
     });
     renderLibraryRest(rows, empty);
-    if (S.censor?.on) $$('#grid .thumb').forEach(t => censorRO.observe(t));
+    libSelKeep();
+    if (S.censor?.on) $$('#grid .thumb').forEach(t => { czSet(t); censorRO.observe(t); });
 }
 // What drives the toy for this video – shown on the picture, the first thing you see
 const CAPSULE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9.5" y="4" width="5" height="16" rx="2.5" fill="currentColor"/><path d="M6.5 8.5c-1.2 2.2-1.2 4.8 0 7M17.5 8.5c1.2 2.2 1.2 4.8 0 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
@@ -1871,7 +2046,7 @@ function scriptBadge(look) {
     return `<span class="sk-ic">${CAPSULE_SVG}</span>${look.pro ? '<span class="sk-n">steamy<b>pro</b>script</span>' : '<span class="sk-n">steamyscript</span>'}`;
 }
 function scriptMark(r) {
-    if (!r.script_path) return '<span class="mark none" title="No funscript yet – open it and steamytoy offers to make a steamyscript">No script</span>';
+    if (!r.script_path) return '<span class="mark none">No script</span>';
     if (r.auto) {
         const have = (r.autos || '').split(',').filter(Boolean), want = wantedKind();
         const old = have.includes('any');
@@ -1884,8 +2059,9 @@ function scriptMark(r) {
         const lk = scriptLook((r.auto_paths || '').split('|')[0]);
         return `<span class="mark auto${lk.pro ? ' pro' : ''}" title="${lk.pro ? 'steamyproscript' : 'steamyscript'} – made by steamytoy. ${says}${fits}">${scriptBadge(lk)}<span class="ak">${ic('vibrate')}${ic('stroke')}</span></span>`;
     }
-    if (hasSteamy(r)) { const lk = scriptLook((r.auto_paths || '').split('|')[0]); return `<span class="mark real" title="Has its own funscript and a ${lk.pro ? 'steamyproscript' : 'steamyscript'} – open it to choose which one plays">${icon('i-wave')}Funscript<span class="also${lk.pro ? ' pro' : ''}">+ <span class="sk-ic">${CAPSULE_SVG}</span></span></span>`; }
-    return `<span class="mark real" title="Has its own funscript">${icon('i-wave')}Funscript</span>`;
+    const word = `${icon('i-wave')}Funscript`;
+    if (hasSteamy(r)) { const lk = scriptLook((r.auto_paths || '').split('|')[0]); return `<span class="mark real">${word}<span class="also${lk.pro ? ' pro' : ''}">+ <span class="sk-ic">${CAPSULE_SVG}</span></span></span>`; }
+    return `<span class="mark real">${word}</span>`;
 }
 // Intensity as five little bars (+ the word): calm … wild
 function intMeter(r, word) {
@@ -1900,7 +2076,7 @@ function stripHtml(r) {
         const a = (parseInt(c, 16) / 15).toFixed(2);
         return `rgba(255,61,242,${a}) ${(i / n * 100).toFixed(2)}% ${((i + 1) / n * 100).toFixed(2)}%`;
     });
-    return `<div class="strip" title="The script along the video – brighter = faster" style="background:linear-gradient(90deg,${stops.join(',')})"></div>`;
+    return `<div class="strip" style="background:linear-gradient(90deg,${stops.join(',')})"></div>`;
 }
 function tileHtml(r, resume) {
         const prog = r.duration > 0 && r.last_pos > 0 ? Math.min(100, r.last_pos / r.duration * 100) : 0;
@@ -1908,102 +2084,17 @@ function tileHtml(r, resume) {
         const meta = resume ? `Continue at ${fmt(r.last_pos)}` : r.plays ? r.plays + '× played' : 'new';
         return `<button class="tile${r.hidden ? ' ishidden' : ''}" data-id="${r.id}"${resume ? ' data-resume="1"' : ''} ${S.censor?.on && S.censor?.names ? '' : `aria-label="${esc(r.name)}"`}><div class="thumb">${r.thumb_path ? `<img class="th-bg" loading="lazy" src="${fileSrc(r.thumb_path)}" alt=""><img class="th" loading="lazy" src="${fileSrc(r.thumb_path)}" alt="">` : ''}
             <span class="fav ${r.fav ? 'on' : ''}" role="button" aria-label="Favorite" title="${r.fav ? 'Remove from favorites' : 'Add to favorites'}">${icon('i-star')}</span>
-            <span class="more" role="button" aria-label="More" title="Play next, queue, tags, hide">${icon('i-more')}</span>
+            <span class="more" role="button" aria-label="More">${icon('i-more')}</span>
+            <span class="go" role="button" aria-label="Play">${icon('i-play')}</span>
             ${scriptMark(r)}
             ${r.duration ? `<span class="dur">${fmt(r.duration)}</span>` : ''}${prog ? `<i class="bar2" style="width:${prog}%"></i>` : ''}</div>
             ${r.script_path ? stripHtml(r) : '<div class="strip none"></div>'}
             <span class="t">${esc(r.name)}</span>
             <span class="m">${meta}${intMeter(r)}</span>
-            ${tags.length ? `<span class="tg">${tags.map(t => `<b title="Show only “${esc(t)}”">${esc(t)}</b>`).join('')}</span>` : ''}
+            ${tags.length ? `<span class="tg">${tags.map(t => `<b>${esc(t)}</b>`).join('')}</span>` : ''}
             <span class="c c-script">${scriptMark(r)}</span><span class="c c-int">${intMeter(r, true)}</span>
             <span class="c c-len">${r.duration ? fmt(r.duration) : '–'}</span><span class="c c-plays">${resume ? 'at ' + fmt(r.last_pos) :r.plays ? r.plays + '×' : 'new'}</span>
             <span class="c c-last">${r.last_played ? ago(r.last_played) : '–'}</span></button>`;
-}
-
-// ---- steamylib folder tree: your folders with their subfolders; an Eagle library shows Eagle's own folders
-let eagleTrees = [], libTree = { roots: [], members: new Map() };
-let treeClosed = new Set(JSON.parse(localStorage.getItem('st-libtree-closed') || '[]'));
-const normP = p => String(p || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
-const lastPart = p => String(p).replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
-function buildLibTree() {
-    const members = new Map();            // node key → Set of video ids (the node and everything below it)
-    const add = (k, id) => { let s = members.get(k); if (!s) members.set(k, s = new Set()); s.add(id); };
-    const roots = [];
-    const vis = lib.filter(r => !r.hidden || $('#lib-kind').value === 'hidden');
-    for (const root of S.library.folders || []) {
-        const nr = normP(root), eagle = /\.library$/i.test(root);
-        const rk = 'r:' + nr;
-        const node = { key: rk, name: eagle ? lastPart(root).replace(/\.library$/i, '') : lastPart(root), eagle, root: true, children: [] };
-        roots.push(node);
-        const inRoot = vis.filter(r => normP(r.video_path).startsWith(nr + '\\'));
-        inRoot.forEach(r => add(rk, r.id));
-        if (eagle) {
-            // Eagle's folders: names and nesting from the library's index, membership from each video's folder ids
-            const tree = eagleTrees.find(t => normP(t.path) === nr)?.folders || [];
-            const parent = new Map(), byId = new Map();
-            const walk = (fs, into, up) => fs.forEach(f => {
-                const n = { key: `e:${nr}|${f.id}`, name: f.name, children: [] };
-                into.push(n); byId.set(f.id, n); parent.set(f.id, up);
-                walk(f.children || [], n.children, f.id);
-            });
-            walk(tree, node.children, null);
-            let loose = false;
-            for (const r of inRoot) {
-                const ids = (r.folders || '').split(',').filter(id => byId.has(id));
-                if (!ids.length) { loose = true; add(`e:${nr}|-`, r.id); continue; }
-                for (let id of ids) { while (id) { add(`e:${nr}|${id}`, r.id); id = parent.get(id); } }
-            }
-            if (loose) node.children.push({ key: `e:${nr}|-`, name: 'Not in an Eagle folder', children: [], loose: true });
-        } else {
-            // normal folders: built from where the videos are
-            const byRel = new Map();
-            for (const r of inRoot) {
-                const dir = r.video_path.replace(/\//g, '\\').slice(root.replace(/[\\/]+$/, '').length + 1).split('\\').slice(0, -1);
-                let rel = '', into = node.children;
-                for (const part of dir) {
-                    rel = rel ? rel + '\\' + part : part;
-                    const k = `d:${nr}|${rel.toLowerCase()}`;
-                    let n = byRel.get(k);
-                    if (!n) { n = { key: k, name: part, children: [] }; byRel.set(k, n); into.push(n); }
-                    add(k, r.id);
-                    into = n.children;
-                }
-            }
-            const sortRec = ns => { ns.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })); ns.forEach(n => sortRec(n.children)); };
-            sortRec(node.children);
-        }
-    }
-    // drop empty Eagle folders from the picture (they'd only show 0)
-    const prune = ns => ns.filter(n => { n.children = prune(n.children); return n.root || (members.get(n.key)?.size || 0) > 0; });
-    libTree = { roots: prune(roots), members };
-    if (libLoaded && lib.length && libF.folder && !members.has(libF.folder)) libF.folder = '';
-}
-function renderLibTree() {
-    const el = $('#lib-tree');
-    $('#v-lib').classList.toggle('notree', !libTreeOn);
-    $('#lib-treebtn').classList.toggle('on', libTreeOn);
-    if (!libTreeOn) return;
-    const all = lib.filter(r => !r.hidden || $('#lib-kind').value === 'hidden').length;
-    const row = (n, depth) => {
-        const cnt = libTree.members.get(n.key)?.size || 0, kids = n.children.length, open = kids && !treeClosed.has(n.key);
-        return `<li><div class="tn${libF.folder === n.key ? ' on' : ''}${n.loose ? ' loose' : ''}" data-k="${esc(n.key)}" style="--d:${depth}">
-            <span class="car${kids ? (open ? ' open' : '') : ' none'}" data-t="${esc(n.key)}"></span>
-            ${n.root ? (n.eagle ? '<span class="eg" title="Eagle library – shows Eagle\'s own folders">E</span>' : icon('i-folder')) : ''}
-            <span class="nm" title="${esc(n.name)}">${esc(n.name)}</span><span class="ct">${cnt}</span></div>
-            ${open ? `<ul>${n.children.map(c => row(c, depth + 1)).join('')}</ul>` : ''}</li>`;
-    };
-    el.innerHTML = `<div class="tn all${!libF.folder ? ' on' : ''}" data-k="" style="--d:0"><span class="car none"></span><span class="nm">All videos</span><span class="ct">${all}</span></div>
-        <ul>${libTree.roots.map(n => row(n, 0)).join('')}</ul>
-        ${libTree.roots.length ? '' : '<div class="hint">Add your video folders in Settings → Library.</div>'}`;
-    $$('.tn', el).forEach(t => t.onclick = e => {
-        if (e.target.dataset.t) {
-            const k = e.target.dataset.t;
-            treeClosed.has(k) ? treeClosed.delete(k) : treeClosed.add(k);
-            try { localStorage.setItem('st-libtree-closed', JSON.stringify([...treeClosed])); } catch (x) {}
-            renderLibTree(); return;
-        }
-        libF.folder = t.dataset.k; saveLibView(); renderLibrary();
-    });
 }
 
 // ---- steamylib extras: filters popover, tile menu, view, queue, surprise me
@@ -2022,7 +2113,7 @@ async function scriptCheck() {
             : '<span class="ok-t">✓</span> Nothing found – every funscript fits its video.';
         $('#scheck-list').innerHTML = SCHECK_GROUPS.map(([k, title]) => {
             const g = items.filter(x => x.kind === k); if (!g.length) return '';
-            return `<div class="scheck-group">${title} · ${g.length}</div>` + g.map(x => `<div class="scheck-item"><b>${sc(k, esc(x.name))}</b><button class="s-btn" data-open="${x.id}">Open</button><span>${esc(x.detail)}</span></div>`).join('');
+            return `<div class="scheck-group">${title} · ${g.length}</div>` + g.map(x => `<div class="scheck-item"><b>${sc(k, esc(x.name))}</b><button class="s-btn" data-open="${x.id}">Open</button><span>${esc(x.detail).replace(/(script of: )(.*)( – a copy)/, (_, a, n, z) => a + sc(k, n) + z)}</span></div>`).join('');
         }).join('');
         $$('#scheck-list [data-open]').forEach(b => b.onclick = () => { $('#scheck').classList.remove('on'); openVideo({ id: +b.dataset.open }); });
     } catch (e) { $('#scheck-t').textContent = String(e?.message || e); }
@@ -2047,59 +2138,13 @@ function renderLibFilters() {
 let delTarget = null;
 function askDeleteAuto(t) {
     delTarget = t;
-    $('#del-ask-h').textContent = `Delete this ${scriptLook(t.path).pro ? 'steamyproscript' : 'steamyscript'}?`;
+    $('#del-ask-h').textContent = `Delete this ${t.edited ? 'funscript' : scriptLook(t.path).pro ? 'steamyproscript' : 'steamyscript'}?`;
+    $('#del-ask-k').textContent = t.edited ? `Only the script goes, the video stays.${t.auto ? ' Its steamyscript plays then.' : ''}` : 'The video and its own funscript stay. You can make a new steamyscript any time.';
     const inEagle = /\.info[\\/][^\\/]+$/i.test(t.path);
-    $('#del-ask-t').innerHTML = `<b>${esc(t.path.split(/[\\/]/).pop())}</b> will be removed. ` + (inEagle
+    $('#del-ask-t').innerHTML = `<b>${czHas('names') ? 'The script' : esc(t.path.split(/[\\/]/).pop())}</b> will be removed. ` + (inEagle
         ? 'It goes to <b>Eagle’s trash</b> – restore it there if you change your mind (Eagle has to be open).'
         : 'It moves to steamytoy’s <b>deleted steamyscripts</b> folder – you can get it back from there.');
     $('#del-ask').classList.add('on');
-}
-function openTileMenu(r, anchor, ev) {
-    if (!r) return;
-    const m = $('#tilemenu');
-    const inQ = queue.includes(r.id);
-    m.innerHTML = `<button data-a="play">${icon('i-play')}Play</button>
-        ${halfWatched(r) ? `<button data-a="resume">${icon('i-play')}Continue at ${fmt(r.last_pos)}</button>` : ''}
-        <button data-a="next">${icon('i-queue')}Play next</button>
-        <button data-a="queue">${icon('i-plus')}${inQ ? 'Already in the queue' : 'Add to the queue'}</button>
-        <button data-a="tags">${icon('i-tag')}Tags…</button>
-        <button data-a="hide">${icon(r.hidden ? 'i-eye' : 'i-eyeoff')}${r.hidden ? 'Show in the library again' : 'Hide from the library'}</button>
-        <button data-a="upscale">${icon('i-plus')}Add to steamy4k</button>
-        <button data-a="lq">${icon('i-wave')}Make steamyscripts – into the queue</button>`;
-    // its steamyscripts: delete one right here (asks first, like in its card)
-    const autos = (r.auto_paths || '').split('|').filter(Boolean);
-    if (autos.length) m.innerHTML += '<i class="tm-sep"></i>' + autos.map((pth, i) => {
-        const lk = scriptLook(pth), nm = pth.split(/[\\/]/).pop().toLowerCase();
-        const toy = /(^| )stroke( |\.)/.test(nm) ? 'stroke' : /(^| )vibe( |\.)/.test(nm) ? 'vibe' : '';
-        const what = autos.length > 1 && toy ? ` <span class="tm-k">${toy}</span>` : '';
-        return `<button class="tm-del" data-a="del" data-i="${i}">${icon('i-trash')}<span>Delete ${lk.pro ? 'steamyproscript' : 'steamyscript'}${what}…</span></button>`;
-    }).join('');
-    closePops(m);
-    m.classList.remove('hidden');
-    const b = ev ? { left: ev.clientX, bottom: ev.clientY } : anchor.getBoundingClientRect();
-    m.style.left = Math.min(b.left, innerWidth - m.offsetWidth - 8) + 'px';
-    m.style.top = Math.min(b.bottom + 4, innerHeight - m.offsetHeight - 8) + 'px';
-    $$('button', m).forEach(x => x.onclick = () => tileAction(r, x.dataset.a, autos[+x.dataset.i]));
-}
-async function tileAction(r, a, path) {
-    const m = $('#tilemenu');
-    if (a === 'tags') { tagEditor(r); return; }
-    m.classList.add('hidden');
-    if (a === 'del' && path) askDeleteAuto({ key: r.key, id: r.id, path });
-    if (a === 'play') openVideo({ id: r.id });
-    if (a === 'upscale') { k4Add(r); show('k4'); }
-    if (a === 'lq') { lqToggle(true); lqAdd(r); }
-    if (a === 'resume') openVideo({ id: r.id, resume: true });
-    if (a === 'next') { queue = [r.id, ...queue.filter(x => x !== r.id)]; saveQueue(); toast(`Plays next: ${r.name}`); }
-    if (a === 'queue' && !queue.includes(r.id)) { queue.push(r.id); saveQueue(); toast(`Added to the queue (${queue.length})`); }
-    if (a === 'hide') {
-        try {
-            await invoke('set_hidden', { key: r.key, on: !r.hidden });
-            lib.filter(x => x.key === r.key).forEach(x => x.hidden = !r.hidden);
-            toast(r.hidden ? `Hidden: ${r.name} – the filter “Hidden” shows it again` : `${r.name} is back in the library`, 4000);
-            renderLibrary();
-        } catch (e) { fail(e); }
-    }
 }
 // ---- 1.3.20 – steamy4k (user: "converting a 720p video into much better res as part of an optional button" → tested
 // three Real-ESRGAN models → "go for x2plus" → "maybe steamy4k? … everything above 4k just takes too long" → "Let's build
@@ -2127,7 +2172,7 @@ function k4Add(r) {
     const scripts = [...(r.script_path && !r.auto ? [r.script_path] : []), ...(r.auto_paths || '').split('|').filter(Boolean)];
     k4Q.push({ id: r.id, key: r.key, name: r.name, path: r.video_path, eagle: r.source === 'eagle', scripts, opts: { ...k4Opts() }, state: 'waiting', pct: 0, info: null });
     k4Sel = k4Q.length - 1; k4Save(); k4Info(k4Q[k4Sel]); k4Render();
-    toast(`steamy4k: ${r.name} is in the queue`);
+    toast(`steamy4k: ${czName(r.name)} is in the queue`);
 }
 async function k4Info(q) {
     try { q.info = await invoke('upscale_info', { path: q.path, opts: q.opts }); if (q.info?.why_not && q.state === 'waiting') q.state = 'skip'; else if (q.state === 'skip') q.state = 'waiting'; }
@@ -2139,7 +2184,7 @@ function k4Render() {
     $('#k4-n').textContent = k4Q.length ? `${k4Q.length} video${k4Q.length > 1 ? 's' : ''}` : '';
     list.innerHTML = k4Q.map((q, i) => {
         const inf = q.info || {}, sz = inf.w ? `<b>${Math.min(inf.w, inf.h)}p → ${Math.min(inf.out_w, inf.out_h) >= 2160 ? '4K' : Math.min(inf.out_w, inf.out_h) + 'p'}</b> · ${K4_LOOK[q.opts.look]}` : '…';
-        const st = q.state === 'done' ? `<span class="st ok">✓ done<br><button class="pl" data-play="${i}" title="Plays the upscaled copy here">▶ Play the copy</button></span>` : q.state === 'running' ? `<span class="st run">${Math.round(q.pct || 0)} %${q.left ? `<br>${k4Dur(q.left)} left` : ''}</span>`
+        const st = q.state === 'done' ? `<span class="st ok">✓ done<br><button class="pl" data-play="${i}">▶ Play the copy</button></span>` : q.state === 'running' ? `<span class="st run">${Math.round(q.pct || 0)} %${q.left ? `<br>${k4Dur(q.left)} left` : ''}</span>`
             : q.state === 'error' ? `<span class="st err">didn't work</span>` : q.state === 'skip' ? `<span class="st">skipped</span>` : `<span class="st">waiting${k4Secs(q) ? `<br>~${k4Dur(k4Secs(q))}` : ''}</span>`;
         const note = q.state === 'skip' || q.state === 'error' ? `<span class="w">${esc(q.err || inf.why_not || '')}</span>` : `${sz}${inf.dur ? ` · ${fmt(inf.dur)}` : ''}`;
         return `<div class="k4-r${i === k4Sel ? ' sel' : ''}" data-i="${i}"><span class="nm">${esc(q.name)}</span>${st.replace('</span>', `${q.state !== 'running' ? `<button class="x" data-x="${i}" title="Out of the queue">✕</button>` : ''}</span>`)}<span class="mt">${note}</span><span class="bar"><i style="width:${q.state === 'done' ? 100 : q.pct || 0}%"></i></span></div>`;
@@ -2294,7 +2339,7 @@ async function k4Start() {
                 const i = q.info, secs = (Date.now() - q.t0) / 1000, frames = i.dur * (i.fps || 30);
                 if (secs > 5 && frames) { const sp = k4Speed(); sp[q.opts.look] = frames / secs * (i.w * i.h / 921600) * (i.passes === 2 ? 5 : 1); localStorage.setItem('st-k4-speed', JSON.stringify(sp)); }
                 if ($('#k4-hide').classList.contains('s-on') && q.key) { invoke('set_hidden', { key: q.key, on: true }).then(() => { lib.filter(x => x.key === q.key).forEach(x => x.hidden = true); }).catch(() => {}); }
-                toast(`steamy4k: ${q.name} done${q.inEagle ? ' – in Eagle' : ''} · steamylib finds it after the next resync`, 5000);
+                toast(`steamy4k: ${czName(q.name)} done${q.inEagle ? ' – in Eagle' : ''} · steamylib finds it after the next resync`, 5000);
             } else if (r.state === 'stopped') { q.state = 'waiting'; q.pct = 0; break; }
             else { q.state = 'error'; q.err = r.error || 'unknown'; }
         } catch (e) { q.state = 'error'; q.err = String(e); }
@@ -2350,36 +2395,6 @@ function bindK4() {
     k4Q.filter(q => !q.info).forEach(k4Info);
 }
 
-function tagEditor(r) {
-    const m = $('#tilemenu');
-    let tags = tagsOf(r);
-    const draw = () => {
-        const other = allTags().filter(t => !tags.includes(t));
-        m.innerHTML = `<div class="tagedit"><span class="s-label">Tags for this video</span>
-            <div class="chips">${tags.map(t => `<button class="on" data-t="${esc(t)}" title="Remove">${esc(t)} ✕</button>`).join('') || '<span class="hint">No tags yet</span>'}</div>
-            <input class="s-input" id="tag-in" placeholder="New tag – Enter adds it" maxlength="40" spellcheck="false">
-            ${other.length ? `<span class="s-label">Your other tags</span><div class="chips">${other.map(t => `<button data-add="${esc(t)}">+ ${esc(t)}</button>`).join('')}</div>` : ''}
-            <div class="row"><div class="grow"></div><button class="s-btn s-btn-primary" id="tag-ok">Done</button></div></div>`;
-        $$('[data-t]', m).forEach(b => b.onclick = () => { tags = tags.filter(t => t !== b.dataset.t); draw(); });
-        $$('[data-add]', m).forEach(b => b.onclick = () => { tags.push(b.dataset.add); draw(); });
-        const inp = $('#tag-in');
-        inp.onkeydown = e => {
-            if (e.key === 'Enter' && inp.value.trim()) { e.preventDefault(); tags.push(inp.value.trim()); draw(); $('#tag-in').focus(); }
-            if (e.key === 'Escape') m.classList.add('hidden');
-        };
-        $('#tag-ok').onclick = async () => {
-            if (inp.value.trim()) tags.push(inp.value.trim());
-            try {
-                const saved = await invoke('set_tags', { key: r.key, tags });
-                lib.filter(x => x.key === r.key).forEach(x => x.tags = saved ?? tags.join(','));
-                m.classList.add('hidden');
-                renderLibrary();
-            } catch (e) { fail(e); }
-        };
-        inp.focus();
-    };
-    draw();
-}
 // Queue: videos that play one after another (kept in this window's storage)
 let queue = [];
 function saveQueue() {
@@ -2394,7 +2409,7 @@ function renderQueue() {
     box.innerHTML = `<div class="qhead"><span class="s-label">Up next</span><div class="grow"></div>
             <button class="s-btn s-btn-ghost" id="q-shuf" ${rows.length < 2 ? 'disabled' : ''}>${icon('i-shuffle')}Shuffle</button>
             <button class="s-btn s-btn-ghost" id="q-clear" ${rows.length ? '' : 'disabled'}>Clear</button></div>
-        ${rows.length ? `<ol>${rows.map((r, i) => `<li><span>${esc(r.name)}</span><button data-i="${i}" aria-label="Remove" title="Remove">${icon('i-x')}</button></li>`).join('')}</ol>`
+        ${rows.length ? `<ol>${rows.map((r, i) => `<li><span>${esc(r.name)}</span><button data-i="${i}" aria-label="Remove">${icon('i-x')}</button></li>`).join('')}</ol>`
             : '<div class="hint">Nothing queued. In steamylib, right-click a video (or its ⋯ button) → Play next / Add to the queue. When a video ends, the next one starts.</div>'}
         <button class="s-btn" id="q-add" ${lastRows.length ? '' : 'disabled'}>${icon('i-plus')}Add everything steamylib shows (${lastRows.length})</button>`;
     $('#q-shuf').onclick = () => { for (let i = queue.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [queue[i], queue[k]] = [queue[k], queue[i]]; } saveQueue(); };
@@ -2424,7 +2439,7 @@ function bindLibExtras() {
         const v = JSON.parse(localStorage.getItem('st-libview') || '{}');
         if (v.view === 'list') libView = 'list';
         if (v.size >= 140 && v.size <= 320) libSize = v.size;
-        if (v.f) libF = { len: v.f.len || '', int: v.f.int || '', tag: v.f.tag || '', folder: v.f.folder || '' };
+        if (v.f) libF = { len: v.f.len || '', int: v.f.int || '', tag: v.f.tag || '', dirs: Array.isArray(v.f.dirs) ? v.f.dirs : v.f.folder ? [v.f.folder] : [] };
         if (v.tree === false) libTreeOn = false;
         if (v.kind && [...$('#lib-kind').options].some(o => o.value === v.kind)) $('#lib-kind').value = v.kind;
         if (typeof v.src === 'string') libSrc = v.src;
@@ -2461,7 +2476,8 @@ function saveSort() { try { localStorage.setItem('st-libsort', JSON.stringify({ 
 function renderLibraryRest(rows, empty) {
     empty.classList.toggle('hidden', rows.length > 0);
     if (!rows.length) {
-        empty.innerHTML = lib.length ? '<div>Nothing matches these filters.</div>'
+        empty.innerHTML = libF.dirs.length && libF.dirs.every(k => !libTree.members.get(k)?.size) ? `<div class="s-title-sm">This folder is empty</div><div>Drag videos onto it: from another folder here, or from Explorer.</div>`
+            : lib.length ? '<div>Nothing matches these filters.</div>'
             : busy ? `<div class="s-title-sm">Syncing your library…</div><div>Your videos show up here as they are found.</div>`
             : `<div class="s-title-sm">No videos yet</div><div>Add the folders with your videos. steamytoy shows every video that has a funscript with the same name – and can make one for the others.</div>
                <div class="row"><button class="s-btn" id="e-resync">${icon('i-refresh')}Resync library</button><button class="s-btn" id="e-folder">${icon('i-plus')}Add folder</button></div>`;
@@ -2471,7 +2487,7 @@ function renderLibraryRest(rows, empty) {
     const autoN = lib.filter(r => r.auto).length;
     const noneN = lib.filter(r => !r.script_path).length;
     $('#lib-foot').innerHTML = `<span>${lib.length} videos · ${lib.length - autoN - noneN} real scripts, ${autoN} auto${noneN ? `, ${noneN} without a script` : ''}</span>
-        <span>${S.library.folders.length === 1 ? 'Folder: ' + esc(S.library.folders[0]) : S.library.folders.length + ' folders'}</span>
+        <span>${S.library.folders.length === 1 ? `Folder: <span class="cz-f">${esc(S.library.folders[0])}</span>` : S.library.folders.length + ' folders'}</span>
         ${libSummary && libSummary.orphans ? `<span>${libSummary.orphans} scripts without a video → Settings · Library</span>` : ''}`;
     $('#lib-synced').textContent = S.library.last_sync ? `synced ${ago(S.library.last_sync)}` : '';
 }
@@ -2854,7 +2870,7 @@ async function openVideo(arg) {
         cur.playing = o.playing || ''; cur.alts = o.alts || [];   // (1.3.18) the quick swap
         cur.bandDb = savedBands(o.auto);
         cur.dirty = false;
-        auFlow = null; auStatus('');                       // nothing left over from the last video
+        setFlow(null); auStatus('');                       // nothing left over from the last video
         renderAuto(); renderScriptInfo(); foldAutoFor(cur);
         loadSongMap(cur);
         // a funscript with long silent parts, and filling them is switched on: fill them (once the length is known)
@@ -3047,7 +3063,7 @@ function drawLeadLane(g, p, leads, X, w, dpr, from, to) {
         if (x1 <= 0 || x0 >= w) continue;
         g.fillStyle = mx.k === 'g' ? (() => { const gr = g.createLinearGradient(x0, 0, x1, 0); gr.addColorStop(0, 'rgba(255,61,242,.32)'); gr.addColorStop(1, 'rgba(255,181,71,.32)'); return gr; })() : `rgba(${mx.col.join(',')},.28)`;
         g.fillRect(x0, 2 * dpr, x1 - x0 - dpr, 13 * dpr);
-        if (x1 - x0 > 56 * dpr) { g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText(`${mx.k === 'x' ? mx.label : mx.ic} ${leadName(p, a, b, k)}`, x0 + 5 * dpr, 12 * dpr); }
+        if (x1 - x0 > 56 * dpr) { g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText(`${mx.k === 'x' ? mx.label : mx.ic} ${czHas('ai') ? (k === 'm' ? 'the music' : 'the bodies') : leadName(p, a, b, k)}`, x0 + 5 * dpr, 12 * dpr); }
     }
     if (p?.ai_seen?.length) drawStoryLane(g, { scenes: [], reveals: grindStory(p).reveals, turns: [] }, X, w, dpr, from, to);
 }
@@ -3241,6 +3257,7 @@ function drawClipLane(g, p, X, w, dpr, from, to) {
 }
 /** the story lane on top of the script view: scene blocks, reveal pins, turn marks */
 function drawStoryLane(g, st, X, w, dpr, from, to) {
+    if (czHas('ai')) return;   // (its icons say what's shown)
     g.font = `600 ${9.5 * dpr}px Inter, Segoe UI, sans-serif`;
     for (const sc of st.scenes) {
         const x0 = Math.max(0, X(sc.a * 1000)), x1 = Math.min(w, X(sc.b * 1000));
@@ -3755,12 +3772,12 @@ function setupPbMenus() {
     if ($('#pb-menu')) return;
     const m = document.createElement('div'); m.id = 'pb-menu'; m.className = 'sv-menu pb-menu hidden'; document.body.appendChild(m);
     for (const ev of ['pointerdown', 'wheel', 'click']) m.addEventListener(ev, e => e.stopPropagation());
-    const TIP = { reveal: 'The script view – its layers, how strong, the background', 'sv-wave': 'The sound – the bass, everything, how strong', 'ai-view-bar': 'AI view – how strong, labels, which body parts' };
+    const TIP = { reveal: 'What the script view shows', 'sv-wave': 'How the sound looks', 'ai-view-bar': 'What the AI view shows' };
     for (const id of ['reveal', 'sv-wave', 'ai-view-bar']) {
         const b = $('#' + id); if (!b || b.closest('.pb-split')) continue;
         const wrap = document.createElement('span'); wrap.className = 'pb-split' + (b.classList.contains('hidden') ? ' hidden' : '');
         b.before(wrap); wrap.appendChild(b);
-        const c = document.createElement('button'); c.className = 'pb-more'; c.dataset.for = id; c.title = TIP[id] + ' (right-click works too)';
+        const c = document.createElement('button'); c.className = 'pb-more'; c.dataset.for = id; c.title = TIP[id];
         c.innerHTML = '<svg viewBox="0 0 10 6" width="9" height="6"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
         wrap.appendChild(c);
         c.addEventListener('pointerdown', e => e.stopPropagation());
@@ -4244,6 +4261,25 @@ async function decodeInWindow(path, progress) {
 // what steamytoy is doing for the steamyscript: with a progress (prog 0…1) the big "busy" panel shows – with
 // the steps of the whole job (auFlow) ticked off – and a badge on the video; without, the result line
 let auFlow = null, stageBusyT = null;
+function setFlow(f) { auFlow = f; playLock(); }
+/** 1.5.5 (user: "Why can i already press play when the script is still being created?") – while it's made there's nothing
+ *  that looks like play: no mark in the middle, the play buttons are grey, and a press only says why */
+const PLAY_NO = 'The script is still being made. The video plays once it’s ready.';
+let playNoT = 0;
+function playNo() { if (!makingNow()) return false; if (Date.now() - playNoT > 1500) { playNoT = Date.now(); toast(PLAY_NO); } return true; }
+function playLock() {
+    const on = makingNow();
+    document.body.classList.toggle('play-no', on);
+    for (const id of ['#pl-play', '#ed-play']) { const b = $(id); if (!b) continue; b.setAttribute('aria-disabled', on); if (on) b.dataset.tip = PLAY_NO; else delete b.dataset.tip; }
+    auSaved();
+}
+/** the card's corner: being made… / saving… / ✓ saved for this video */
+function auSaved() {
+    if (!cur?.auto) return;
+    const dirty = !!cur.dirty || !cur.autoPath;
+    $('#au-state').classList.toggle('dirty', dirty);
+    $('#au-state-t').textContent = auFlow ? 'being made…' : dirty ? 'saving…' : '✓ saved for this video';
+}
 /** 1.4.6 – this video's script is being made right now (steamygen's Make, or the queue on this very video) */
 function makingNow() { return !!auFlow || (typeof lqRun !== 'undefined' && lqRun && !!cur && lqQ.some(q => q.state === 'running' && q.key === cur.info?.key)); }
 /** a steamyscript is being made for the open video and another one is about to open: ask – it stops the making
@@ -4286,14 +4322,15 @@ function auStatus(html, prog = null) {
         const k = flow.indexOf(step);
         const exact = step === 'read' || step === 'look';   // reading and watching have a real percentage
         $('#au-busy-t').textContent = auFlow ? makingLabel() + '…' : (step ? AU_STEPS[step] + '…' : text);
-        $('#au-busy-pc').textContent = exact ? Math.round(prog * 100) + ' %' : '';
-        $('#au-bar').classList.toggle('indet', !exact);
-        $('#au-prog').style.width = exact ? Math.round(prog * 100) + '%' : '';
+        const pc = auFlow ? jobPc(flow, step, exact ? prog : .5) : exact ? Math.round(prog * 100) : null;   // (1.5.5) the whole job, the same number as on the tab
+        $('#au-busy-pc').textContent = pc != null ? pc + ' %' : '';
+        $('#au-bar').classList.toggle('indet', pc == null);
+        $('#au-prog').style.width = pc != null ? pc + '%' : '';
         $('#au-busy-steps').innerHTML = flow.length > 1 ? flow.map((s, i) => `<li class="${i < k ? 'done' : i === k ? 'now' : ''}">${AU_STEPS[s]}</li>`).join('') : '';
         const vd = cur?.info?.duration || 0;
-        $('#au-busy-note').textContent = step === 'read' ? 'Only the first time for this video – afterwards changes play instantly. You can keep watching.'
-            : step === 'look' ? `The whole video is watched once, at 4× speed${vd ? ` – about ${Math.max(1, Math.round(vd / 4 / 60))} min` : ''}. Then the script is ready. You can keep watching.` : '';
-        stageBusy(`${auFlow ? makingLabel() : AU_STEPS[step] || text}${exact ? ' · ' + Math.round(prog * 100) + ' %' : '…'}`);
+        $('#au-busy-note').textContent = step === 'read' ? 'Only the first time for this video – afterwards changes play instantly.'
+            : step === 'look' ? `The whole video is watched once, at 4× speed${vd ? ` – about ${Math.max(1, Math.round(vd / 4 / 60))} min` : ''}. Then the script is ready and the video plays again.` : '';
+        stageBusy(`${auFlow ? makingLabel() : AU_STEPS[step] || text}${pc != null ? ' · ' + pc + ' %' : '…'}`);
         if (auFlow) tabProg(flow, step, exact ? prog : .5);
         return;
     }
@@ -4309,6 +4346,11 @@ function auStatus(html, prog = null) {
  *  the rest quick), a flowing badge and a glowing line under the tab; "✓ ready" for a moment at the end. Shown from the
  *  other tabs – on steamygen itself the card and the video say it already. null = away, 'done' = finished. */
 let tabProgT = 0;
+function jobPc(flow, step, prog) {
+    const W = { read: .15, look: .8, beat: .03, save: .02 }, w = s => W[s] || .05;
+    const tot = flow.reduce((a, s) => a + w(s), 0) || 1, k = Math.max(0, flow.indexOf(step));
+    return Math.min(99, Math.round((flow.slice(0, k).reduce((a, s) => a + w(s), 0) + w(step) * clamp(prog, 0, 1)) / tot * 100));
+}
 function tabProg(flow, step, prog) {
     const el = $('#tab-gen-prog'), tab = $('.tab[data-view="fun"]'); if (!el || !tab) return;
     if (flow === 'done') {
@@ -4318,10 +4360,7 @@ function tabProg(flow, step, prog) {
         return;
     }
     if (!flow) { if (!el.classList.contains('done')) { el.classList.add('hidden'); tab.classList.remove('making'); tab.style.removeProperty('--p'); } return; }
-    const W = { read: .15, look: .8, beat: .03, save: .02 };
-    const tot = flow.reduce((a, s) => a + (W[s] || .05), 0) || 1;
-    let done = 0; for (const s of flow) { if (s === step) break; done += W[s] || .05; }
-    const pc = Math.min(99, Math.round((done + (W[step] || .05) * clamp(prog, 0, 1)) / tot * 100));
+    const pc = jobPc(flow, step, prog);
     clearTimeout(tabProgT); el.classList.remove('done');   // (1.3.22: shown also while you're on steamygen – user: "the timer inside the tab too")
     el.textContent = pc + ' %'; el.classList.remove('hidden');
     tab.classList.add('making'); tab.style.setProperty('--p', pc / 100);
@@ -4372,9 +4411,7 @@ function renderAuto() {
     if (!on) return;
     const p = cur.auto, pc = x => Math.round(x * 100);
     // this video's steamyscript saves itself (0.17.1) – the header only says where it stands
-    const dirty = !!cur.dirty || !cur.autoPath;
-    $('#au-state').classList.toggle('dirty', dirty);
-    $('#au-state-t').textContent = dirty ? 'saving…' : '✓ saved for this video';
+    auSaved();
     $('#au-undo').disabled = !cur.openAuto || (sameAuto(cur.auto, cur.openAuto) && !!cur.auto.edge === !!cur.openAuto.edge);
     const style = autoStyle(p);
     $$('#au-styles button').forEach(b => b.classList.toggle('on', b.dataset.s === style));
@@ -4408,7 +4445,7 @@ function renderAuto() {
     renderHand(p);
     renderOlder(p);
     const nm = $('#au-name');
-    if (nm) { const lk = cur?.autoPath ? scriptLook(cur.autoPath, p?.engine) : { pro: PRO_APP(), grind: p?.engine === 'grind', gen: p?.engine === 'gen' || $('#v-fun')?.dataset.kind === 'gen' }; const h = scriptBadge(lk); if (nm.innerHTML !== h) nm.innerHTML = h; }
+    if (nm) { const lk = cur?.autoPath ? scriptLook(cur.autoPath, p?.engine) : { pro: isPro() }; const h = scriptBadge(lk); if (nm.innerHTML !== h) nm.innerHTML = h; }
     renderKind();
     $('#au-fname').textContent = `“video name ${ssWord(p.engine === 'gen')}${p.toy === 'stroke' ? ' stroke' : p.toy === 'vibrate' ? ' vibe' : ''}”`;
     renderSongMap();
@@ -4442,8 +4479,8 @@ function renderSongMap() {
     tempos.slice(1).forEach(t => { html += `<b class="tc" style="left:${pc(t[0])}" title="${Math.round(t[2])} BPM from ${mmss(t[0])}"></b>`; });
     el.innerHTML = html + '<b class="ph" id="au-map-ph"></b>';
     const kinds = Object.keys(MAP_KINDS).filter(k => map.sections.some(s => s[0] === k));
-    lg.innerHTML = kinds.map(k => `<span class="k-${k}" title="${MAP_KINDS[k][1]}">${MAP_KINDS[k][0]}</span>`).join('')
-        + (tempos.length > 1 ? '<span class="k-tempo" title="The tempo changes here – usually the PMV switches to the next song">new tempo</span>' : '');
+    lg.innerHTML = kinds.map(k => `<span class="k-${k}" data-help="${esc(MAP_KINDS[k][1])}">${MAP_KINDS[k][0]}</span>`).join('')
+        + (tempos.length > 1 ? '<span class="k-tempo" data-help="The tempo changes here. Usually the video switches to the next song.">new tempo</span>' : '');
 }
 function songMapPlayhead() {
     const ph = document.getElementById('au-map-ph'), map = cur?.autoMap;
@@ -4579,7 +4616,7 @@ function renderPicker(style) {
     const star = $('#au-star'), isDef = !!base && S.auto_style_default?.[kind] === base.name;
     star.classList.toggle('on', isDef); star.disabled = !base;
     star.textContent = isDef ? `★ start for ${KIND_WORD[kind]}s` : `☆ start for ${KIND_WORD[kind]}s`;
-    star.title = !base ? 'Keep it as a style first – then new videos can start with it' : isDef ? `New ${KIND_WORD[kind]} videos start with “${base.name}” – click: Balanced again` : `New ${KIND_WORD[kind]} videos start with “${base.name}”`;
+    star.dataset.tip = !base ? 'Save it as a style first. Then new videos can start with it.' : isDef ? `New ${KIND_WORD[kind]} videos start with “${base.name}”. Click: with Balanced again.` : `New ${KIND_WORD[kind]} videos start with “${base.name}”.`;
 }
 /** The Styles window: every style with its versions, the ★ per toy kind, use · rename · share · delete, new, import. */
 let slDelArm = -1, slRename = -1;
@@ -4590,7 +4627,7 @@ function renderStylesLib() {
     const cell = (s, i, k) => {
         if (!styleVer(s, k)) return `<span class="no">—</span>`;
         const def = S.auto_style_default?.[k] === s.name;
-        return `✓<button class="star${def ? ' on' : ''}" data-star="${i}" data-k="${k}" title="${def ? `New ${KIND_WORD[k]} videos start with it – click: Balanced again` : `New ${KIND_WORD[k]} videos start with it`}">★${def ? ' start' : ''}</button>`;
+        return `✓<button class="star${def ? ' on' : ''}" data-star="${i}" data-k="${k}" data-tip="${def ? `New ${KIND_WORD[k]} videos start with it. Click: with Balanced again.` : `New ${KIND_WORD[k]} videos start with it.`}">★${def ? ' start' : ''}</button>`;
     };
     $('#sl-list').innerHTML = !list.length ? `<div class="sl-empty">No styles yet. Tune a steamyscript the way you like it, then <b>+ New from what you have now</b> – or import one someone shared.</div>`
         : `<div class="sl-row head"><span>Style</span><span>Vibrator</span><span>Stroker</span><span>steamyhelper</span><span></span></div>` + list.map((s, i) => `
@@ -4599,7 +4636,7 @@ function renderStylesLib() {
             <span>${cell(s, i, 'vibrate')}</span><span>${cell(s, i, 'stroke')}</span>
             <span>${s.helper ? '✓' : '<span class="no">—</span>'}</span>
             <span class="acts">${slRename === i ? `<button data-a="ren-ok" data-i="${i}">OK</button><button data-a="ren-x" data-i="${i}">Cancel</button>`
-                : `${cur?.auto ? `<button data-a="use" data-i="${i}" title="Use its ${KIND_WORD[kind]} version for this video">Use</button>` : ''}<button data-a="ren" data-i="${i}">Rename</button><button data-a="share" data-i="${i}">Share…</button><button data-a="del" data-i="${i}" class="danger">${slDelArm === i ? 'Really delete?' : 'Delete'}</button>`}</span>
+                : `${cur?.auto ? `<button data-a="use" data-i="${i}">Use</button>` : ''}<button data-a="ren" data-i="${i}">Rename</button><button data-a="share" data-i="${i}">Share…</button><button data-a="del" data-i="${i}" class="danger">${slDelArm === i ? 'Really delete?' : 'Delete'}</button>`}</span>
         </div>`).join('');
     $('#au-keep-helper').classList.toggle('s-on', keepHelper());
     $$('#sl-list [data-star]').forEach(b => b.onclick = () => {
@@ -4659,7 +4696,7 @@ function renderOwnStyles() {
     const forTxt = s => { const k = styleKinds(s); return (!s.made_for && !s.versions ? 'for both' : k.length === 2 ? 'vibrator + stroker' : k[0] === 'stroke' ? 'for strokers' : 'for vibrators') + (s.helper ? ' · + steamyhelper' : ''); };
     $('#au-own').classList.toggle('hidden', !list.length);
     const warnKind = s => kind === 'stroke' && !styleVer(s, 'stroke');
-    $('#au-own').innerHTML = list.map((s, i) => `<button data-own="${i}" class="${i === on ? 'on' : ''}${warnKind(s) ? ' kw' : ''}" title="${warnKind(s) ? `Only a vibrator version so far – click to make a stroker version (or use the vibrator one)` : `Use the ${KIND_WORD[kind]} version of “${esc(s.name)}” for this video`}"><b>${esc(s.name)}</b><small>${warnKind(s) ? '⚠ no stroker version · ' : ''}${forTxt(s)}${Object.entries(S.auto_style_default || {}).filter(([, n]) => n === s.name).map(([k]) => ` · ★ default ${k === 'stroke' ? 'stroke' : 'vibe'}`).join('')}</small></button>`).join('');
+    $('#au-own').innerHTML = list.map((s, i) => `<button data-own="${i}" class="${i === on ? 'on' : ''}${warnKind(s) ? ' kw' : ''}" ${warnKind(s) ? 'data-tip="Only made for vibrators so far. Click to make the stroker version, or to use this one."' : ''}><b>${esc(s.name)}</b><small>${warnKind(s) ? '⚠ no stroker version · ' : ''}${forTxt(s)}${Object.entries(S.auto_style_default || {}).filter(([, n]) => n === s.name).map(([k]) => ` · ★ default ${k === 'stroke' ? 'stroke' : 'vibe'}`).join('')}</small></button>`).join('');
     $$('#au-own [data-own]').forEach(b => b.onclick = async () => {
         let s = myStyles()[+b.dataset.own]; if (!s || !cur?.auto) return;
         const got = await pickVersion(s, autoKindNow()); if (!got) return;
@@ -4869,14 +4906,14 @@ function renderSpectrum() {
     const max = Math.max(...cur.bandDb), floor = max - 40;
     el.innerHTML = BANDS.map((b, j) => {
         const h = Math.max(4, Math.min(100, (cur.bandDb[j] - floor) / 40 * 100));
-        return `<i class="${used(b) ? 'on' : ''}" style="height:${h}%" title="${fmtHz(b[0])}–${fmtHz(b[1])}: ${cur.bandDb[j].toFixed(0)} dB"><span>${fmtHz(b[0])}</span></i>`;
+        return `<i class="${used(b) ? 'on' : ''}" style="height:${h}%"><span>${fmtHz(b[0])}</span></i>`;
     }).join('') + sel;
 }
 /** (1.4.10) the script that played before making another one – back (true), or there was none */
 function putBefore(c) { const b = c.before; c.before = null; if (!b) return false; Object.assign(c, b); return true; }
 /** Cancel took effect: back to how the video was – no script, nothing saved */
 function makeCancelled(c) {
-    auFlow = null; c.makeCancel = false;
+    setFlow(null); c.makeCancel = false;
     if (!putBefore(c)) { c.auto = null; c.autoPath = null; c.savedAuto = null; }
     stageBusy(null); $('#stage-busy').classList.add('hidden');
     if (cur === c) { renderAuto(); renderScriptInfo?.(); auStatus(''); }
@@ -4903,7 +4940,7 @@ async function autogenFirst(kind = wantedKind()) {
     renderAuto();
     // steamygrind needs the picture before it can build; in Pro a PMV gets it too (the picture decides the strength)
     const look = (actE(c.auto) || (isPro() && !!GOBLIN?.ffmpeg && !WATCH_NA)) && !!c.info?.video_path;
-    auFlow = look ? ['read', 'look', 'beat', 'save'] : ['read', 'beat', 'save'];
+    setFlow(look ? ['read', 'look', 'beat', 'save'] : ['read', 'beat', 'save']);
     video().pause();   // (1.4.6) it plays once the script is ready
     renderScriptInfo();      // (a video with a funscript: "Make a steamyscript too" goes away while it's made)
     // the card opens and comes into view, so the progress can't be missed
@@ -4914,7 +4951,7 @@ async function autogenFirst(kind = wantedKind()) {
     try {
         let r, env = null;
         const kept = await loadKeptSound(c);
-        if (kept) auFlow = look ? ['look', 'beat', 'save'] : ['beat', 'save'];
+        if (kept) setFlow(look ? ['look', 'beat', 'save'] : ['beat', 'save']);
         else { env = await readAudio(c); if (cur !== c) return; }
         if (c.makeCancel) return makeCancelled(c);
         if (look) {
@@ -4927,15 +4964,15 @@ async function autogenFirst(kind = wantedKind()) {
         r = kept ? await invoke('autogen_tune', { key: c.info.key, params: c.auto })
                  : await invoke('autogen_build', { key: c.info.key, env, params: c.auto, videoPath: c.info.video_path });
         if (cur !== c) return;
-        if (r.silent) { auFlow = null; if (!putBefore(c)) c.auto = null; renderAuto(); auStatus('<span class="warn-t">⚠ Warning:</span> This video\'s audio is silent – there\'s nothing to build a script from.'); return; }
-        if (!r.actions) { auFlow = null; c.dirty = true; renderAuto(); auStatus('<span class="warn-t">⚠ Warning:</span> No clear beats found. Try a higher sensitivity or more movements.'); return; }
+        if (r.silent) { setFlow(null); if (!putBefore(c)) c.auto = null; renderAuto(); auStatus('<span class="warn-t">⚠ Warning:</span> This video\'s audio is silent – there\'s nothing to build a script from.'); return; }
+        if (!r.actions) { setFlow(null); c.dirty = true; renderAuto(); auStatus('<span class="warn-t">⚠ Warning:</span> No clear beats found. Try a higher sensitivity or more movements.'); return; }
         c.before = null;
         applyAuto(r);
         await autoSave(true);
-        auFlow = null;
+        setFlow(null);
         if (cur === c) renderAutoKind();
     } catch (e) {
-        auFlow = null;
+        setFlow(null);
         if (cur !== c) return;
         if (!putBefore(c)) c.auto = null; renderAuto();
         auStatus(`<span class="err-t">●</span> ${String(e?.message || e) === 'no-audio' ? "This video has no audio track steamytoy can read." : esc(e?.message || e)}`);
@@ -5047,10 +5084,10 @@ async function autoSave(first, quiet = false) {
         if (cur === c) {
             // (the making is over before the redraw – the "Playing the version for …" box stayed hidden and popped up
             // with the next change, pushing everything down: 0.28.19)
-            auFlow = null;
+            setFlow(null);
             renderAuto(); renderScriptInfo();
             if (quiet) auStatus('');   // (the header already says ✓ saved for this video)
-            else auStatus(`<span class="ok-t">●</span> <b class="big">${first ? `✓ ${scriptWord()} ready – it plays now` : '✓ Saved'}</b><span class="cz">${esc(r.path.split(/[\\/]/).pop())}</span> · ${esc(r.place)}`);
+            else auStatus(`<span class="ok-t">●</span> <b class="big">${first ? `✓ ${scriptWord()} ready – it plays now` : '✓ Saved'}</b><span class="cz">${esc(r.path.split(/[\\/]/).pop())}</span> · <span class="cz-f">${esc(r.place)}</span>`);
             if (first) { stageBusy(`✓ ${scriptWord()} ready – it plays now`, true); tabProg('done'); }
             if (first) c.openAuto = { ...c.auto };
         }
@@ -5058,7 +5095,7 @@ async function autoSave(first, quiet = false) {
         clearTimeout(libReloadT); libReloadT = setTimeout(loadLibrary, quiet ? 4000 : 0);
     } catch (e) {
         if (String(e) === 'need-audio') { autoTune(); return; }
-        auFlow = null;
+        setFlow(null);
         auStatus(`<span class="err-t">●</span> ${esc(e?.message || e)}`);
         renderAuto();
     }
@@ -5247,11 +5284,12 @@ function bindAuto() {
         $('#del-ask').classList.remove('on');
         const t = delTarget; delTarget = null; if (!t) return;
         try {
-            const where = await invoke('autogen_delete', { key: t.key, path: t.path });
+            const where = await invoke(t.edited ? 'edit_delete' : 'autogen_delete', { key: t.key, path: t.path });
             toast(where === 'eagle' ? 'Deleted – it’s in Eagle’s trash' : 'Deleted – it’s in steamytoy’s “deleted steamyscripts” folder', 4000);
             // the video is open with this steamyscript: open it again without it
             // (from steamylib's right-click menu: in the background, where it was – the page stays on steamylib)
-            if (cur?.info?.id === t.id && cur.autoPath && cur.autoPath.toLowerCase() === t.path.toLowerCase()) await openVideo({ id: t.id, at: video().currentTime || 0, stay: !$('#v-fun').classList.contains('on') });
+            const low = t.path.toLowerCase(); if (ed.saveTo?.toLowerCase() === low) ed.saveTo = null;
+            if (cur?.info?.id === t.id && [cur.autoPath, cur.realPath].some(p => p?.toLowerCase() === low)) await openVideo({ id: t.id, at: video().currentTime || 0, stay: !$('#v-fun').classList.contains('on') });
             loadLibrary().catch(() => {});
         } catch (e) { fail(e); }
     };
@@ -5347,12 +5385,11 @@ function renderSwap() {
         b.classList.toggle('hidden', !have && !miss); b.classList.toggle('miss', miss); b.classList.toggle('on', have && q === cur.playing);
         const word = q === 'fun' ? 'Funscript' : q === 'classic' ? 'steamyscript' : 'steamy<b>pro</b>script';
         b.innerHTML = miss ? `${word}<i> · make</i>` : word;
-        b.title = miss ? `Not made for this video yet – opens the ${q === 'pro' ? 'Pro' : 'Classic'} tab, where you can make one` : b.dataset.t || b.title;
+        if (miss) b.dataset.tip = `Not made for this video yet. Opens the ${q === 'pro' ? 'Pro' : 'Classic'} tab, where you can make it.`; else delete b.dataset.tip;
     });
 }
 function bindSwap() {
     $$('#qswap [data-q]').forEach(b => {
-        b.dataset.t = b.title;
         b.onclick = () => {
             if (!cur) return;
             if (b.classList.contains('miss')) {   // not made yet: its tab, with its Make button in view
@@ -5409,13 +5446,15 @@ async function unfillGaps(c = cur) {
 }
 /** Funscript ↔ steamyscript for a video that has both (kept per video). */
 /** What plays for this video: '' the funscript, 'classic' / 'pro' that steamyscript, 'steamy' the newer one (1.3.18: three) */
-async function chooseScript(choice) {
+async function chooseScript(choice, { force = false, quiet = false } = {}) {
     const c = cur;
     if (!c) return;
     const target = choice === '' ? 'fun' : choice;
     if (target === 'fun' && !c.realPath) return;
-    if (c.playing ? c.playing === target : (c.choice || '') === choice) return;
-    if (!(await confirmLeaveAuto('switch'))) return;
+    // (1.4.13) force: read the file again even when it already plays – steamyedit's "Start from" (its edits change the
+    // points in memory, the file stays as it was)
+    if (!force && (c.playing ? c.playing === target : (c.choice || '') === choice)) return;
+    if (!force && !(await confirmLeaveAuto('switch'))) return;
     try {
         const r = await invoke('script_choose', { key: c.info.key, videoPath: c.info.video_path, realPath: c.realPath || null, choice, kind: wantedKind() });
         if (cur !== c) return;
@@ -5428,7 +5467,7 @@ async function chooseScript(choice) {
         if (choice) { loadSongMap(c); const sec = $('#fsec-auto'); if (sec && !sec.open) { sec._quiet = true; sec.open = true; } }
         // the sidebar follows: a steamyproscript opens Pro, a Classic steamyscript Classic
         if (r.playing === 'pro') syncGenMode({ auto: r.auto }); else if (r.playing === 'classic' && genMode === 'pro') setGenMode('classic', true);
-        toast(`Plays the ${r.playing === 'pro' ? 'steamyproscript' : r.playing === 'classic' ? 'steamyscript' : 'funscript'} – kept for this video`);
+        if (!quiet) toast(`Plays the ${r.playing === 'pro' ? 'steamyproscript' : r.playing === 'classic' ? 'steamyscript' : 'funscript'} – kept for this video`);
     } catch (e) { fail(e); }
 }
 let fineToy = '';
@@ -5519,6 +5558,7 @@ function pureGate(apply) {
     renderFine();                                     // the slider goes back – nothing changes yet
     purePending = apply;
     const both = (cur.autoVersions || []).length > 0;
+    $('#fun-pure-t').textContent = `This video's funscript was made by a person – steamytoy plays it exactly as it is.`;
     $('#fun-pure-go').textContent = both ? 'Switch to the steamyscript' : 'Make a steamyscript';
     $('#fun-pure').classList.add('on');
 }
@@ -5787,7 +5827,7 @@ function bindPlayer() {
     requestAnimationFrame(playerFrame);
     window.addEventListener('resize', () => requestAnimationFrame(drawHeat));
 }
-function togglePlay() { const v = video(); if (!v.src) return; v.paused || v.ended ? v.play() : v.pause(); }
+function togglePlay() { const v = video(); if (!v.src || (v.paused && playNo())) return; v.paused || v.ended ? v.play() : v.pause(); }
 function seekBy(s) { const v = video(); if (v.duration) v.currentTime = clamp(v.currentTime + s, 0, v.duration); }
 /** Back to the very beginning of the video (button and Home key) – keeps playing if it was playing. */
 function toStart() { const v = video(); if (!v.duration) return; v.currentTime = 0; msg('Back to the start'); }
@@ -5825,62 +5865,100 @@ function setReveal(on, persist) {
     b.innerHTML = `${icon(on ? 'i-eye' : 'i-eyeoff')}<span>${on ? 'Script shown' : 'Script hidden'}</span>`;
     requestAnimationFrame(drawHeat);
 }
-// ---- 1.3.21 – tooltips in steamytoy's own look, with their keys (user: "better and cleaner tooltips. people should know
-// the keybinds for things. The tooltips have to be in our design"). One tooltip for the whole app: it reads an
-// element's title (taken off it, so Windows' own grey one doesn't show too) or its aria-label, splits it into a head
-// and a line under it, and shows the keys as key caps – from "(R)" in the text, a data-key, or the list below.
+// ---- tooltips in steamytoy's own look, with their keys (1.3.21, user: "people should know the keybinds for things").
+// 1.5.1 (user: "They are literally everywhere. They need to smartly applied into spots where the user might need them"):
+// one shows only where the screen doesn't say it already –
+//   title       the name of a button without words, and its key. With words on it: only its key, nothing if it has none
+//   data-tip    a button that does more than its word says (few, on purpose; it waits a little longer)
+//   data-help   what a setting does, on the setting's NAME: a dotted line under it shows there's help.
+//               "text|option: what it does|option: …". It opens beside the column, so the sliders stay free
+//   cut off     a name that doesn't fit ("…") shows in full
+// and only when the mouse rests. Never over steamylib's pictures, the video, big areas, or while a button is held.
 const TIP_KEYS = {
-    'pl-play': 'Space', 'bigpause': 'Space', 'pl-back': '←', 'pl-fwd': '→', 'pl-start': 'Home', 'pl-full': 'F', 'reveal': 'H',
+    'pl-play': () => makingNow() ? null : 'Space', 'bigpause': 'Space', 'pl-back': '←', 'pl-fwd': '→', 'pl-start': 'Home', 'pl-full': 'F', 'reveal': 'H',
     'pl-rate': '[ ]', 'pl-mark': 'M', 'pl-repeat': 'R', 'pl-loop': 'L', 'pl-next': 'N · Shift+N',
     'b2-min': 'S', 'b2-open': 'S', 'panic': () => (S?.stop_keys || []).map(k => k === 'Esc Esc' ? 'Esc Esc' : k).join(' · '),
 };
 const TIP_NAMED = /^(Space|Home|End|Esc|Enter|Tab|Del|Delete|PgUp|PgDn|Pause|Backspace|F\d{1,2}|[A-Z0-9]|[←→↑↓\[\],.\/*+\-]|Num ?[0-9+\-*\/])$/;
 /** "(R)" / "(Ctrl+Z)" / "(Shift+H)" – a key, not a word like "(Classic)" */
 function tipIsKey(s) { return s.split(/\s*(?:\/|,|·)\s*/).every(part => part.split('+').every((x, i, a) => i < a.length - 1 ? /^(Ctrl|Shift|Alt)$/.test(x) : TIP_NAMED.test(x))); }
-function tipParse(el) {
-    let text = el.getAttribute('title');
-    if (text != null) { el.dataset.tip = text; el.removeAttribute('title'); } else text = el.dataset.tip ?? el.getAttribute('aria-label') ?? '';
-    text = text.trim(); if (!text) return null;
-    const keys = [];
-    const k0 = el.dataset.key || (typeof TIP_KEYS[el.id] === 'function' ? TIP_KEYS[el.id]() : TIP_KEYS[el.id]);
+const tipText = el => (el.getAttribute('title') ?? el.dataset.ttl ?? el.getAttribute('aria-label') ?? '').trim();
+/** help on a name that only sometimes needs it */
+function tipHelp(el, text) { if (text) el.dataset.help = text; else delete el.dataset.help; }
+function tipCut(el) {
+    const c = [el, ...el.querySelectorAll('span, b')].find(x => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).textOverflow === 'ellipsis');
+    return c ? c.textContent.trim() : '';
+}
+function tipKeys(el, text) {
+    const keys = [], k0 = el.dataset.key || (typeof TIP_KEYS[el.id] === 'function' ? TIP_KEYS[el.id]() : TIP_KEYS[el.id]);
     if (k0) keys.push(...k0.split(' · '));
     text = text.replace(/\s*\(([^()]{1,16})\)/g, (m, k) => { if (!tipIsKey(k)) return m; if (!keys.includes(k)) keys.push(k); return ''; });
-    // a head and a line under it: "Close call: the toy calms …" / "Loop the video" / "steamybeat as you know it – …"
-    let head = text, body = '';
-    const m = text.match(/^(.{2,60}?)(?::\s| – | — |\. )(.+)$/);
-    if (m) { head = m[1]; body = m[2]; } else if (text.length > 70) { head = ''; body = text; }
-    return { head, body, keys };
+    return { text: text.trim(), keys };
 }
-let tipEl = null, tipT = 0, tipFor = null;
-function tipHide() { clearTimeout(tipT); tipFor = null; tipEl?.classList.remove('on'); }
-function tipShow(el) {
-    const t = tipParse(el); if (!t) return;
+/** what there is to say about this element – null: nothing that can't be seen already */
+function tipWhat(el) {
+    if (el.dataset.help) { const [body, ...list] = el.dataset.help.split('|'); return { body, list: list.map(x => x.split(/: (.*)/s)), keys: [], wait: 350, beside: true }; }
+    if (el.dataset.tip) {
+        const { text, keys } = tipKeys(el, el.dataset.tip), m = text.match(/^(.{2,40}?): (.+)$/s);
+        return { head: m ? m[1] : '', body: m ? m[2] : text, keys, wait: 800 };
+    }
+    const { text, keys } = tipKeys(el, tipText(el)), words = el.matches('input, select') ? '' : el.innerText.trim();
+    if (!/\p{L}{2}/u.test(words) && text) { const m = text.match(/^(.{2,40}?): (.+)$/s); return { head: m ? m[1] : text, body: m ? m[2] : '', keys, wait: 600 }; }   // no words on it
+    const cut = tipCut(el); if (cut) return { body: text.startsWith(words.slice(0, 8)) || /^[A-Z]:\\|^\\\\/.test(text) ? text : cut, keys, wait: 500 };
+    if (el.disabled && text && !text.startsWith(words)) return { body: text, keys: [], wait: 600 };   // why it can't be used
+    return keys.length ? { keys, wait: 800 } : null;
+}
+const TIP_ANY = '[data-help], [data-tip], [title], [data-ttl], [data-key], button[aria-label], [role=tab][aria-label]' + Object.keys(TIP_KEYS).map(k => ', #' + k).join('');
+let tipEl = null, tipT = 0, tipFor = null, tipNow = null, tipMute = null, tipAt = [0, 0];
+function tipHide() { clearTimeout(tipT); tipFor = tipNow = null; tipEl?.classList.remove('on'); }
+function tipShow(el, t) {
     if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'stip'; tipEl.setAttribute('role', 'tooltip'); document.body.appendChild(tipEl); }
-    const kb = k => k.split(' ').map(x => `<kbd>${esc(x)}</kbd>`).join('');
-    const keys = t.keys.length ? `<span class="k">${t.keys.map(kb).join('<i>·</i>')}</span>` : '';
-    tipEl.innerHTML = (t.head || keys ? `<div class="h">${t.head ? `<span>${esc(t.head)}</span>` : ''}${keys}</div>` : '') + (t.body ? `<div class="b">${esc(t.body)}</div>` : '');
+    const keys = t.keys.length ? `<span class="k">${t.keys.map(k => k.split(' ').map(x => `<kbd>${esc(x)}</kbd>`).join('')).join('<i>·</i>')}</span>` : '';
+    tipEl.innerHTML = (t.head || keys && !t.body ? `<div class="h">${t.head ? `<span>${esc(t.head)}</span>` : ''}${keys}</div>` : '')
+        + (t.body ? `<div class="b">${esc(t.body)}${keys && !t.head ? keys : ''}</div>` : '')
+        + (t.list?.length ? `<dl>${t.list.map(([n, d]) => `<dt>${esc(n)}</dt><dd>${esc(d || '')}</dd>`).join('')}</dl>` : '');
     tipEl.classList.remove('on'); tipEl.style.left = '0px'; tipEl.style.top = '0px';
     const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
     let x = r.left + r.width / 2 - w / 2, y = r.bottom + 8;
     if (y + h > innerHeight - 6) y = r.top - h - 8;
-    tipEl.style.left = clamp(x, 6, innerWidth - w - 6) + 'px'; tipEl.style.top = Math.max(6, y) + 'px';
-    requestAnimationFrame(() => tipEl.classList.add('on'));
+    // help on a setting: beside its column, so it doesn't lie on the sliders you're about to use
+    const c = t.beside && el.closest('.tm-menu, .fun-studio, .fun-left, .k4-col, .ed-panel, .panel')?.getBoundingClientRect();
+    if (c && c.width < 480) {
+        if (c.right + w + 14 < innerWidth) { x = c.right + 8; y = r.top - 8; } else if (c.left - w - 14 > 0) { x = c.left - w - 8; y = r.top - 8; }
+    }
+    tipEl.style.left = clamp(x, 6, innerWidth - w - 6) + 'px'; tipEl.style.top = clamp(y, 6, Math.max(6, innerHeight - h - 6)) + 'px';
+    tipNow = el; requestAnimationFrame(() => tipEl.classList.add('on'));
+}
+function tipWait() {   // the mouse has to rest first
+    const el = tipFor, t = el && tipWhat(el); clearTimeout(tipT); if (!t) return;
+    tipT = setTimeout(() => { if (tipFor === el && el.isConnected) tipShow(el, t); }, t.wait);
 }
 document.addEventListener('pointerover', e => {
-    const el = e.target.closest?.('[title], [data-tip], button[aria-label], [role=tab][aria-label]');
-    if (!el || el === tipFor) return;
-    if (el.closest('.stip, svg title')) return;
-    // (1.3.26, user: "fix the tool tips on hover over thumbnails in lib. it shouldnt be there") – none over steamylib's tiles
-    // (their ☆ and ⋯ buttons keep theirs)
-    if (el.closest('#grid .tile') && !el.matches('.fav, .more')) return;
-    // (1.3.22) not over a menu that's open from this very button (steamyhelper's, the layers of the script view)
-    if ((el.id === 'pl-mark' && !$('#tm-menu')?.classList.contains('hidden')) || el.closest('#tm-menu:not(.hidden), #sv-menu:not(.hidden), #pb-menu:not(.hidden)') || el.classList.contains('pb-more') && el.classList.contains('open') || (el.id === 'sv-layers-b' && !$('#sv-menu')?.classList.contains('hidden'))) return;
-    tipHide(); tipFor = el;
-    if (el.hasAttribute('title')) { el.dataset.tip = el.getAttribute('title'); el.removeAttribute('title'); }   // (no grey Windows one meanwhile)
-    tipT = setTimeout(() => { if (tipFor === el && el.isConnected) tipShow(el); }, 450);
+    if (e.pointerType === 'touch' || !e.target.closest) return;
+    // Windows' own grey tooltips never show
+    for (let x = e.target.closest('[title]'); x; x = x.parentElement?.closest('[title]')) { x.dataset.ttl = x.getAttribute('title'); x.removeAttribute('title'); }
+    const el = e.target.closest(TIP_ANY) || (getComputedStyle(e.target).textOverflow === 'ellipsis' && e.target.scrollWidth > e.target.clientWidth + 1 ? e.target : null);
+    if (el === tipFor) return;
+    tipHide();
+    if (!el || el === tipMute || e.buttons || S?.playback?.tooltips === false) return;
+    if (el.closest('.stip, #grid .tile, #bigpause')) return;
+    // censored mode: no tip that says what's blurred
+    if (S?.censor?.on && !el.matches('[data-help], [data-tip]') && (czHas('names') && el.closest('.k4-r .nm, #k4-set-n, #sc-name, .cz, #nowplaying, .orphans, .queuebox li, .sl-row') || czHas('folders') && el.closest('.libtree .tn, .tg, .path, .cz-f, .ss-path, #set-folders, #lib-src, .folder') || tipCut(el))) return;
+    // not over a menu that's open from this very button, or in one
+    if ((el.id === 'pl-mark' && !$('#tm-menu')?.classList.contains('hidden')) || el.closest('#sv-menu:not(.hidden), #pb-menu:not(.hidden)') || el.classList.contains('pb-more') && el.classList.contains('open') || (el.id === 'sv-layers-b' && !$('#sv-menu')?.classList.contains('hidden'))) return;
+    tipFor = el; tipAt = [e.clientX, e.clientY]; tipWait();
 }, true);
-document.addEventListener('pointerout', e => { if (tipFor && !tipFor.contains(e.relatedTarget)) tipHide(); }, true);
-for (const ev of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(ev, tipHide, true);
+document.addEventListener('pointermove', e => {
+    if (!tipFor || tipNow || Math.hypot(e.clientX - tipAt[0], e.clientY - tipAt[1]) < 4) return;
+    tipAt = [e.clientX, e.clientY]; tipWait();
+}, true);
+document.addEventListener('pointerout', e => {
+    if (tipMute && !tipMute.contains(e.relatedTarget)) tipMute = null;
+    if (tipFor && !tipFor.contains(e.relatedTarget)) tipHide();
+}, true);
+// once it's clicked, it's known: nothing more until the mouse has been somewhere else
+document.addEventListener('pointerdown', e => { tipMute = e.target.closest?.(TIP_ANY) || null; tipHide(); }, true);
+for (const ev of ['wheel', 'keydown']) document.addEventListener(ev, tipHide, true);
 addEventListener('scroll', tipHide, true);
 addEventListener('blur', tipHide);
 // 1.3.21 – a button, tab, switch or slider used with the mouse lets go of the focus right after: the keys stay hotkeys and
@@ -5898,6 +5976,8 @@ function onKey(e) {
     if ($('#calib').classList.contains('on')) { if (e.key === 'Escape') $('#cb-close').click(); return; }
     if ($('#modal').classList.contains('on')) { if (e.key === 'Escape') closeSettings(); return; }
     if ($('#styleslib').classList.contains('on')) { if (e.key === 'Escape') closeStylesLib(); return; }
+    if (document.querySelector('.modal.on')) return;   // (1.4.16: no key plays the video behind a popup)
+    if ($('#v-lib').classList.contains('on')) { libKey(e); return; }   // (1.5.0: like the Explorer)
     const inK4 = $('#v-k4')?.classList.contains('on') && $('#player')?.parentNode?.id === 'k4-player';
     const inPlayer = $('#v-fun').classList.contains('on') || inK4;   // (1.3.22) the player's keys in steamy4k too
     if (!inPlayer) return;
@@ -5976,7 +6056,7 @@ async function lqAdd(src, quiet = false) {
         if (!q.dur) q.dur = await lqDur(path);
     } catch (e) { q.state = 'error'; q.why = String(e?.message || e); }
     lqSave(); lqRender();
-    if (!quiet) toast(`In the queue: ${S.censor?.on && S.censor?.names !== false ? 'a video' : q.name}`);
+    if (!quiet) toast(`In the queue: ${czName(q.name)}`);
     return true;
 }
 function lqDur(path) {
@@ -5993,6 +6073,7 @@ async function lqAddMany(list) {
 }
 function lqRender() {
     if (!lqSet) lqSet = lqFromSettings();
+    playLock();   // (the queue may be on the open video)
     const badge = $('#lib-batch-n'), waiting = lqQ.filter(q => q.state === 'waiting' || q.state === 'running').length;
     if (badge) { badge.textContent = waiting || ''; badge.classList.toggle('hidden', !waiting); }
     lqTab();
@@ -6006,7 +6087,7 @@ function lqRender() {
     const cens = S.censor?.on && S.censor?.names !== false;
     list.innerHTML = lqQ.map((q, i) => {
         const jobs = lqJobs(q), nm = cens ? `video ${i + 1}` : q.name;
-        const stx = q.state === 'done' ? `<span class="st ok">✓ done<br><button class="op" data-op="${i}" title="Opens it in steamygen">▶ Open</button></span>`
+        const stx = q.state === 'done' ? `<span class="st ok">✓ done<br><button class="op" data-op="${i}">▶ Open</button></span>`
             : q.state === 'running' ? `<span class="st run">${q.wait ? 'waiting' : Math.round(q.pct || 0) + ' %'}</span>`
             : q.state === 'error' ? `<span class="st err">didn't work</span>` : q.state === 'skip' ? `<span class="st">skipped</span>`
             : `<span class="st">waiting${lqSecs(q) > 20 ? `<br>~${k4Dur(lqSecs(q))}` : ''}</span>`;
@@ -6146,28 +6227,6 @@ async function lqItem(q) {
         q.pct = base + span;
     }
     q.why = skipped.join(' · ');
-}
-// drag a tile from steamylib into the queue (pointer events – the window's own file drop leaves no HTML drag here)
-let lqDrag = null;
-function lqDragStart(e, t) {
-    if (e.button !== 0 || !lqOpen() || e.target.closest('.fav, .more, .tg')) return;
-    lqDrag = { t, x: e.clientX, y: e.clientY, on: false };
-    const move = ev => {
-        if (!lqDrag) return;
-        if (!lqDrag.on && Math.hypot(ev.clientX - lqDrag.x, ev.clientY - lqDrag.y) < 8) return;
-        const g = $('#lq-ghost');
-        if (!lqDrag.on) { lqDrag.on = true; stopPreview(t); const r = lib.find(x => x.id === +t.dataset.id); g.textContent = '+ ' + (S.censor?.on && S.censor?.names !== false ? 'a video' : r?.name || ''); g.classList.remove('hidden'); }
-        g.style.left = ev.clientX + 14 + 'px'; g.style.top = ev.clientY + 10 + 'px';
-        $('#lq').classList.toggle('drop-on', !!document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#lq'));
-    };
-    const up = ev => {
-        removeEventListener('pointermove', move); removeEventListener('pointerup', up);
-        const d = lqDrag; lqDrag = null; if (!d?.on) return;
-        $('#lq-ghost').classList.add('hidden'); $('#lq').classList.remove('drop-on');
-        libResortAt = performance.now();   // the tile's click doesn't open the video
-        if (document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#lq')) { const r = lib.find(x => x.id === +t.dataset.id); if (r) lqAdd(r); }
-    };
-    addEventListener('pointermove', move); addEventListener('pointerup', up);
 }
 function bindLq() {
     $('#lib-batch').onclick = () => lqToggle();
@@ -6733,7 +6792,7 @@ function tmGlitch(on, R, ts, heat, H, low, high, kind) {
     o.globalCompositeOperation = 'source-over';
     g.drawImage(caBuf.out, R.x, R.y, R.w, R.h);
     // censored mode: the same blur as the video
-    cv.style.filter = S.censor?.on ? getComputedStyle(v).filter : '';
+    cv.style.filter = czHas('player') ? getComputedStyle(v).filter : '';
 }
 /** The glow: a soft circular gradient at the contact point – the low colour, small and faint when low; the high colour
  *  with a bright core and bigger when high; a stroker's glow also stretches along the line you placed when it's deep. */
@@ -6973,7 +7032,7 @@ function ringPoints(pts, from, to) {
 /** steamygen's waveform: on / off (remembered) and the sound of the open video (read once, kept like for a steamyscript) */
 let svWave = (() => { try { return localStorage.getItem('st-sv-wave') === '1'; } catch (_) { return false; } })();
 let svWaveData = { key: null, low: null, full: null, busy: false };
-function svWaveBtn() { const b = $('#sv-wave'); if (b) { b.classList.toggle('on', svWave); b.title = svWave ? 'The sound behind the script is shown – click to hide it' : 'Show the sound behind the script – the bass and everything'; } }
+function svWaveBtn() { const b = $('#sv-wave'); if (b) { b.classList.toggle('on', svWave); } }
 async function svWaveLoad() {
     const c = cur; if (!c?.info?.key || !c.info.video_path || svWaveData.busy || (svWaveData.key === c.info.key && svWaveData.full)) return;
     svWaveData = { key: c.info.key, low: null, full: null, busy: true };
@@ -7297,8 +7356,7 @@ function bindScriptScrub() {
 }
 async function onDropped(paths) {
     if (!paths?.length) return;
-    // (1.3.25) on steamylib with its queue open: the videos go into the queue
-    if (lqOpen() && $('#v-lib').offsetParent) { $('#lq').classList.remove('drop-on'); const vids = paths.filter(isVideo); if (vids.length) lqAddMany(vids); else toast('steamylib\'s queue takes mp4, m4v, webm and mov videos.'); return; }
+    if (await libDropped(paths)) return;   // (1.5.0: onto a folder, a folder itself, the queue)
     const p = paths[0];
     if (/\.steamystyle$/i.test(p)) { importStyle(p); return; }
     if (/\.funscript$/i.test(p)) {
@@ -7399,7 +7457,7 @@ function renderToySetup() {
         <span>First a few <b>limits</b> – ${esc(nm)} never goes past them, whatever plays: patterns, videos, steamyscripts, steamyedit. You can try each one with the real toy. Then the <b>toy timing</b>.</span>
         <span>Takes about a minute. Everything can be changed later in <b>Settings → Toys</b>.</span>`;
     if (step === 'vmax') h = `<span class="s-title-sm">How strong at most?</span>
-        <span>The strongest the Gush ever vibrates. Everything else scales below it. Start lower if you're not sure.</span>
+        <span>The strongest ${esc(nm)} ever vibrates. Everything else scales below it. Start lower if you're not sure.</span>
         ${fld('ts-vmax', 'Max vibration', pc(t.max_vibe), 5, 100, ' %')}${offline}
         <div class="ts-try"><button class="s-btn" id="ts-try-v" ${connected ? '' : 'disabled'}>Feel it (1.5 s)</button></div>`;
     if (step === 'range') h = `<span class="s-title-sm">How far can it move?</span>
@@ -7411,7 +7469,7 @@ function renderToySetup() {
         ${fld('ts-spd', 'Speed limit', pc(t.speed_limit), 5, 100, ' %')}${offline}
         <div class="ts-try"><button class="s-btn" id="ts-try-s" ${connected ? '' : 'disabled'}>Try it (3 strokes)</button></div>`;
     if (step === 'timing') h = `<span class="s-title-sm">Toy timing</span>
-        <span>Bluetooth and the toy's motor make it a little late. The <b>sync test</b> finds the exact value in about 30 seconds: you tap along to a beat while the toy plays it. You can also do it later – Settings → Toys or the Timing card in steamybeat.</span>
+        <span>Bluetooth and the toy's motor make it a little late. The <b>sync test</b> finds the exact value in about 30 seconds: you tap along to a beat while the toy plays it. You can also do it later – Settings → Toys or the Timing card in steamygen.</span>
         <div class="ts-try"><button class="s-btn s-btn-primary" id="ts-sync" ${connected ? '' : 'disabled'}>Do the sync test now</button></div>`;
     if (step === 'done') h = `<span class="s-title-sm">${esc(nm)} is set up</span>
         <div class="ts-sum">${tsu.kind === 'stroke'
@@ -7445,17 +7503,6 @@ function bindToySetup() {
     $('#ts-skip').onclick = () => tsFinish('Kept the defaults – set it up any time in Settings → Toys');
 }
 function closeSettings() { $('#modal').classList.remove('on'); renderToy(); renderVibe(); }
-async function addFolder() {
-    const f = await invoke('pick_folder');
-    if (!f) return;
-    if (!S.library.folders.includes(f)) {
-        S.library.folders.push(f);
-        // every video it finds, scripted or not – the marks on the tiles tell them apart
-        S.library.all_video_folders = [...(S.library.all_video_folders || []), f];
-    }
-    save(); renderSettings();
-    setTimeout(() => resync(), 300);
-}
 function renderSettings() {
     renderSwitches();
     // toys
@@ -7464,7 +7511,7 @@ function renderSettings() {
         <div class="sgroup" style="padding-top:10px">
             <div class="mytoy" style="padding:0"><div class="ic">${icon(t.kind === 'stroke' ? 'i-stroke' : 'i-wave')}</div>
                 <div class="what">${esc(n)}<small>${t.kind === 'stroke' ? 'Stroke' : 'Vibrate'} · ${/gush 2|handy 2 pro/i.test(n) ? 'tested' : 'untested'} · last connected ${esc(when(t.last_connected))}</small></div>
-                <button class="s-btn s-btn-ghost" data-setup="${esc(n)}" title="The first-time setup once more: limits with a try, then the toy timing">Set up again</button>
+                <button class="s-btn s-btn-ghost" data-setup="${esc(n)}">Set up again</button>
                 <button class="s-btn s-btn-ghost" data-forget="${esc(n)}">Forget</button></div>
             <div class="field"><div class="top">Toy timing<b>${fmtMs(t.latency_ms ?? 0)}</b></div><input type="range" class="rng" min="-400" max="200" step="5" data-toy="${i}" data-k="latency_ms" value="${t.latency_ms ?? 0}"></div>
             ${t.kind === 'stroke' ? `
@@ -7596,7 +7643,7 @@ async function renderPrivacy() {
         return `<div class="pv-row${empty ? ' pv-empty' : ''}">
             <div class="pv-info"><b>${esc(i.name)}</b><span>${esc(i.what)}</span><span class="path" title="${esc(i.path)}">${esc(i.path)}</span></div>
             <div class="pv-amt">${esc(amt)}</div>
-            <div class="pv-act"><button class="s-btn s-btn-ghost" data-pv-open="${i.id}" title="Open the folder">Open</button><button class="s-btn s-btn-danger" data-pv-del="${i.id}" data-note="${esc(i.delete_note)}" ${empty ? 'disabled' : ''}>Delete</button></div>
+            <div class="pv-act"><button class="s-btn s-btn-ghost" data-pv-open="${i.id}">Open</button><button class="s-btn s-btn-danger" data-pv-del="${i.id}" data-note="${esc(i.delete_note)}" ${empty ? 'disabled' : ''}>Delete</button></div>
         </div>`;
     }).join('');
     $$('#pv-list [data-pv-open]').forEach(b => b.onclick = () => invoke('open_link', { target: PV_FOLDER[b.dataset.pvOpen] }).catch(fail));
@@ -7673,11 +7720,26 @@ function renderUpdate() {
     $('#upd-status').innerHTML = !i ? '' : i.error ? `<span class="warn-t">⚠ Warning:</span> ${esc(i.error)} · ${when}`
         : i.newer ? `<span class="ok-t">●</span> steamytoy ${esc(i.latest)} is out · ${when}`
         : i.latest ? `You have the newest version (${esc(i.latest)}) · ${when}` : (on ? when : 'Off – steamytoy doesn\'t go online');
-    // once per new version: a short note
-    if (newer && S.updates.notified !== i.latest) {
-        S.updates.notified = i.latest; save();
-        setTimeout(() => toast(`steamytoy ${i.latest} is out – click "Update ${i.latest}" at the top`, 7000), 800);
+    // (1.4.12) a new version: a notice at each start until you update – or tick "Don't show again" (for that version; the
+    // Update button at the top stays). It was one short toast, once – easy to miss.
+    if (newer && S.updates.notified !== i.latest && updNoteFor !== i.latest) {
+        updNoteFor = i.latest;
+        setTimeout(() => afterModals(() => showUpdNote(i.latest)), 1200);
     }
+}
+let updNoteFor = '';
+function showUpdNote(v) {
+    const el = $('#upd-note'); if (!el || S.updates.notified === v) return;
+    $('#un-t').textContent = `steamytoy ${v} is out`;
+    $('#un-never').checked = false;
+    $('#un-never-t').textContent = `Don't show again for ${v}`;
+    el.classList.remove('hidden');
+    const close = () => {
+        if ($('#un-never').checked) { S.updates.notified = v; save(); }
+        el.classList.add('hidden');
+    };
+    $('#un-x').onclick = $('#un-later').onclick = close;
+    $('#un-get').onclick = () => { close(); invoke('open_link', { target: 'releases' }).catch(fail); };
 }
 async function checkUpdateNow() {
     $('#upd-status').textContent = 'Asking GitHub…';
@@ -7965,9 +8027,9 @@ async function renderSettingsLibrary() {
         // an Eagle library: its files sit in Eagle's own folders – "all videos" means picking Eagle folders
         const efSel = (S.library.eagle_video_folders || []).length;
         const on = all || (k.eagle && efSel);
-        const opt = `<button class="s-btn allv ${on ? 'on' : ''}" data-all="${i}" title="${on ? 'Showing every video, with or without a funscript – click for scripted ones only' : 'Showing only videos with a funscript – click to show all videos'}">${on ? 'All videos' : 'Scripted only'}</button>`
+        const opt = `<button class="s-btn allv ${on ? 'on' : ''}" data-all="${i}" data-tip="${on ? 'Every video shows, with or without a funscript. Click: only the ones with one.' : 'Only videos with a funscript show. Click: all of them.'}">${on ? 'All videos' : 'Scripted only'}</button>`
             + (k.eagle && on ? `<button class="s-btn s-btn-ghost" id="ef-open" title="Only show all videos of some Eagle folders">${efSel ? '<span id="ef-sum"></span>' : 'Whole library'} ▾</button>` : '');
-        return `<div class="folder${k.exists === false ? ' missing' : ''}">${icon('i-folder')}<span title="${esc(f)}">${esc(f)}${k.eagle ? ' <span class="s-pill" title="Recognised as an Eagle library">Eagle library</span>' : ''}${k.exists === false ? ' <span class="s-pill" title="This folder is not there right now">not found</span>' : ''}</span>
+        return `<div class="folder${k.exists === false ? ' missing' : ''}">${icon('i-folder')}<span title="${esc(f)}">${esc(f)}${k.eagle ? ' <span class="s-pill">Eagle library</span>' : ''}${k.exists === false ? ' <span class="s-pill" data-tip="steamytoy can’t find this folder right now. Is its drive connected?">not found</span>' : ''}</span>
             ${opt}
             <button class="s-btn s-btn-ghost s-btn-icon" data-rm="${i}" aria-label="Remove folder">${icon('i-x')}</button></div>`;
     }).join('') : '<div class="hint">No folders yet. Add the folders with your videos – every video shows up, the ones with a funscript are marked. Switch a folder to "Scripted only" to hide the rest.</div>';
@@ -8011,7 +8073,7 @@ const Mock = {
         triggers: [{ id: 't1', key: 'Mouse4', action: 'hold', pattern: 'Steady', level: 0 }, { id: 't2', key: 'F13', action: 'toggle', pattern: 'Wave', level: 0 }, { id: 't3', key: 'Ctrl+Space', action: 'pulse', pattern: 'Heartbeat', level: 80 }],
         stop_keys: ['Pause', 'Esc Esc'],
         library: { use_eagle: false, eagle_library: '', folders: ['D:\\Videos\\Scripted', 'D:\\Videos\\Music', 'D:\\Eagle\\Clips.library'], last_sync: Date.now() / 1000 - 120 },
-        playback: { stop_on_pause: true, show_script: true, show_keys: false, default_offset: 0, volume: .7 },
+        playback: { stop_on_pause: true, show_script: true, show_keys: false, tooltips: true, default_offset: 0, volume: .7 },
         window: {}, dev_sim: '', updates: { check: false, last_check: 0, latest: '', error: '', notified: '' }
     },
     toy: { state: 'connected', toy: { name: 'Lovense Gush 2', kind: 'vibrate', tested: true, battery: 78, since: Date.now() / 1000 - 600, sim: false }, lost: null, lost_at: 0, pending: null, paused: false, search_ends: 0,
@@ -8021,16 +8083,23 @@ const Mock = {
         const names = ['Beach sunset loop', 'Neon city ride', 'Slow rhythm study', 'Rainy window', 'Bass test 120 bpm', 'Forest walk', 'Night drive', 'Ocean waves'];
         const speeds = [90, 210, 140, 260, 380, 160, -1, 300], tags = ['slow', 'favourite mix', '', 'rain', 'bass,fast', '', '', 'slow'];
         const strip = i => Array.from({ length: 48 }, (_, k) => Math.max(0, Math.min(15, Math.round(7 + 6 * Math.sin(k / (3 + i) + i) + (k % 7 === 0 ? 3 : 0))))).map(v => v.toString(16)).join('');
-        return this._lib = names.map((name, i) => ({ id: i + 1, key: 'k' + i, source: 'folder', eagle_id: '', name, video_path: [`D:\\Videos\\Scripted\\Beach\\`, 'D:\\Videos\\Scripted\\', 'D:\\Videos\\Music\\Slow\\', `D:\\Eagle\\Clips.library\\images\\K${i}.info\\`, 'D:\\Videos\\Scripted\\City\\Night\\', `D:\\Eagle\\Clips.library\\images\\K${i}.info\\`, 'D:\\Videos\\Music\\', `D:\\Eagle\\Clips.library\\images\\K${i}.info\\`][i] + name + '.mp4', folders: ['', '', '', 'F1', '', 'F1a', '', ''][i], script_path: i === 6 ? '' : 'x' + i + '.funscript', thumb_path: '', duration: 100 + i * 137, size: 0, added: 1e9 - i, auto: i === 3 || i === 5, autos: i === 3 ? 'vibrate' : i === 5 ? 'vibrate,stroke' : '', auto_paths: i === 3 ? `D:/Eagle/Clips.library/images/K3.info/${name} steamyscript vibe.funscript` : i === 5 ? `D:/Eagle/Clips.library/images/K5.info/${name} steamyscript vibe.funscript|D:/Eagle/Clips.library/images/K5.info/${name} steamyscript stroke.funscript` : '', plays: i % 3, last_played: Date.now() / 1000 - i * 5000, last_pos: i % 3 ? 40 : 0, fav: false, tags: tags[i], hidden: false, speed: i === 6 ? -1 : speeds[i], strip: i === 6 ? '' : strip(i) }));
+        return this._lib = names.map((name, i) => ({ id: i + 1, key: 'k' + i, source: 'folder', eagle_id: '', name, video_path: [`D:\\Videos\\Scripted\\Beach\\`, 'D:\\Videos\\Scripted\\', 'D:\\Videos\\Music\\Slow\\', `D:\\Eagle\\Clips.library\\images\\K${i}.info\\`, 'D:\\Videos\\Scripted\\City\\Night\\', `D:\\Eagle\\Clips.library\\images\\K${i}.info\\`, 'D:\\Videos\\Music\\', `D:\\Eagle\\Clips.library\\images\\K${i}.info\\`][i] + name + '.mp4', folders: ['', '', '', 'F1', '', 'F1a', '', ''][i], script_path: i === 6 ? '' : 'x' + i + '.funscript', thumb_path: '', duration: 100 + i * 137, size: 0, added: 1e9 - i, auto: i === 3 || i === 5, autos: i === 3 ? 'vibrate' : i === 5 ? 'vibrate,stroke' : '', auto_paths: i === 3 ? `D:/Eagle/Clips.library/images/K3.info/${name} steamyscript vibe.funscript` : i === 5 ? `D:/Eagle/Clips.library/images/K5.info/${name} steamyscript vibe.funscript|D:/Eagle/Clips.library/images/K5.info/${name} steamyscript stroke.funscript` : '', plays: i % 3, last_played: Date.now() / 1000 - i * 5000, last_pos: i % 3 ? 40 : 0, fav: false, tags: tags[i], hidden: false, speed: i === 6 ? -1 : speeds[i], strip: i === 6 ? '' : strip(i), script_meta: i === 1 ? '{"edited":true}' : '' }));
     },
     async invoke(c, a) {
         switch (c) {
             case 'get_state': return { version: '', settings: this.settings, toy: this.toy, data_dir: 'C:\\Users\\you\\AppData\\Roaming\\steamytoy', vibe: null };
             case 'library_list': return this.lib().map(r => ({ ...r }));
             case 'library_fill_stats': return 0;
+            case 'library_dirs': return this.settings.library.folders.map(root => ({ root, there: true, eagle: /\.library$/i.test(root), more: false, dirs: { 'D:\\Videos\\Scripted': ['Beach', 'City', 'City\\Night', 'New ones', ...(this.newDirs || [])], 'D:\\Videos\\Music': ['Slow'] }[root] || [] }));
+            case 'library_new_dir': (this.newDirs = this.newDirs || []).push((a.parent + '\\' + a.name).slice('D:\\Videos\\Scripted\\'.length)); return a.parent + '\\' + a.name;
+            case 'library_move': { const ch = []; this.lib().filter(r => a.keys.includes(r.key)).forEach(r => { const p = a.dest + '\\' + r.video_path.split('\\').pop(); ch.push({ old_key: r.key, key: r.key, old_path: r.video_path, path: p }); r.video_path = p; }); this.undo = ch; return { moved: ch.length, copied: 0, left: [], changed: ch, dir: null, what: '' }; }
+            case 'library_can_undo': return !!this.undo;
+            case 'library_undo': { const ch = this.undo; this.undo = null; ch.forEach(c => this.lib().find(r => r.key === c.key).video_path = c.old_path); return { moved: ch.length, copied: 0, left: [], changed: ch, dir: null, what: 'moved back' }; }
+            case 'paths_are_dirs': return a.paths.map(p => !/\.\w{2,9}$/.test(p));
+            case 'pick_folder': return 'D:\\Videos\\Another';
             case 'style_export': return 'Desktop/' + a.style.name + '.steamystyle';
             case 'style_import': return { steamytoy_style: 1, name: "Friend's hard drops", made_for: 'stroke', settings: { shape: 'rhythm', sensitivity: .5, density: .3, depth: .9, floor: .1, evenness: .6, freq_lo: 30, freq_hi: 120 } };
-            case 'update_info': return { on: this.settings.updates.check, checked: 0, latest: '', newer: false, error: '' };
+            case 'update_info': return new URLSearchParams(location.search).get('upd') ? { on: true, checked: Date.now() / 1000 - 30, latest: '1.4.12', newer: true, error: '' } : { on: this.settings.updates.check, checked: 0, latest: '', newer: false, error: '' };
             case 'check_update': return { on: true, checked: Date.now() / 1000, latest: '0.7.0', newer: true, error: '' };
             case 'library_eagle_trees': return [{ path: 'D:\\Eagle\\Clips.library', folders: [{ id: 'F1', name: 'Favourite clips', children: [{ id: 'F1a', name: 'Slow ones', children: [] }] }, { id: 'F2', name: 'Empty folder', children: [] }] }];
             case 'set_tags': { const t = [...new Set(a.tags.map(x => x.trim()).filter(Boolean))].join(','); this.lib().filter(r => r.key === a.key).forEach(r => r.tags = t); return t; }

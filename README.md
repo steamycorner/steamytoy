@@ -25,7 +25,8 @@
   video, a game) or a microphone, and keys or mouse buttons that hold, toggle or pulse a pattern – also while
   steamytoy is minimised.
 - **steamylib – your video library:** every video in your folders. Each tile shows whether it has a script and how calm
-  or wild it is, with a strip of its calm and wild parts. Search, tags, filters, favourites and a play queue.
+  or wild it is, with a strip of its calm and wild parts. Search, tags, filters, favourites and a play queue. It works
+  like the Windows Explorer: pick many videos, drag them into folders (their scripts come along), undo with Ctrl + Z.
 - **steamygen – the player:** plays a video together with its **funscript** (a file that tells the toy what to do, and
   when). A video without one gets a **steamyscript**, made by steamytoy:
   - **Classic** – from the music, in seconds, **no AI**. Best for PMVs and other music videos. Tune it while it plays,
@@ -40,7 +41,8 @@
   scripts come along.
 - **Always:** a big **Stop** button, the **Pause** key or **Esc twice** – everywhere, at once.
 - **Little helpers:** hover any button for what it does and its key · a gamepad works as a remote · the interface
-  can be made bigger for large screens · a censored mode blurs every video and name for safe-for-work screenshots.
+  can be made bigger for large screens · a censored mode for safe-for-work screenshots covers
+  videos, pictures and names – you choose how it looks, how strong it is and where.
 
 | steamyvibe – sound mode | steamylib – library |
 |---|---|
@@ -111,18 +113,20 @@ also so other players load them (`Clip.funscript`, and `Clip.vib.funscript` for 
 ## Safety
 
 - Start with **low limits** (Settings → Toys: maximum vibration, stroke range, speed limit). They apply to everything.
-- **Stop** in the title bar, the **Pause** key or **Esc twice** stop everything at once, also while minimised.
+- **Stop** in the title bar, the **Pause** key or **Esc twice** stop everything at once, also while minimised. No Pause
+  key on your laptop? Use Esc twice.
 - Test a stroker **empty first**, with a low speed limit.
 - Stop if anything hurts, feels numb or uncomfortable. Don't fall asleep with a toy running or leave it running
   unattended – the overnight queue only makes scripts, it doesn't play them.
 - If Bluetooth drops, steamytoy stops and pauses the video. Switch the toy off on the toy itself if needed.
+- If steamytoy's window hangs while a video plays, the toy stops after 5 seconds. After the PC slept, it stays off.
 - Follow your toy maker's safety guide. Use at your own risk (see the [MIT License](LICENSE)).
 
 ## Privacy and trust
 
 steamytoy has **no tracking, no analytics, no account and no server**. It talks to your toy over Bluetooth, works
 without internet, and only goes online when you ask it to: the optional update check (off until you switch it on –
-once a day it asks GitHub for the public list of steamytoy releases; nothing about you is sent), steamygen Pro's model
+at the start and once a day it asks GitHub for the public list of steamytoy releases; nothing about you is sent), steamygen Pro's model
 download (when you start it), steamy4k's upscaling model (once, the first time its queue needs it), and links you click
 (they open in your browser).
 
@@ -133,7 +137,7 @@ the application data"* ticked removes everything.
 ### Check it yourself
 
 - **These are all the network requests in the code:**
-  - the optional update check – GitHub's public release list, once a day, only if you switched it on (`update.rs`);
+  - the optional update check – GitHub's public release list, at the start and once a day, only if you switched it on (`update.rs`);
   - steamygen Pro's model download, only when you start it: each file from where its maker or converter publishes it
     (GitHub, Hugging Face, OpenMMLab); for FFmpeg, GitHub is first asked which build is the newest (`models.rs`);
   - steamy4k's Real-ESRGAN model (34 MB for *Natural*, 2.4 MB for *Sharp* or *Clean*), once, the first time its queue
@@ -143,8 +147,9 @@ the application data"* ticked removes everything.
   - Eagle on your own PC (`localhost:41595`), only if you added an Eagle library (`library.rs`).
 - **The code is public and readable** – all of it is here, and you can build the app yourself (below).
 - **About the code:** steamytoy is designed by steamycorner, a designer (web design, corporate identity, 3D) rather than
-  a programmer. The code is written with AI (Claude), so mistakes are possible. Every version is tested with real toys
-  before release. Report problems in the [Discord](https://discord.gg/Udg9sNTBHb) or here on GitHub.
+  a programmer. The code is written with AI (Claude), so mistakes are possible. steamytoy is tested with a
+  Lovense Gush 2 and The Handy 2 Pro; what wasn't tried with a real toy yet says so. Report problems in the
+  [Discord](https://discord.gg/Udg9sNTBHb) or here on GitHub.
 
 ## Questions, bugs, ideas
 

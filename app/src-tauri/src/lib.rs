@@ -12,6 +12,7 @@ pub mod beatthis;
 pub mod cotrack;
 pub mod decode;
 mod engine;
+mod files;   // (1.5.0) steamylib like the Explorer: move, rename, undo, drag out
 pub mod input;
 mod library;
 mod privacy;
@@ -22,6 +23,8 @@ mod songlab;
 mod learn;   // (stage 1 of learning from handmade funscripts – tests only)
 mod store;
 mod toy;
+#[cfg(test)]
+mod toy_fake;
 mod update;
 mod vfps;   // (1.3.15) a video's real frame rate for steamyedit
 pub mod upscale;   // (1.3.19) Upscale ×2
@@ -343,6 +346,7 @@ fn check_scripts(rows: &[VideoRow]) -> Vec<ScriptIssue> {
 
 #[tauri::command]
 async fn library_resync(app: AppHandle, st: State<'_, AppState>) -> R<library::ScanSummary> {
+    let _one = files::LOCK.lock().await;   // (1.5.0: not while files are moved)
     let _ = app.emit("library-busy", true);
     // tell the window what is being read and how many videos were found – a few times a second
     let (app2, last) = (app.clone(), Mutex::new(None::<std::time::Instant>));
@@ -356,6 +360,79 @@ async fn library_resync(app: AppHandle, st: State<'_, AppState>) -> R<library::S
     allow_library_dirs(&app, &st);
     let _ = app.emit("library-busy", false);
     Ok(sum)
+}
+
+// ---- 1.5.0: steamylib like the Explorer – files.rs does the work
+/// One change to files, off the window's thread. Waits for a sync that's running, but not for long.
+async fn file_job<T: Send + 'static>(app: &AppHandle, f: impl FnOnce(&files::Ctx, files::Tell) -> R<T> + Send + 'static) -> R<T> {
+    let _one = tokio::time::timeout(std::time::Duration::from_secs(15), files::LOCK.lock()).await
+        .map_err(|_| "steamylib is syncing right now. Try again when it's done.".to_string())?;
+    let (st, app2) = (app.state::<AppState>(), app.clone());
+    let (db, settings, data) = (st.db.clone(), st.settings.clone(), st.data_dir.clone());
+    files::STOP.store(false, std::sync::atomic::Ordering::Relaxed);
+    tauri::async_runtime::spawn_blocking(move || {
+        let last = Mutex::new(std::time::Instant::now());
+        let tell = move |i: usize, n: usize, name: &str, done: u64, all: u64| {
+            let mut l = last.lock();
+            if l.elapsed().as_millis() < 250 { return; }   // (a move on the same drive is done before anything shows)
+            *l = std::time::Instant::now();
+            let _ = app2.emit("library-files", serde_json::json!({ "i": i, "n": n, "name": name, "done": done, "all": all }));
+        };
+        f(&files::Ctx { db: &db, data: &data, settings: &settings }, &tell)
+    }).await.map_err(err)?
+}
+#[tauri::command]
+async fn library_dirs(st: State<'_, AppState>) -> R<Vec<files::RootDirs>> {
+    let roots = st.settings.get().library.folders;
+    tauri::async_runtime::spawn_blocking(move || files::dirs_of(&roots)).await.map_err(err)
+}
+#[tauri::command]
+async fn library_move(keys: Vec<String>, dest: String, app: AppHandle) -> R<files::Done> { file_job(&app, move |c, t| files::move_videos(c, &keys, &dest, t)).await }
+#[tauri::command]
+async fn library_bring(paths: Vec<String>, dest: String, app: AppHandle) -> R<files::Done> { file_job(&app, move |c, t| files::bring(c, &paths, &dest, t)).await }
+#[tauri::command]
+async fn library_new_dir(parent: String, name: String, app: AppHandle) -> R<String> { file_job(&app, move |c, _| files::new_dir(c, &parent, &name)).await }
+#[tauri::command]
+async fn library_rename_dir(path: String, name: String, app: AppHandle) -> R<files::Done> { file_job(&app, move |c, _| files::rename_dir(c, &path, &name)).await }
+#[tauri::command]
+async fn library_move_dir(path: String, dest: String, app: AppHandle) -> R<files::Done> { file_job(&app, move |c, _| files::move_dir(c, &path, &dest)).await }
+#[tauri::command]
+async fn library_remove_dir(path: String, app: AppHandle) -> R<()> { file_job(&app, move |c, _| files::remove_dir(c, &path)).await }
+#[tauri::command]
+async fn library_undo(app: AppHandle) -> R<files::Done> { file_job(&app, files::undo).await }
+#[tauri::command]
+fn library_can_undo() -> bool { files::can_undo() }
+#[tauri::command]
+fn library_files_stop() { files::STOP.store(true, std::sync::atomic::Ordering::Relaxed); }
+/// which of the dropped paths are folders
+#[tauri::command]
+async fn paths_are_dirs(paths: Vec<String>) -> Vec<bool> { paths.iter().map(|p| std::path::Path::new(p).is_dir()).collect() }
+/// Show a library video or folder in Explorer
+#[tauri::command]
+async fn library_reveal(path: String, st: State<'_, AppState>) -> R<()> {
+    let p = std::path::Path::new(&path);
+    if !st.settings.get().library.folders.iter().any(|r| files::rest_of(p, std::path::Path::new(r)).is_some()) { return Err("That isn't in steamylib".into()); }
+    let mut c = std::process::Command::new("explorer.exe");
+    if p.is_dir() { c.arg(p); } else if p.is_file() {
+        #[cfg(windows)]
+        { use std::os::windows::process::CommandExt; c.raw_arg(format!("/select,\"{}\"", p.display())); }   // (a comma or a space in the name)
+    } else { return Err("It isn't there any more".into()); }
+    c.spawn().map_err(err)?;
+    Ok(())
+}
+/// Videos (by key) dragged out of the window, with their scripts. Comes back when the mouse lets go: true = dropped somewhere.
+#[tauri::command]
+async fn library_drag_out(keys: Vec<String>, app: AppHandle, st: State<'_, AppState>) -> R<bool> {
+    let mut paths: Vec<PathBuf> = vec![];
+    for r in st.db.list().map_err(err)?.into_iter().filter(|r| keys.contains(&r.key)) {
+        let v = PathBuf::from(&r.video_path);
+        let mut known: Vec<String> = st.db.autos(&r.key).into_iter().map(|x| x.1).collect(); known.push(r.script_path.clone());
+        let with = if r.source == "folder" { files::companions(&v, &known) } else { vec![] };
+        for p in std::iter::once(v).chain(with) { if !paths.contains(&p) { paths.push(p); } }
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || { let _ = tx.send(files::drag_out(&paths)); }).map_err(err)?;
+    rx.await.map_err(err)?
 }
 
 /// steamylib: measure intensity + strip for every script that is new or changed since it was measured.
@@ -1171,6 +1248,19 @@ async fn autogen_delete(key: String, path: String, st: State<'_, AppState>) -> R
     Ok(where_)
 }
 
+/// 1.5.3 – delete the script this video got from steamyedit, the same way (never for good). Has the video a steamyscript
+/// too, that one is its script from now on.
+#[tauri::command]
+async fn edit_delete(key: String, path: String, st: State<'_, AppState>) -> R<String> {
+    if !st.db.list().map_err(err)?.iter().any(|r| r.key == key && r.script_path.eq_ignore_ascii_case(&path)) { return Err("That isn't this video's script.".into()); }
+    let where_ = library::delete_edited(std::path::Path::new(&path), &store::data_dir().join("deleted steamyscripts")).await?;
+    let next = autoscript::pick_version(&st.db.autos(&key), "vibrate").map(|x| x.1.clone());
+    let _ = st.db.forget_script_path(&key, &path);
+    if let Some(n) = next { st.db.set_auto_script(&key, &n).map_err(err)?; }
+    st.edit_paths.lock().remove(std::path::Path::new(&path));   // steamyedit's Save doesn't write there any more
+    Ok(where_)
+}
+
 /// Before a hand-made steamyscript is rebuilt from the music: a copy in steamytoy's folder (hand-made-backups), so
 /// it's never lost. Returns where.
 #[tauri::command]
@@ -1726,6 +1816,13 @@ async fn player_sync(playing: bool, ms: f64, rate: f64, loop_ms: Option<f64>, st
     Ok(())
 }
 
+/// The window's answer to "are you there?" (event "alive", 1.4.14)
+#[tauri::command]
+async fn window_alive(st: State<'_, AppState>) -> R<()> {
+    st.engine.window_alive();
+    Ok(())
+}
+
 /// What a video plays with: the active toy's fine-tune (same for every video) plus this
 /// video's own timing correction.
 fn effective_settings(st: &AppState, key: &str) -> VideoSettings {
@@ -1861,6 +1958,20 @@ fn show_main(app: &AppHandle) {
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
+}
+
+/// The window's first size in real pixels: 1600 x 960 at the screen's scale, at most 94 % of the free screen.
+fn first_size(free_w: u32, free_h: u32, scale: f64) -> (u32, u32) {
+    let fit = |want: f64, free: u32| (want * scale).min(free as f64 * 0.94).round() as u32;
+    (fit(1600.0, free_w), fit(960.0, free_h))
+}
+
+#[test]
+fn the_first_window_fits_the_screen() {
+    assert_eq!(first_size(2560, 1392, 1.0), (1600, 960));   // 1440p
+    assert_eq!(first_size(3840, 2088, 1.5), (2400, 1440));  // 4K at 150 %
+    assert_eq!(first_size(1920, 1032, 1.0), (1600, 960));   // 1080p
+    assert_eq!(first_size(1920, 1020, 1.25), (1805, 959));  // a 1080p laptop at 125 %
 }
 
 fn remember_window(app: &AppHandle) {
@@ -2010,7 +2121,19 @@ pub fn run() {
             // Window: restore size / position / maximized
             if let Some(w) = app.get_webview_window("main") {
                 let ws = settings.data.read().window.clone();
-                if ws.w >= 1024 && ws.h >= 680 {
+                // 1.4.16 (user: "we should probably make the screen a bit bigger"): 1600 x 960 to begin with, smaller when the
+                // screen is. A window still exactly at the old first size (1280 x 800, never resized) gets the new one too.
+                let scale = w.scale_factor().unwrap_or(1.0);
+                let old_first = (ws.w as f64 - 1280.0 * scale).abs() < 2.0 && (ws.h as f64 - 800.0 * scale).abs() < 2.0;
+                if ws.w < 1024 || ws.h < 680 || old_first {
+                    if let Ok(Some(m)) = w.current_monitor().map(|m| m.or_else(|| w.primary_monitor().ok().flatten())) {
+                        let a = m.work_area();
+                        let (nw, nh) = first_size(a.size.width, a.size.height, m.scale_factor());
+                        let _ = w.set_size(tauri::PhysicalSize::new(nw, nh));
+                        let _ = w.set_position(tauri::PhysicalPosition::new(
+                            a.position.x + (a.size.width as i32 - nw as i32) / 2, a.position.y + (a.size.height as i32 - nh as i32) / 2));
+                    }
+                } else {
                     let _ = w.set_size(tauri::PhysicalSize::new(ws.w, ws.h));
                     let _ = w.set_position(tauri::PhysicalPosition::new(ws.x, ws.y));
                 }
@@ -2079,9 +2202,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_state, save_settings, toy_test, toy_disconnect, toy_switch, toy_rescan, toy_forget, stop_all,
             vibe_start, vibe_stop, capture_key, library_list, library_resync, library_orphans, eagle_status, eagle_folders, library_folders,
-            save_thumb, set_duration, pick_folder, allow_file, open_video, attach_script, player_sync, player_params,
-            edit_grid, video_fps, ui_zoom, upscale_info, upscale_get_model, upscale_model_row, upscale_preview, upscale_preview_frame, upscale_start, upscale_cancel, upscale_reveal, queue_resolve, keep_awake, toy_air, funscript_axis, sound_check, pro_ready, names_check, names_rename, names_undo, names_can_undo, names_word_ok, upscale_shutdown, edit_preview, edit_save, edit_save_as, edit_save_to, toy_try_vibe, toy_try_stroke, library_check, read_sound, goblin_status, goblin_pick, goblin_run, pro_watch, pro_cancel, pro_beats, pro_engines, pro_check, pro_models_download, pro_models_stop, pro_speedtest, edit_auto, hand_backup, hand_restore, autogen_delete, autogen_gen, pro_detect, edit_live,
-            player_close, calib_start, rate_test_start, toy_fast_test, calib_stop, audio_start, audio_stop, audio_params, audio_devices, set_fav, set_tags, set_hidden, library_fill_stats, library_eagle_trees, autogen_build, autogen_tune, autogen_save, autogen_cached, autogen_map, script_choose, script_choice_set, player_calm, autogen_keep, fill_gaps, auto_switch, update_info, check_update, style_export, style_import, export_settings, import_settings, win_minimize, win_toggle_max, win_close, win_drag, win_fullscreen,
+            save_thumb, set_duration, pick_folder, allow_file, open_video, attach_script, player_sync, window_alive, player_params,
+            edit_grid, video_fps, ui_zoom, upscale_info, upscale_get_model, upscale_model_row, upscale_preview, upscale_preview_frame, upscale_start, upscale_cancel, upscale_reveal, queue_resolve, keep_awake, toy_air, funscript_axis, sound_check, pro_ready, names_check, names_rename, names_undo, names_can_undo, names_word_ok, upscale_shutdown, edit_preview, edit_save, edit_save_as, edit_save_to, toy_try_vibe, toy_try_stroke, library_check, read_sound, goblin_status, goblin_pick, goblin_run, pro_watch, pro_cancel, pro_beats, pro_engines, pro_check, pro_models_download, pro_models_stop, pro_speedtest, edit_auto, edit_delete, hand_backup, hand_restore, autogen_delete, autogen_gen, pro_detect, edit_live,
+            player_close, library_dirs, library_move, library_bring, library_new_dir, library_rename_dir, library_move_dir, library_remove_dir, library_undo, library_can_undo, library_files_stop, library_reveal, library_drag_out, paths_are_dirs, calib_start, rate_test_start, toy_fast_test, calib_stop, audio_start, audio_stop, audio_params, audio_devices, set_fav, set_tags, set_hidden, library_fill_stats, library_eagle_trees, autogen_build, autogen_tune, autogen_save, autogen_cached, autogen_map, script_choose, script_choice_set, player_calm, autogen_keep, fill_gaps, auto_switch, update_info, check_update, style_export, style_import, export_settings, import_settings, win_minimize, win_toggle_max, win_close, win_drag, win_fullscreen,
             privacy::data_info, privacy::data_clear, privacy::open_link, privacy::links
         ])
         .build(tauri::generate_context!())
@@ -2098,6 +2221,15 @@ pub fn run() {
                 // stop the toy and end the Bluetooth scan cleanly before the process goes away
                 let toys = st.toys.clone();
                 tauri::async_runtime::block_on(async move { toys.shutdown().await });
+                // 1.4.14: seen once in a test (cause unknown): the process stayed behind, invisible – and no new steamytoy
+                // could start (only one runs at a time). The toy is off and Bluetooth is let go here, so end it by force
+                #[cfg(windows)]
+                std::thread::spawn(|| {
+                    std::thread::sleep(std::time::Duration::from_secs(4));
+                    log::warn!("steamytoy didn't end by itself – ended");
+                    use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+                    unsafe { TerminateProcess(GetCurrentProcess(), 0); }
+                });
             }
         });
 }

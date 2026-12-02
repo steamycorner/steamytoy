@@ -1,5 +1,5 @@
 //! Optional update check – off until you switch it on (first-start screen or Settings → About).
-//! When on, steamytoy asks GitHub once a day for the list of public steamytoy releases and compares
+//! When on, steamytoy asks GitHub at each start and then once a day for the list of public steamytoy releases and compares
 //! the newest version with its own. Nothing about you, your toys or your videos is sent: it's a plain
 //! request for a public page (GitHub sees the request like any website visit). Off = steamytoy never
 //! goes online. Updating stays your choice: steamytoy only shows a notice and opens the download page.
@@ -14,8 +14,10 @@ use tauri::{AppHandle, Emitter};
 /// The public release list (only these addresses are ever used).
 const RELEASES_API: &str = "https://api.github.com/repos/steamycorner/steamytoy/releases?per_page=20";
 pub const RELEASES_PAGE: &str = "https://github.com/steamycorner/steamytoy/releases";
-/// How often – at most once a day.
+/// How often while it runs – once a day.
 const EVERY: i64 = 20 * 3600;
+/// (1.4.12) at the start it asks again unless it asked in the last few minutes (quick restarts)
+const AT_START_GAP: i64 = 10 * 60;
 
 #[derive(Serialize, Clone, Default)]
 pub struct UpdateInfo {
@@ -113,15 +115,19 @@ pub async fn check(app: &AppHandle, settings: &SettingsStore, current: &str, for
     i
 }
 
-/// In the background: when switched on, check about once a day (first a minute after the start).
+/// In the background: when switched on, check at each start (1.4.12 – a release made today showed up only a day later,
+/// user: "I did not get any message that there is a new version") and then about once a day.
 pub fn start(app: AppHandle, settings: Arc<SettingsStore>, current: String) {
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(Duration::from_secs(60)).await;
+        tokio::time::sleep(Duration::from_secs(15)).await;
+        let mut first = true;
         loop {
             let (on, last) = { let u = &settings.data.read().updates; (u.check, u.last_check) };
-            if on && now_secs() - last >= EVERY {
+            let gap = if first { AT_START_GAP } else { EVERY };
+            if on && now_secs() - last >= gap {
                 check(&app, &settings, &current, false).await;
             }
+            first = false;
             tokio::time::sleep(Duration::from_secs(3600)).await;
         }
     });

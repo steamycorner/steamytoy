@@ -10,7 +10,21 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+#[cfg(not(test))]
 const EAGLE: &str = "http://localhost:41595";
+/// the made-up Eagle the tests talk to (None = nothing answers, like a closed Eagle)
+#[cfg(test)]
+static FAKE_EAGLE: parking_lot::Mutex<Option<String>> = parking_lot::Mutex::new(None);
+/// Where Eagle answers. Our own tests never reach the real one: they talk to a made-up Eagle, or to nothing.
+fn eagle_url() -> String {
+    #[cfg(test)]
+    return FAKE_EAGLE.lock().clone().unwrap_or_else(|| "http://127.0.0.1:9".into());
+    #[cfg(not(test))]
+    {
+        if cfg!(debug_assertions) { if let Ok(u) = std::env::var("STEAMYTOY_EAGLE") { if !u.is_empty() { return u; } } }
+        EAGLE.into()
+    }
+}
 
 /// Progress while the library is synced: (what is being read, videos found so far).
 pub type Progress<'a> = &'a (dyn Fn(&str, usize) + Send + Sync);
@@ -122,7 +136,7 @@ fn client() -> reqwest::Client {
 }
 
 async fn eagle_get(path: &str) -> Result<Value> {
-    let v: Value = client().get(format!("{EAGLE}{path}")).send().await?.json().await?;
+    let v: Value = client().get(format!("{}{path}", eagle_url())).send().await?.json().await?;
     if v["status"] != "success" {
         anyhow::bail!("Eagle answered: {}", v["status"]);
     }
@@ -138,6 +152,22 @@ async fn eagle_library_path() -> Result<String> {
     let v = eagle_get("/api/library/info").await?;
     v["library"]["path"].as_str().map(|s| s.to_string()).context("no library path")
 }
+
+/// The same folder, also when one path has a drive letter and the other one is the network path.
+/// Compares the folder on the disk, not the text – a copy of a library is another library.
+fn same_library(a: &str, b: &str) -> bool { same_path(a, b) || same_file::is_same_file(a, b).unwrap_or(false) }
+
+/// 1.5.8 – Eagle only ever works in the library it has open. Before anything goes into Eagle (or its trash): is it this one?
+/// Before, only the sync asked; with another library open, new scripts and copies would have landed in that one.
+#[derive(Debug, PartialEq)]
+enum EagleNow { Here, Closed, Other(String) }
+async fn eagle_now(lib: &Path) -> EagleNow {
+    let Ok(open) = eagle_library_path().await else { return EagleNow::Closed };
+    if same_library(&open, &lib.to_string_lossy()) { return EagleNow::Here; }
+    log::info!("[eagle] another library is open in Eagle ({open}), not {}", lib.display());
+    EagleNow::Other(lib_name(Path::new(&open)))
+}
+fn lib_name(lib: &Path) -> String { lib.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() }
 
 async fn eagle_items(ext: &str) -> Result<Vec<EagleItem>> {
     let v = eagle_get(&format!("/api/item/list?ext={ext}&limit=100000")).await?;
@@ -463,20 +493,42 @@ fn scan_folder(dir: &Path, db: &Db, scan_gen: i64, all_videos: bool, progress: P
 /// Counted while Eagle libraries are read (one scan at a time).
 static TRASHED_AUTOS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// Delete a steamyscript – never for good: one in an Eagle library goes to Eagle's trash (Eagle must be open), any
-/// other moves to steamytoy's "deleted steamyscripts" folder. Returns "eagle" or the new path. Refuses anything
-/// that isn't a steamyscript (a real funscript is never touched).
+/// Delete a steamyscript – never for good (see put_away). Refuses anything that isn't a steamyscript (a real
+/// funscript is never touched).
 pub async fn delete_auto(path: &Path, bin: &Path) -> std::result::Result<String, String> {
-    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
     if !path.is_file() { return Err("That steamyscript isn't there anymore.".into()); }
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-    if !is_auto_script(path) || !(crate::autoscript::base_name(stem).1 || crate::autoscript::read_card(path).is_some()) { let _ = &name; return Err("That isn't a steamyscript – nothing was deleted.".into()); }
+    if !is_auto_script(path) || !(crate::autoscript::base_name(stem).1 || crate::autoscript::read_card(path).is_some()) { return Err("That isn't a steamyscript – nothing was deleted.".into()); }
+    put_away(path, bin).await
+}
+
+/// 1.5.3 (user: "Wait but how do delete the script") – a script saved from steamyedit can go too, the same way. Any
+/// other funscript is refused.
+pub async fn delete_edited(path: &Path, bin: &Path) -> std::result::Result<String, String> {
+    if !path.is_file() { return Err("That script isn't there anymore.".into()); }
+    let edited = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("funscript"))
+        && std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).is_some_and(|v| v["metadata"]["steamyedit"] == true);
+    if !edited { return Err("That script wasn't saved from steamyedit – nothing was deleted.".into()); }
+    put_away(path, bin).await
+}
+
+/// One in an Eagle library goes to Eagle's trash (Eagle must be open), any other script moves to steamytoy's "deleted
+/// steamyscripts" folder. Returns "eagle" or the new path.
+async fn put_away(path: &Path, bin: &Path) -> std::result::Result<String, String> {
+    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
     if let Some(dir) = path.parent().filter(|d| d.extension().is_some_and(|e| e == "info")) {
         let id = dir.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+        if let Some(lib) = dir.parent().and_then(|x| x.parent()) {
+            match eagle_now(lib).await {
+                EagleNow::Here => {}
+                EagleNow::Closed => return Err("Open Eagle first – this script is in your Eagle library and goes to Eagle's trash.".into()),
+                EagleNow::Other(open) => return Err(format!("Eagle has “{open}” open, but this script is in “{}”. Open that library in Eagle, then delete it again. Nothing was deleted.", lib_name(lib))),
+            }
+        }
         let body = serde_json::json!({ "itemIds": [id] });
-        let ok = match client().post(format!("{EAGLE}/api/item/moveToTrash")).json(&body).send().await {
+        let ok = match client().post(format!("{}/api/item/moveToTrash", eagle_url())).json(&body).send().await {
             Ok(r) => r.json::<Value>().await.ok().and_then(|v| v["status"].as_str().map(|s| s == "success")).unwrap_or(false),
-            Err(_) => return Err("Open Eagle first – this steamyscript is in your Eagle library and goes to Eagle's trash.".into()),
+            Err(_) => return Err("Open Eagle first – this script is in your Eagle library and goes to Eagle's trash.".into()),
         };
         return if ok { Ok("eagle".into()) } else { Err("Eagle didn't take it – nothing was deleted.".into()) };
     }
@@ -523,7 +575,7 @@ pub async fn scan(settings: &SettingsStore, db: &Db, progress: Progress<'_>) -> 
         for lib_path in &eagle_libs {
             let label = Path::new(lib_path).file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             progress(&label, found);
-            let items = if open_lib.as_deref().map(|o| same_path(o, lib_path)).unwrap_or(false) {
+            let items = if open_lib.as_deref().is_some_and(|o| same_library(o, lib_path)) {
                 sum.eagle = "api".into();
                 progress(&format!("{label} · asking Eagle for its list"), found);
                 let mut all = vec![];
@@ -622,9 +674,10 @@ pub async fn resolve(path: &str, db: &Db) -> VideoInfo {
         if let (Some(it), Some(lib)) = (it, parent.parent().and_then(|x| x.parent())) {
             info.name = it.name.clone();
             info.key = format!("eagle:{}", it.id);
-            let found = match eagle_get(&format!("/api/item/list?ext=funscript&keyword={}&limit=200", urlencode(&it.name))).await {
-                Ok(v) => serde_json::from_value::<Vec<EagleItem>>(v).unwrap_or_default(),
-                Err(_) => eagle_items_from_disk(lib).unwrap_or_default().into_iter().filter(|x| x.ext.eq_ignore_ascii_case("funscript")).collect(),
+            let asked = if eagle_now(lib).await == EagleNow::Here { eagle_get(&format!("/api/item/list?ext=funscript&keyword={}&limit=200", urlencode(&it.name))).await.ok() } else { None };
+            let found = match asked {
+                Some(v) => serde_json::from_value::<Vec<EagleItem>>(v).unwrap_or_default(),
+                None => eagle_items_from_disk(lib).unwrap_or_default().into_iter().filter(|x| x.ext.eq_ignore_ascii_case("funscript")).collect(),
             };
             let pick_named = |want_auto: bool| {
                 let same: Vec<&EagleItem> = found.iter().filter(|s| {
@@ -653,13 +706,15 @@ pub async fn resolve(path: &str, db: &Db) -> VideoInfo {
 /// Which Eagle folder new scripts go into (0.25.2). `setting`: an Eagle folder id; "" = find one by name (`names`,
 /// at any depth) and, with `create`, make it at the top when there's none; "video" = the video's own folder.
 /// 1.3.19 – a new file (an upscaled copy) into Eagle, in the same folder as the Eagle video it was made from. false =
-/// Eagle isn't running (the file stays where it is).
+/// Eagle isn't running or has another library open (the file stays where it is).
 pub async fn eagle_add_beside(video: &Path, file: &Path, name: &str) -> bool {
+    let Some(lib) = video.parent().and_then(|p| p.parent()).and_then(|p| p.parent()) else { return false };
+    if eagle_now(lib).await != EagleNow::Here { return false; }
     let meta = video.parent().map(|p| p.join("metadata.json")).unwrap_or_default();
     let it: Option<EagleItem> = std::fs::read_to_string(&meta).ok().and_then(|s| serde_json::from_str(&s).ok());
     let folder = it.as_ref().and_then(|i| i.folders.first().cloned()).unwrap_or_default();
     let body = serde_json::json!({ "path": file.to_string_lossy(), "name": name, "annotation": "Upscaled ×2 by steamytoy (Real-ESRGAN x2plus)", "folderId": folder });
-    client().post(format!("{EAGLE}/api/item/addFromPath")).json(&body).send().await.ok().is_some_and(|r| r.status().is_success())
+    client().post(format!("{}/api/item/addFromPath", eagle_url())).json(&body).send().await.ok().is_some_and(|r| r.status().is_success())
 }
 
 pub async fn eagle_target_folder(lib: &Path, setting: &str, names: &[&str], create: Option<&str>, video_folders: &[String]) -> Option<String> {
@@ -668,7 +723,7 @@ pub async fn eagle_target_folder(lib: &Path, setting: &str, names: &[&str], crea
     if !setting.is_empty() && all.iter().any(|f| f.id == setting) { return Some(setting.to_string()); }
     if let Some(f) = all.iter().find(|f| names.iter().any(|n| f.name.trim().eq_ignore_ascii_case(n))) { return Some(f.id.clone()); }
     if let Some(name) = create {
-        if let Ok(r) = client().post(format!("{EAGLE}/api/folder/create")).json(&serde_json::json!({ "folderName": name })).send().await {
+        if let Ok(r) = client().post(format!("{}/api/folder/create", eagle_url())).json(&serde_json::json!({ "folderName": name })).send().await {
             if let Ok(v) = r.json::<Value>().await {
                 if v["status"] == "success" { if let Some(id) = v["data"]["id"].as_str() { return Some(id.to_string()); } }
             }
@@ -692,7 +747,11 @@ pub fn is_eagle_video(video_path: &str) -> bool { eagle_item_of(video_path).is_s
 /// Ok(None) = not an Eagle video. Err = Eagle isn't running, or didn't take the file. Returns (path, folder name).
 pub async fn save_edit_eagle(video_path: &str, tmp: &Path, folder_setting: &str, db: &Db) -> Result<Option<(String, String)>> {
     let Some((it, lib)) = eagle_item_of(video_path) else { return Ok(None) };
-    if eagle_running().await.is_none() { anyhow::bail!("Eagle isn't running – start Eagle, then save again"); }
+    match eagle_now(&lib).await {
+        EagleNow::Here => {}
+        EagleNow::Closed => anyhow::bail!("Eagle isn't running – start Eagle, then save again"),
+        EagleNow::Other(open) => anyhow::bail!("Eagle has “{open}” open, but this video is in “{}”. Open that library in Eagle, then save again", lib_name(&lib)),
+    }
     let folder = eagle_target_folder(&lib, folder_setting, &["funscripts", "funscript"], None, &it.folders).await;
     let folder_name = folder.as_ref().and_then(|id| eagle_folders(&lib).into_iter().find(|f| &f.id == id)).map(|f| f.name).unwrap_or_else(|| "Eagle".into());
     let start = (now_secs() as f64 - 5.0) * 1000.0;
@@ -703,7 +762,7 @@ pub async fn save_edit_eagle(video_path: &str, tmp: &Path, folder_setting: &str,
         "annotation": "Edited in steamytoy (steamyedit)",
         "folderId": folder.clone().unwrap_or_default(),
     });
-    let ok = client().post(format!("{EAGLE}/api/item/addFromPath")).json(&body).send().await.ok().map(|r| r.status().is_success()).unwrap_or(false);
+    let ok = client().post(format!("{}/api/item/addFromPath", eagle_url())).json(&body).send().await.ok().map(|r| r.status().is_success()).unwrap_or(false);
     if !ok { anyhow::bail!("Eagle didn't take the file"); }
     // Eagle imports in the background – look for the new item for a few seconds
     for _ in 0..15 {
@@ -730,7 +789,7 @@ pub async fn save_edit_eagle(video_path: &str, tmp: &Path, folder_setting: &str,
 /// Save a steamyscript the same way real scripts are kept:
 /// - it already exists (re-save after tuning) → overwrite that file
 /// - Eagle video → into Eagle, same name + " AUTO-GEN", same folder, tag "auto-gen"
-///   (Eagle closed → steamytoy's auto-gen folder; it's paired from there)
+///   (Eagle closed or with another library open → steamytoy's auto-gen folder; it's paired from there)
 /// - folder video → next to the video (not writable → steamytoy's auto-gen folder)
 /// Returns (path, where).
 pub async fn save_auto(video_path: &str, name: &str, actions: &[(f64, f64)], params: &crate::autoscript::AutoParams,
@@ -771,9 +830,11 @@ pub async fn save_auto(video_path: &str, name: &str, actions: &[(f64, f64)], par
         let tmp = fallback_dir().join(format!("{script_name}.funscript"));
         write_funscript(&tmp, &it.name, actions, params)?;
         let mut final_path = tmp.to_string_lossy().into_owned();
-        let mut place = "steamytoy's auto-gen folder (Eagle is closed)".to_string();
+        let now_open = eagle_now(lib).await;
+        let mut place = if matches!(now_open, EagleNow::Other(_)) { "steamytoy's auto-gen folder (Eagle has another library open)" } else { "steamytoy's auto-gen folder (Eagle is closed)" }.to_string();
+        let here = now_open == EagleNow::Here;
         // your steamyscript folder in Eagle (0.25.2) – "steamyscripts", made if it isn't there
-        let folder = eagle_target_folder(lib, auto_folder, &["steamyscripts", "steamyscript"], Some("steamyscripts"), &it.folders).await;
+        let folder = if here { eagle_target_folder(lib, auto_folder, &["steamyscripts", "steamyscript"], Some("steamyscripts"), &it.folders).await } else { None };
         let body = serde_json::json!({
             "path": tmp.to_string_lossy(),
             "name": script_name,
@@ -781,9 +842,9 @@ pub async fn save_auto(video_path: &str, name: &str, actions: &[(f64, f64)], par
             "annotation": "Generated from the video's audio by steamytoy",
             "folderId": folder.unwrap_or_default(),
         });
-        let added = client().post(format!("{EAGLE}/api/item/addFromPath")).json(&body).send().await
-            .ok().and_then(|r| r.status().is_success().then_some(()));
-        if added.is_some() {
+        let added = here && client().post(format!("{}/api/item/addFromPath", eagle_url())).json(&body).send().await
+            .is_ok_and(|r| r.status().is_success());
+        if added {
             // Eagle imports in the background – look for the new item for a few seconds
             for _ in 0..12 {
                 tokio::time::sleep(std::time::Duration::from_millis(400)).await;
@@ -1013,6 +1074,13 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&real).unwrap(), real_text, "the real funscript is untouched");
         let v: serde_json::Value = serde_json::from_str(real_text).unwrap();
         assert_eq!(crate::engine::meta_of(&v), serde_json::json!({"creator": "someone", "tags": ["handy", "pov"]}));
+        assert_eq!(crate::engine::meta_of(&serde_json::json!({"actions": [], "metadata": {"steamyedit": true}})), serde_json::json!({"edited": true}));
+        // (1.5.3) deleting: somebody's funscript is refused, one saved from steamyedit moves to the folder
+        let bin = dir.join("bin");
+        assert!(delete_edited(&real, &bin).await.is_err() && real.exists());
+        let ed = dir.join("mine.funscript"); std::fs::write(&ed, r#"{"actions":[],"metadata":{"steamyedit":true}}"#).unwrap();
+        let gone = delete_edited(&ed, &bin).await.unwrap();
+        assert!(!ed.exists() && Path::new(&gone).exists(), "moved, not gone for good");
         // only a vibrator script made by someone else: the video has a script
         std::fs::remove_file(&real).unwrap(); std::fs::remove_file(&path).unwrap();
         let vib = dir.join("clip.vib.funscript");
@@ -1119,3 +1187,7 @@ mod eagle_detect_tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 }
+
+#[cfg(test)]
+#[path = "eagle_tests.rs"]
+mod eagle_tests;

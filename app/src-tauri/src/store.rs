@@ -209,6 +209,8 @@ pub struct LibrarySettings {
     pub last_sync: i64,
     /// steamylib: a "Continue watching" row with half-watched videos (off unless switched on)
     pub continue_watching: bool,
+    /// steamylib (1.5.0): one click opens a video; off = one click selects, a double click opens, like the Explorer
+    pub one_click: bool,
     /// steamyedit's "Save as…" starts in this folder ("" = next to the video)
     pub edit_save_dir: String,
     /// Eagle (0.25.2): the Eagle folder (id) edited funscripts go into – "" = the one called "Funscripts" (found by
@@ -233,7 +235,7 @@ pub struct LibrarySettings {
     pub script_setup: u32,
 }
 impl Default for LibrarySettings {
-    fn default() -> Self { Self { use_eagle: false, eagle_library: String::new(), folders: vec![], all_video_folders: vec![], eagle_video_folders: vec![], auto_suffix: crate::autoscript::DEFAULT_SUFFIX.into(), auto_suffix_history: vec![], last_sync: 0, continue_watching: false, edit_save_dir: String::new(), eagle_script_folder: String::new(), eagle_auto_folder: String::new(),
+    fn default() -> Self { Self { use_eagle: false, eagle_library: String::new(), folders: vec![], all_video_folders: vec![], eagle_video_folders: vec![], auto_suffix: crate::autoscript::DEFAULT_SUFFIX.into(), auto_suffix_history: vec![], last_sync: 0, continue_watching: false, one_click: false, edit_save_dir: String::new(), eagle_script_folder: String::new(), eagle_auto_folder: String::new(),
         auto_place: String::new(), auto_dir: String::new(), auto_names: String::new(), auto_again: String::new(), auto_main: String::new(), auto_main_kind: String::new(),
         make_kinds: vec![], make_engines: vec![], script_setup: 0 } }
 }
@@ -264,11 +266,13 @@ pub struct Playback {
     pub reset_feel: bool,
     /// 1.4.7 – opening steamy4k puts the video open in steamygen / steamyedit into its queue (nothing starts by itself)
     pub k4_auto_add: bool,
+    /// 1.5.1 – names of buttons without words, help on names with a dotted line
+    pub tooltips: bool,
 }
 impl Default for Playback {
     fn default() -> Self {
         Self { stop_on_pause: true, show_script: true, show_keys: false, default_offset: 0, volume: 0.7, dblclick_fullscreen: true, loop_video: false,
-               calm_secs: 15.0, calm_ramp: 8.0, skip_gaps: false, gap_secs: 12.0, fill_gaps: false, reset_feel: true, k4_auto_add: true }
+               calm_secs: 15.0, calm_ramp: 8.0, skip_gaps: false, gap_secs: 12.0, fill_gaps: false, reset_feel: true, k4_auto_add: true, tooltips: true }
     }
 }
 
@@ -321,13 +325,27 @@ pub struct Settings {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(default)]
 pub struct Censor {
-    /// blur videos, previews and thumbnails
     pub on: bool,
-    /// also blur video names
+    /// video names
     pub names: bool,
+    /// 1.4.15: "blur" | "pixel" | "cover"
+    pub look: String,
+    /// % of the normal strength (which grows with the size on screen)
+    pub strength: u32,
+    /// "real" | "grey" | "steamy"
+    pub color: String,
+    /// where: the player (steamyedit and steamy4k too) · steamylib's pictures · folders, tags and file paths · what the AI saw
+    pub player: bool,
+    pub pictures: bool,
+    pub folders: bool,
+    pub ai: bool,
+    /// in the player: "all" = the whole picture, "boxes" = only the boxes drawn on a paused picture
+    pub area: String,
 }
 impl Default for Censor {
-    fn default() -> Self { Self { on: false, names: true } }
+    fn default() -> Self {
+        Self { on: false, names: true, look: "blur".into(), strength: 100, color: "real".into(), player: true, pictures: true, folders: true, ai: true, area: "all".into() }
+    }
 }
 
 pub fn builtin_patterns() -> Vec<Pattern> {
@@ -643,6 +661,10 @@ impl Db {
         )?;
         // 1.4.4 – what each funscript says about itself (its metadata: creator, tags, performers …) as JSON; "" = not read yet
         let _ = conn.execute("ALTER TABLE script_stats ADD COLUMN meta TEXT NOT NULL DEFAULT ''", []);
+        // 1.5.2 – and whether steamyedit saved it: every script is read once more, then never again
+        if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap_or(0) < 1 {
+            let _ = conn.execute_batch("UPDATE script_stats SET meta=''; PRAGMA user_version=1;");
+        }
         forget_numbered_thumbs(&conn, &dir.join("thumbs"));
         Ok(Self { conn: Mutex::new(conn) })
     }
@@ -702,6 +724,36 @@ impl Db {
         let n = c.execute("DELETE FROM videos WHERE source=?1 AND seen<>?2", params![source, scan_gen])?;
         c.execute("DELETE FROM auto_scripts WHERE key NOT IN (SELECT key FROM videos)", [])?;
         Ok(n)
+    }
+
+    /// 1.5.0 – a video has a new path, so a new key: everything kept under the old one follows. `map` gives a script's new
+    /// path (None = it stayed where it was). What an earlier video at that place left behind goes.
+    pub fn rekey(&self, old: &str, new: &str, video: &str, map: &dyn Fn(&str) -> Option<String>) -> Result<()> {
+        let mut c = self.conn.lock();
+        let t = c.transaction()?;
+        let script: Option<String> = t.query_row("SELECT script_path FROM videos WHERE key=?1", params![old], |r| r.get(0)).optional()?;
+        let autos: Vec<String> = { let mut st = t.prepare("SELECT path FROM auto_scripts WHERE key=?1")?; st.query_map(params![old], |r| r.get(0))?.filter_map(|x| x.ok()).collect() };
+        if old != new {
+            for tab in ["videos", "favorites", "video_meta", "video_settings", "script_choice", "item_folders", "auto_scripts"] {
+                t.execute(&format!("DELETE FROM {tab} WHERE key=?1"), params![new])?;
+                t.execute(&format!("UPDATE {tab} SET key=?2 WHERE key=?1"), params![old, new])?;
+            }
+        }
+        t.execute("UPDATE videos SET video_path=?2 WHERE key=?1", params![new, video])?;
+        for p in script.iter().chain(autos.iter()).filter(|p| !p.is_empty()) {
+            let Some(n) = map(p).filter(|n| n != p) else { continue };
+            t.execute("UPDATE videos SET script_path=?3 WHERE key=?1 AND script_path=?2", params![new, p, n])?;
+            t.execute("UPDATE auto_scripts SET path=?3 WHERE key=?1 AND path=?2", params![new, p, n])?;
+            t.execute("UPDATE OR REPLACE script_stats SET script_path=?2 WHERE script_path=?1", params![p, n])?;
+        }
+        t.commit()?;
+        Ok(())
+    }
+    /// Every video file something is kept for – also one that's not in the library right now
+    pub fn file_keys(&self) -> Result<Vec<String>> {
+        let c = self.conn.lock();
+        let mut st = c.prepare("SELECT key FROM videos UNION SELECT key FROM favorites UNION SELECT key FROM video_meta UNION SELECT key FROM video_settings UNION SELECT key FROM script_choice")?;
+        Ok(st.query_map([], |r| r.get::<_, String>(0))?.filter_map(|x| x.ok()).filter(|k| k.starts_with("file:")).collect())
     }
 
     /// All saved steamyscript versions of a video (replaces what was known): (kind, path)
@@ -796,6 +848,12 @@ impl Db {
     /// redo the generation"). Forget it there (and whether the video counts as auto).
     pub fn forget_script_path(&self, key: &str, path: &str) -> Result<()> {
         self.conn.lock().execute("UPDATE videos SET script_path='', auto=0 WHERE key=?1 AND lower(script_path)=lower(?2)", params![key, path])?;
+        Ok(())
+    }
+
+    /// 1.5.3 – its own script is gone: a steamyscript it has is the video's script now
+    pub fn set_auto_script(&self, key: &str, path: &str) -> Result<()> {
+        self.conn.lock().execute("UPDATE videos SET script_path=?2, auto=1 WHERE key=?1 AND script_path=''", params![key, path])?;
         Ok(())
     }
 
@@ -1004,6 +1062,24 @@ pub fn import_from(path: &Path, store: &SettingsStore, db: &Db) -> Result<usize>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scripts_measured_before_1_5_2_are_read_once_more() {
+        let dir = std::env::temp_dir().join(format!("steamytoy-stats-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("thumbs")).unwrap();
+        {
+            let db = Db::open(&dir).unwrap();
+            db.set_stats("a.funscript", 7, 120.0, "0f", "{}").unwrap();
+            db.conn.lock().execute_batch("PRAGMA user_version=0").unwrap();   // as an older steamytoy left it
+        }
+        {
+            let db = Db::open(&dir).unwrap();
+            assert!(db.stats_times().unwrap().is_empty(), "read again: it may have been saved from steamyedit");
+            db.set_stats("a.funscript", 7, 120.0, "0f", "{\"edited\":true}").unwrap();
+        }
+        assert_eq!(Db::open(&dir).unwrap().stats_times().unwrap().len(), 1, "only once");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_reused_row_id_never_shows_another_videos_thumbnail() {

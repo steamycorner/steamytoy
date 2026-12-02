@@ -7,7 +7,7 @@ use buttplug_client::{
 };
 use buttplug_client_in_process::ButtplugInProcessClientConnectorBuilder;
 use buttplug_core::message::{InputType, OutputType};
-use buttplug_server::{device::{ServerDeviceManager, ServerDeviceManagerBuilder}, ButtplugServerBuilder};
+use buttplug_server::{device::{hardware::communication::HardwareCommunicationManagerBuilder, ServerDeviceManager, ServerDeviceManagerBuilder}, ButtplugServerBuilder};
 use buttplug_server_device_config::load_protocol_configs;
 use buttplug_server_hwmgr_btleplug::BtlePlugCommunicationManagerBuilder;
 use futures::StreamExt;
@@ -219,7 +219,7 @@ pub fn plan_outputs(features: &[FeatureDesc]) -> Option<OutputPlan> {
 }
 
 /// The "level" command (0..1) for a vibrator-like output.
-fn level_cmd(o: OutputType, level: f64) -> Option<ClientDeviceOutputCommand> {
+pub(crate) fn level_cmd(o: OutputType, level: f64) -> Option<ClientDeviceOutputCommand> {
     let v = ClientDeviceCommandValue::Percent(level.clamp(0.0, 1.0));
     match o {
         OutputType::Vibrate => Some(ClientDeviceOutputCommand::Vibrate(v)),
@@ -475,8 +475,20 @@ impl ToyManager {
     // ------------------------------------------------------------ startup
 
     pub async fn start(self: &Arc<Self>) {
+        // A test run with a made-up toy (STEAMYTOY_SIM = "vibrate" / "stroke") never touches Bluetooth: no scan, no real toy.
+        // (1.5.6 – user: "when you were testing the app, the real toy connected. And when you closed the app, the toy kept
+        // going". Before, the made-up toy only came on top of the real ones.)
+        let sim = std::env::var("STEAMYTOY_SIM").unwrap_or_default();
+        if !sim.is_empty() {
+            self.log("", "Test run with a made-up toy – Bluetooth stays off");
+            self.settings.data.write().dev_sim = sim.clone();
+            self.inner.lock().adapter_ok = true;
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            self.sim_set(Some(sim)).await;
+            return;
+        }
         self.log("", "Starting the built-in toy engine (Bluetooth)…");
-        let (client, devices) = match build_client().await {
+        let (client, devices) = match build_client(BtlePlugCommunicationManagerBuilder::default()).await {
             Ok((c, d)) => (Arc::new(c), d),
             Err(e) => {
                 self.log("warn", format!("Toy engine failed to start: {e}"));
@@ -546,20 +558,6 @@ impl ToyManager {
                 }
             }
         });
-
-        // Developer: simulated toy – only via the STEAMYTOY_SIM environment variable ("vibrate" /
-        // "stroke") or Settings → About for the current session. Never from the settings file.
-        let sim = std::env::var("STEAMYTOY_SIM").unwrap_or_default();
-        if !sim.is_empty() {
-            self.settings.data.write().dev_sim = sim.clone();
-        }
-        if !sim.is_empty() {
-            let me = self.clone();
-            tauri::async_runtime::spawn(async move {
-                tokio::time::sleep(Duration::from_millis(1500)).await;
-                me.sim_set(Some(sim)).await;
-            });
-        }
     }
 
     /// The one place that switches the Bluetooth scan on or off.
@@ -686,10 +684,10 @@ impl ToyManager {
     /// On exit: stop the toy and end the Bluetooth scan cleanly (a scan that's killed mid-way can leave
     /// Windows' Bluetooth watcher stuck until Bluetooth is switched off and on).
     pub async fn shutdown(&self) {
+        self.inner.lock().exiting = true;   // from here on no new level or move goes out, only the stop
         self.stop_outputs().await;
         let (c, devices, names) = {
-            let mut i = self.inner.lock();
-            i.exiting = true;
+            let i = self.inner.lock();
             let names: Vec<String> = i.active.iter().chain(i.others.iter()).filter(|t| !matches!(t.handle, Handle::Sim)).map(|t| t.name.clone()).collect();
             (i.client.clone(), i.devices.clone(), names)
         };
@@ -1159,7 +1157,7 @@ impl ToyManager {
     }
 }
 
-async fn build_client() -> anyhow::Result<(ButtplugClient, Arc<ServerDeviceManager>)> {
+pub(crate) async fn build_client(radio: impl HardwareCommunicationManagerBuilder + 'static) -> anyhow::Result<(ButtplugClient, Arc<ServerDeviceManager>)> {
     // Load Buttplug's built-in device list (all Lovense toys, The Handy 2 Pro, …).
     // NB: DeviceConfigurationManagerBuilder::default() is an EMPTY list – no toy would ever be recognised.
     let dcm = load_protocol_configs(&None, &None, false)
@@ -1169,7 +1167,7 @@ async fn build_client() -> anyhow::Result<(ButtplugClient, Arc<ServerDeviceManag
     let mut dm = ServerDeviceManagerBuilder::new(dcm);
     // Bluetooth only. (Buttplug's default also opens a websocket device server on every network
     // interface, plus Lovense Connect / serial / gamepads – none of that is needed here.)
-    dm.comm_manager(BtlePlugCommunicationManagerBuilder::default());
+    dm.comm_manager(radio);
     let server = ButtplugServerBuilder::new(dm.finish().map_err(|e| anyhow::anyhow!("{e:?}"))?)
         .finish()
         .map_err(|e| anyhow::anyhow!("{e:?}"))?;

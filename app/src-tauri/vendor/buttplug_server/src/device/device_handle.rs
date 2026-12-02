@@ -383,9 +383,16 @@ impl DeviceHandle {
           && msg
             .feature_index()
             .is_none_or(|i| i == checked.feature_index())
-          && let Some(Ok(cmds)) = self.output_cmd_hardware_commands(checked)
         {
-          hardware_commands.extend(cmds);
+          // SteamyToy: a stop is always written. The last command is remembered
+          // when it's queued, not when it's sent, so a stop right after a
+          // "level 0" counted as a duplicate, resolved at once, and the
+          // disconnect that followed dropped the 0 still waiting in the batch
+          // window. The toy kept running.
+          self.last_output_command.remove(&checked.feature_id());
+          if let Some(Ok(cmds)) = self.output_cmd_hardware_commands(checked) {
+            hardware_commands.extend(cmds);
+          }
         }
       }
     }

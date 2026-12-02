@@ -1,7 +1,7 @@
 //! Settings → Privacy & data: what steamytoy keeps on this PC, how big it is, and deleting it.
 //! steamytoy has no server, no account and no tracking – the only connections are the toy
 //! (Bluetooth), only if an Eagle library is among the folders, Eagle on this same PC (localhost:41595),
-//! and only if you switch it on, the update check (GitHub's public release list, once a day – update.rs).
+//! and only if you switch it on, the update check (GitHub's public release list, at the start and once a day – update.rs).
 
 use crate::AppState;
 use serde::Serialize;

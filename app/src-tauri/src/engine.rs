@@ -131,6 +131,7 @@ pub fn time_text(sec: f64) -> String {
 }
 /// 1.4.4 – what a funscript says about itself (metadata): title, creator, description, tags, performers, license,
 /// script_url – only what's there. A steamyscript's own say nothing (steamytoy made it).
+/// 1.5.2 – edited: saved from steamyedit (steamylib's right-click menu can delete it).
 pub fn meta_of(v: &serde_json::Value) -> serde_json::Value {
     let m = &v["metadata"];
     let mut out = serde_json::Map::new();
@@ -138,6 +139,7 @@ pub fn meta_of(v: &serde_json::Value) -> serde_json::Value {
     for k in ["title", "creator", "description", "license", "script_url"] {
         if let Some(s) = m[k].as_str().map(str::trim).filter(|s| !s.is_empty()) { out.insert(k.into(), s.chars().take(400).collect::<String>().into()); }
     }
+    if m["steamyedit"].as_bool() == Some(true) { out.insert("edited".into(), true.into()); }
     for k in ["tags", "performers"] {
         let list: Vec<String> = m[k].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).take(30).collect()).unwrap_or_default();
         if !list.is_empty() { out.insert(k.into(), list.into()); }
@@ -297,6 +299,9 @@ struct Player {
     /// what a stroker follows: the script without tiny wiggles (see `stroker_points`), with the Stroke shape
     shaped: Funscript,
     playing: bool,
+    /// stopped because the window hung (or the PC slept): stays stopped until the window really paused the video –
+    /// a late "it's playing" from the hung window doesn't start the toy again
+    halted: bool,
     media_ms: f64,
     synced_at: Instant,
     rate: f64,
@@ -392,11 +397,33 @@ pub struct Engine {
     live_until: Mutex<Option<Instant>>,
     /// audio-reactive mode (listens to the PC or the microphone)
     pub audio: Arc<crate::audio::Audio>,
+    /// 1.4.14: when the window last said something (a player's position or "I'm here"), and when it was last asked
+    alive: Mutex<Instant>,
+    asked: Mutex<Instant>,
+    /// the loop's last round – a long gap: the PC slept or the loop was stuck
+    last_tick: Mutex<Option<Instant>>,
     /// watchdog: tick counter + what the loop is doing right now
     ticks: std::sync::atomic::AtomicU64,
     phase: std::sync::atomic::AtomicU8,
     /// 1.3.6: the sync & speed test's "faster sending" switch – 0 = as saved for the toy, 1 = on, 2 = off
     fast_test: std::sync::atomic::AtomicU8,
+}
+
+/// 1.4.14 – a playing script (and the sync & speed test) is driven from the window. It says every second where the video
+/// is; in between the loop works it out by itself – and went on doing that when the window hung, until the script's end
+/// (with a repeating video without an end). Now: quiet for ASK → the loop asks it (an event, so a minimised window whose
+/// timers Windows slows down still answers), still quiet after HALT → everything stops and the video is paused.
+const ASK: Duration = Duration::from_secs(2);
+const HALT: Duration = Duration::from_secs(5);
+/// the loop itself stood still this long (the PC slept, or something held it up): everything stops
+const GAP: Duration = Duration::from_secs(2);
+
+#[derive(Debug, PartialEq, Clone, Copy)]
+enum Pulse { Fine, Ask, Halt }
+
+/// `quiet`: how long the window hasn't said anything · `asked`: how long ago it was last asked
+fn window_pulse(quiet: Duration, asked: Duration) -> Pulse {
+    if quiet >= HALT { Pulse::Halt } else if quiet >= ASK && asked >= Duration::from_secs(1) { Pulse::Ask } else { Pulse::Fine }
 }
 
 const PHASES: [&str; 7] = ["idle", "sync test", "script (vibrate)", "script (stroke)", "pattern", "pattern (stroke)", "sound"];
@@ -426,6 +453,9 @@ impl Engine {
             esc_at: Mutex::new(None),
             calib: Mutex::new(None),
             live_until: Mutex::new(None),
+            alive: Mutex::new(Instant::now()),
+            asked: Mutex::new(Instant::now()),
+            last_tick: Mutex::new(None),
             ticks: std::sync::atomic::AtomicU64::new(0),
             phase: std::sync::atomic::AtomicU8::new(0),
             fast_test: std::sync::atomic::AtomicU8::new(0),
@@ -447,6 +477,9 @@ impl Engine {
                     if since.elapsed() >= Duration::from_secs(2) && since.elapsed() < Duration::from_millis(2500) {
                         let ph = PHASES.get(w.phase.load(Relaxed) as usize).copied().unwrap_or("?");
                         w.toys.log("warn", format!("Engine stalled for 2 s (while: {ph}) – please send me a screenshot of this log"));
+                        // the toy would keep its last strength: stop it from here (the loop stops the rest when it's back)
+                        let toys = w.toys.clone();
+                        tauri::async_runtime::spawn(async move { toys.stop_outputs().await });
                     }
                 } else {
                     if let Some(s) = stuck_since.take() {
@@ -710,6 +743,7 @@ impl Engine {
             script,
             shaped,
             playing: false,
+            halted: false,
             media_ms: 0.0,
             synced_at: Instant::now(),
             rate: 1.0,
@@ -789,9 +823,18 @@ impl Engine {
     pub fn player_sync(&self, playing: bool, media_ms: f64, rate: f64, loop_ms: f64) {
         let mut seek_to: Option<f64> = None;
         let ts = self.toys.active_settings();
+        self.window_alive();
         {
             let mut g = self.player.lock();
             let Some(p) = g.as_mut() else { return };
+            if p.halted {
+                if playing {
+                    drop(g);
+                    let _ = self.app.emit("halted", ());   // not paused yet: ask once more
+                    return;
+                }
+                p.halted = false;
+            }
             let predicted = p.media_ms + if p.playing { p.synced_at.elapsed().as_secs_f64() * 1000.0 * p.rate } else { 0.0 };
             // a repeating video: back at the start isn't a jump (the distance the short way round the circle)
             let mut off = (predicted - media_ms).abs();
@@ -836,9 +879,58 @@ impl Engine {
         self.phase.store(i, std::sync::atomic::Ordering::Relaxed);
     }
 
+    /// The window is there (it answered, or told where the video is).
+    pub fn window_alive(&self) {
+        *self.alive.lock() = Instant::now();
+    }
+
+    /// Before every round: is the window still there, and did the loop itself stand still? true = everything was stopped.
+    fn guard(&self, now: Instant) -> bool {
+        let gap = { let mut l = self.last_tick.lock(); l.replace(now).map(|t| now.duration_since(t)).unwrap_or_default() };
+        let test = self.calib.lock().is_some();
+        let script = self.player.lock().as_ref().is_some_and(|p| p.playing);
+        if gap >= GAP {
+            let running = test || script || self.manual.lock().is_some() || self.audio.live().running;
+            if running {
+                self.halt(format!("steamytoy stood still for {:.0} s (the PC slept, or was too busy) – the toy was stopped", gap.as_secs_f64()));
+            }
+            return running;
+        }
+        // patterns, keys and sound mode run without the window – only what the window drives has to hear from it
+        if !test && !script {
+            *self.alive.lock() = now;
+            return false;
+        }
+        let quiet = now.saturating_duration_since(*self.alive.lock());
+        let asked = now.saturating_duration_since(*self.asked.lock());
+        match window_pulse(quiet, asked) {
+            Pulse::Fine => false,
+            Pulse::Ask => {
+                *self.asked.lock() = now;
+                let _ = self.app.emit("alive", ());
+                false
+            }
+            Pulse::Halt => {
+                self.halt(format!("steamytoy's window didn't answer for {:.0} s – the toy was stopped", quiet.as_secs_f64()));
+                true
+            }
+        }
+    }
+
+    /// Everything stops, and a playing script stays stopped until the window has paused the video.
+    fn halt(&self, why: String) {
+        if let Some(p) = self.player.lock().as_mut() {
+            if p.playing { p.halted = true; }
+        }
+        self.toys.log("warn", why);
+        self.stop_all();
+        let _ = self.app.emit("halted", ());
+    }
+
     fn tick(&self) {
         self.ticks.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.set_phase(0);
+        if self.guard(Instant::now()) { return; }
         let Some(kind) = self.toys.active_kind() else {
             let mut o = self.out.lock();
             o.last_vibe = 0.0;
@@ -1490,7 +1582,7 @@ mod loop_tests {
     use super::*;
     fn player(loop_ms: f64) -> Player {
         let script = Funscript::from_actions(vec![(20.0, 0.0), (500.0, 100.0), (980.0, 0.0)]);
-        let mut p = Player { speed_ref: 1.0, range: (0.0, 100.0), shaped: script.clone(), script, playing: true, media_ms: 0.0, synced_at: Instant::now(),
+        let mut p = Player { speed_ref: 1.0, range: (0.0, 100.0), shaped: script.clone(), script, playing: true, halted: false, media_ms: 0.0, synced_at: Instant::now(),
                  rate: 1.0, params: VideoSettings::default(), loop_ms, ring: None, ring_shaped: None, last_seg: None, smoothed: 0.0, calm: None };
         p.make_rings();
         p
@@ -1697,6 +1789,32 @@ mod tests {
 
     fn script() -> Funscript {
         Funscript::from_actions(vec![(0.0, 0.0), (500.0, 100.0), (1000.0, 0.0), (6000.0, 0.0)])
+    }
+
+    #[test]
+    fn a_silent_window_is_asked_and_then_everything_stops() {
+        let s = Duration::from_secs_f64;
+        // a message every second, also a late one: nothing happens
+        assert_eq!(window_pulse(s(0.0), s(60.0)), Pulse::Fine);
+        assert_eq!(window_pulse(s(1.9), s(60.0)), Pulse::Fine);
+        // quiet: asked once a second, not in every round (100 a second)
+        assert_eq!(window_pulse(s(2.0), s(60.0)), Pulse::Ask);
+        assert_eq!(window_pulse(s(2.01), s(0.01)), Pulse::Fine);
+        assert_eq!(window_pulse(s(3.1), s(1.0)), Pulse::Ask);
+        // no answer: stop – also when it was asked a moment ago
+        assert_eq!(window_pulse(s(5.0), s(0.1)), Pulse::Halt);
+        assert_eq!(window_pulse(s(3600.0), s(3600.0)), Pulse::Halt);
+        // it's asked at least twice before that
+        let (mut asked_at, mut asks, mut t) = (-60.0f64, 0, 0.0f64);
+        loop {
+            match window_pulse(s(t), s(t - asked_at)) {
+                Pulse::Ask => { asks += 1; asked_at = t; }
+                Pulse::Halt => break,
+                Pulse::Fine => {}
+            }
+            t += 0.01;
+        }
+        assert!(asks >= 2 && t <= 5.02, "{asks} times asked, stopped after {t} s");
     }
 
     #[test]
