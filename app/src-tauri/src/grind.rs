@@ -206,7 +206,7 @@ pub fn generate(env: &Envelope, p: &AutoParams) -> Option<(Vec<(f64, f64)>, Grin
             if amp[k] >= amp_min && v.abs() >= 0.35 * amp[k] { turns.push((k, v)); }
         }
     }
-    let steadied = if std::env::var("STEAMY_NO_STEADY").is_ok() { 0 } else { steady_rhythm(&mut turns, &amp, amp_min) };   // (dev: compare without)
+    let steadied = if std::env::var("STEAMY_NO_STEADY").is_ok() { 0 } else { steady_rhythm(&mut turns, &amp, amp_min, &p.cuts) };   // (dev: compare without)
     if std::env::var("STEAMY_TURNS").is_ok() { eprintln!("TURNS {:?}", turns.iter().map(|t| (t.0 as f64 / FPS, (t.1 * 1000.0).round() / 1000.0)).collect::<Vec<_>>()); }
     // (switch "Lock to the music") she moves to the song: each swing in onto her place in the beat, each swing out
     // halfway between – when it's within 90 ms. Her place = the beat (or every other beat: a slow swing) plus her own
@@ -242,7 +242,7 @@ pub fn generate(env: &Envelope, p: &AutoParams) -> Option<(Vec<(f64, f64)>, Grin
                     prev.into_iter().chain(next).fold(f64::INFINITY, f64::min)
                 }).collect();
                 for (k, t) in turns.iter_mut().enumerate() {
-                    if gap[k] < 0.6 * grid_per { continue; }   // (1.3.0: faster than the beat – stays as tracked)
+                    if gap[k] < 0.7 * grid_per { continue; }   // (1.3.0: faster than the beat – stays as tracked)
                     if let Some(b) = near(if t.1 > 0.0 { &grid } else { &halves }, at(t.0)) {
                         t.0 = ((b * FPS / 1000.0).round().max(0.0) as usize).min(n - 1);
                         locked += 1;
@@ -325,22 +325,28 @@ pub fn generate(env: &Envelope, p: &AutoParams) -> Option<(Vec<(f64, f64)>, Grin
     // ---- steamytoy Pro: what the AI sees decides how strong it may get – nothing uncovered stays calm, the more
     // explicit the stronger – and a reveal (something shown for the first time, or again after 8 s) hits:
     // a short dip before, then 1.5 s of a strong burst
-    const PARTS: [(&str, f64); 5] = [("vagina", 1.0), ("penis", 1.0), ("anus", 0.9), ("ass", 0.75), ("breasts", 0.65)];
-    let secs = p.ai_seen.len();
-    let seen_at = |s: usize, part: &str| p.ai_seen.get(s).is_some_and(|x| x.split('+').any(|q| q == part));
+    use crate::taste::{weight, PARTS};
+    // (1.16.0) only what turns you on: what doesn't count is taken out here (the movement above follows everybody)
+    let eyes = crate::taste::View::of(p);
+    let seen: Vec<String> = p.ai_seen.iter().enumerate().map(|(i, s)| eyes.see(s, i as f64 * 1000.0, i as f64 * 1000.0 + 1000.0).into_owned()).collect();
+    let secs = seen.len();
+    let seen_at = |s: usize, part: &str| seen.get(s).is_some_and(|x| x.split('+').any(|q| q == part));
     // what counts as shown: with 4 looks a second the window already dropped the one-off sightings (a part needs 2 of
     // its 4 looks) – a 1-second hole between two seen seconds is filled; older scripts (1 look a second): 2 of 3 seconds
     let filtered = p.ai_fps >= 2.0;
-    let shown: Vec<Vec<(&'static str, f64)>> = (0..secs).map(|s| PARTS.iter().copied().filter(|&(pt, _)| {
+    let there = |s: usize, pt: &str| -> bool {
         if filtered { return seen_at(s, pt) || (s == 0 && secs > 1 && seen_at(1, pt)) || (s > 0 && s + 1 < secs && seen_at(s - 1, pt) && seen_at(s + 1, pt)); }
         let (a, b) = (s.saturating_sub(1), (s + 1).min(secs - 1));
         (a..=b).filter(|&k| seen_at(k, pt)).count() >= 2.min(b - a + 1)
-    }).collect()).collect();
-    let wear_at = |s: usize| -> &str { p.ai_seen.get(s).and_then(|x| x.split('+').find_map(|q| q.strip_prefix('~'))).unwrap_or("") };
-    let any_shown = shown.iter().any(|x| !x.is_empty()) || (0..secs).any(|s| matches!(wear_at(s), "nude" | "topless"));
+    };
+    let shown: Vec<Vec<(&'static str, f64)>> = (0..secs).map(|s| PARTS.iter().copied().filter(|&(pt, _)| there(s, pt)).collect()).collect();
+    let wear_at = |s: usize| -> &str { seen.get(s).and_then(|x| x.split('+').find_map(|q| q.strip_prefix('~'))).unwrap_or("") };
+    let any_shown = shown.iter().any(|x| !x.is_empty()) || (0..secs).any(|s| matches!(wear_at(s), "nude" | "topless") || seen_at(s, crate::taste::ACT) || seen_at(s, crate::taste::CALM));
     let show_sec: Vec<f64> = shown.iter().enumerate().map(|(s, x)| {
         let w = x.iter().map(|q| q.1).fold(0.0, f64::max);
-        if w > 0.0 { 0.45 + 0.55 * w } else { match wear_at(s) { "nude" => 0.7, "topless" => 0.6, "lingerie" => 0.45, _ => 0.12 } }
+        // (someone who doesn't turn you on: a sex act is strong by itself, alone it plays on calmly)
+        let least = if there(s, crate::taste::ACT) { 0.9 } else if there(s, crate::taste::CALM) { 0.5 } else { 0.0 };
+        if w > 0.0 { (0.45 + 0.55 * w).max(least) } else if least > 0.0 { least } else { match wear_at(s) { "nude" => 0.7, "topless" => 0.6, "lingerie" => 0.45, _ => 0.12 } }
     }).collect();
     // (1.0.5: it starts at the level of the first 2 s – it climbed from second 0's value for ~1.5 s)
     let show_lv: Vec<f64> = if any_shown {
@@ -349,10 +355,10 @@ pub fn generate(env: &Envelope, p: &AutoParams) -> Option<(Vec<(f64, f64)>, Grin
         smooth_from(&raw, 500.0, y0)
     } else { vec![1.0; n] };
     // (start, what, how long) – a reveal: something shown for the first time, or again after 8 s
-    let weight = |pt: &str| PARTS.iter().find(|q| q.0 == pt).map(|q| q.1).unwrap_or(0.0);
     let burst_len = |pt: &str| match pt { "vagina" | "penis" => 250usize, "anus" => 200, _ => 150 };
     let mut reveals: Vec<(usize, &'static str, usize)> = vec![];
-    for s in 2..secs {   // (1.0.5: from 2 s on – at 0 s everything looked "new": a near-silent dip, then a burst)
+    // (1.10.0: steamygen puts its own reveals over the finished script – `reveal::shape`)
+    for s in 2..if p.ai_reveals.as_ref().is_some_and(|r| r.is_empty()) { 0 } else { secs } {   // (1.0.5: from 2 s on – at 0 s everything looked "new": a near-silent dip, then a burst)
         let best = shown[s].iter().copied()
             .filter(|&(pt, w)| w >= 0.65 && !(s.saturating_sub(8)..s).any(|k| shown[k].iter().any(|q| q.0 == pt)))
             .max_by(|a, b| a.1.total_cmp(&b.1));
@@ -373,7 +379,7 @@ pub fn generate(env: &Envelope, p: &AutoParams) -> Option<(Vec<(f64, f64)>, Grin
         if seen_at(s, "@front") { return 1; }
         if seen_at(s, "@back") { return 2; }
         let has = |q: &str| shown[s].iter().any(|x| x.0 == q);
-        let front = has("breasts") || has("vagina") || has("penis");
+        let front = has("breasts") || has("vagina") || has("penis") || has("chest");
         let back = has("ass") || has("anus");
         if front && !back { 1 } else if back && !front { 2 } else { 0 }
     };
@@ -415,6 +421,16 @@ pub fn generate(env: &Envelope, p: &AutoParams) -> Option<(Vec<(f64, f64)>, Grin
     let (mut pulse_n, mut last_pulse) = (0usize, f64::NEG_INFINITY);
     // a dance or undressing (JoyCaption): the hips swing side to side – both turns are a hit, not only the "in"
     let sway = |i: usize| matches!(act_at(i / 100), "dance" | "undress");
+    // (1.13.0) how fast they go: 0 up to 1.8 thrusts a second, 1 from 3.6 – faster is stronger (a fast swing is a small one
+    // in the picture, it played softer than the slow part before it)
+    let ins: Vec<usize> = turns.iter().filter(|t| t.1 > 0.0).map(|t| t.0).collect();
+    let fast = |i: usize| -> f64 {
+        let k = ins.partition_point(|&x| x < i);
+        let mut d: Vec<usize> = ins[k.saturating_sub(3)..(k + 4).min(ins.len())].windows(2).map(|w| w[1] - w[0]).collect();
+        if d.len() < 3 { return 0.0; }
+        d.sort_unstable();
+        ((FPS / d[d.len() / 2].max(1) as f64 - 1.8) / 1.8).clamp(0.0, 1.0)
+    };
     for (ti, &(i, v)) in turns.iter().enumerate() {
         if !in_thrust(i) { continue; }
         let t = ms(i);
@@ -438,7 +454,9 @@ pub fn generate(env: &Envelope, p: &AutoParams) -> Option<(Vec<(f64, f64)>, Grin
             // at ~12 % before: Bounce_Jiggle_, a costume with a steady bounce – "i cannot feel it")
             let sk = if reveal_at(i) < 0.0 { show_k(i) } else { show_k(i).max(0.65) };   // (1.3.0: 0.4 → 0.65 – still under 25 % peaks)
             let h = if burst { 100.0 } else { ((30.0 + 70.0 * kk) * sk * snd).clamp(0.0, 100.0) };
-            let low = if burst { 25.0 } else { h * 0.08 };
+            let f = fast(i) * show_k(i).clamp(0.0, 1.0);
+            let h = if burst { h } else { h + (100.0 - h) * 0.6 * f };
+            let low = if burst { 25.0 } else { h * (0.08 + 0.1 * f) };
             // the swing: from the turn out before to the turn out after (or as far on the other side); a dance (both
             // sides are a hit): from halfway to the turn before to halfway to the turn after – strong at each side
             let sw = sway(i);
@@ -456,16 +474,26 @@ pub fn generate(env: &Envelope, p: &AutoParams) -> Option<(Vec<(f64, f64)>, Grin
                     (None, None) => (i.saturating_sub(40), (i + 40).min(n - 1)),
                 }
             };
-            let peak = th[i];
-            let lo_a = th[a].min(peak - 1e-3);
-            let lo_b = th[b].min(peak - 1e-3);
+            // (1.14.2: a steadied turn isn't exactly where the line turns. The line's own shape is moved along with it – read at
+            // the pulse's time, it was next to nothing high there and jumped between full and off: flat blocks)
+            let at = |x: usize, y: usize, most: bool| (x..=y).max_by(|&q, &r| if most { th[q].total_cmp(&th[r]) } else { th[r].total_cmp(&th[q]) }).unwrap_or(x);
+            let m = at(a, b, true);
+            let (la, lb) = (at(a, m, false), at(m, b, false));
+            let line = m > la && lb > m && th[m] - th[la].max(th[lb]) >= 0.25 * amp[i.min(n - 1)];
+            let shape = |j: usize| -> f64 {
+                let (from, len, la, lo) = if j <= i { (j - a, i - a, la, th[la]) } else { (b - j, b - i, lb, th[lb]) };
+                let x = if len == 0 { 1.0 } else { from as f64 / len as f64 };
+                if !line { return 0.5 - 0.5 * (std::f64::consts::PI * x).cos(); }
+                let q = la as f64 + (m as f64 - la as f64) * x; let k = (q.floor() as usize).min(n - 1);
+                let v = th[k] + (th[(k + 1).min(n - 1)] - th[k]) * (q - k as f64);
+                ((v - lo) / (th[m] - lo)).clamp(0.0, 1.0)
+            };
             // exactly on the line – the toy's own timing (Connect your Toy) takes care of its motor lag (1.2.0: the 80 ms
             // extra lead drew the line visibly ahead of the bodies)
             let lead = 0.0;
             let mut j = a;
             while j <= b {
-                let trough = if j <= i { lo_a } else { lo_b };
-                let pos = if sw { (th[j].abs() / v.abs().max(1e-6)).clamp(0.0, 1.0) } else { ((th[j] - trough) / (peak - trough)).clamp(0.0, 1.0) };
+                let pos = if sw { (th[j].abs() / v.abs().max(1e-6)).clamp(0.0, 1.0) } else { shape(j) };
                 pts.push((ms(j) + push - lead, scale(low + (h - low) * pos.powf(if j <= i { ex_up } else { ex_down }))));
                 j += 3;
             }
@@ -581,7 +609,30 @@ pub fn generate(env: &Envelope, p: &AutoParams) -> Option<(Vec<(f64, f64)>, Grin
 /// changes), a swing the tracking missed is filled in (up to 2 in a row, only where it still swings), one far too
 /// early (a wobble) is dropped; the swing out between two goes into the middle 40 … 60 % of their gap (a dance's left and right hip evenly apart). Returns how many
 /// runs were steadied. `turns`: (index at 100 per second, value; + = in), in time order.
-pub fn steady_rhythm(turns: &mut Vec<(usize, f64)>, amp: &[f64], amp_min: f64) -> usize {
+/// (1.13.0: a run ends where its tempo changes – from there it's a new one with its own rhythm. Before, a faster scene kept the
+/// slow rhythm from before the cut and its swings were dropped as wobbles; user: "the tempo really speeds up and the ai view shows that but the script itself is not")
+fn at_tempo_changes(run: &[usize], turns: &[(usize, f64)], cuts: &[f64]) -> Vec<Vec<usize>> {
+    let gaps: Vec<f64> = run.windows(2).map(|w| (turns[w[1]].0 - turns[w[0]].0) as f64).collect();
+    let med = |v: &[f64]| { let mut g = v.to_vec(); g.sort_by(f64::total_cmp); g[g.len() / 2] };
+    let even = |v: &[f64], m: f64| v.iter().filter(|&&x| (x / m - 1.0).abs() <= 0.25).count() * 5 >= v.len() * 4;
+    // how clearly the tempo changes at the swing between gaps j-1 and j (0 = it doesn't)
+    let jump: Vec<f64> = (0..gaps.len()).map(|j| {
+        if j < 4 || gaps.len() - j < 5 { return 0.0; }
+        let (l, r) = (&gaps[j.saturating_sub(6)..j], &gaps[j..(j + 6).min(gaps.len())]);
+        let (ml, mr) = (med(l), med(r));
+        // (right after a cut only the new tempo has to be even: before it, it's often a mess)
+        let at = turns[run[j]].0 as f64 * 1000.0 / FPS;
+        let cut = cuts.iter().any(|&c| at >= c - 150.0 && at <= c + 700.0);
+        if !even(r, mr) || !(cut || even(l, ml)) || (0.77..=1.3).contains(&(mr / ml)) { 0.0 } else { (mr / ml).ln().abs() + 0.02 * r.iter().take_while(|&&x| (x / mr - 1.0).abs() <= 0.25).count() as f64 + 0.02 * l.iter().rev().take_while(|&&x| (x / ml - 1.0).abs() <= 0.25).count() as f64 }
+    }).collect();
+    let (mut out, mut from) = (vec![], 0usize);
+    for j in 0..jump.len() {
+        if jump[j] > 0.0 && j >= from + 4 && (j.saturating_sub(4)..(j + 5).min(jump.len())).all(|k| jump[k] < jump[j] || (jump[k] == jump[j] && k >= j)) { out.push(run[from..j].to_vec()); from = j; }
+    }
+    out.push(run[from..].to_vec());
+    out
+}
+pub fn steady_rhythm(turns: &mut Vec<(usize, f64)>, amp: &[f64], amp_min: f64, cuts: &[f64]) -> usize {
     let ins: Vec<usize> = (0..turns.len()).filter(|&k| turns[k].1 > 0.0).collect();
     let mut runs: Vec<Vec<usize>> = vec![];
     for &k in &ins {
@@ -589,6 +640,7 @@ pub fn steady_rhythm(turns: &mut Vec<(usize, f64)>, amp: &[f64], amp_min: f64) -
         let cont = runs.last().is_some_and(|r| { let g = turns[k].0 as i64 - turns[*r.last().unwrap()].0 as i64; (25..=260).contains(&g) });
         if cont { runs.last_mut().unwrap().push(k); } else { runs.push(vec![k]); }
     }
+    let runs: Vec<Vec<usize>> = runs.iter().flat_map(|r| at_tempo_changes(r, turns, cuts)).collect();
     let mut done: Vec<(usize, usize, Vec<(usize, f64)>)> = vec![];   // (first index, last index, its new turns)
     for r in runs.iter().filter(|r| r.len() >= 6) {
         let t: Vec<f64> = r.iter().map(|&k| turns[k].0 as f64).collect();
@@ -610,7 +662,9 @@ pub fn steady_rhythm(turns: &mut Vec<(usize, f64)>, amp: &[f64], amp_min: f64) -
             if obs < pred - 0.35 * per { j += 1; continue; }   // far too early: a wobble
             if obs > pred + 0.35 * per {
                 // missed one: fill it in at the rhythm while it still swings there – else start over from this one
-                if filled < 2 && pred < end && amp.get(pred as usize).is_some_and(|&a| a >= amp_min) {
+                // (1.14.2: never where they clearly pull out – it put pushes there, against the line)
+                let against = turns.iter().any(|x| x.1 < 0.0 && (x.0 as f64 - pred).abs() < 0.3 * per && amp.get(x.0).is_some_and(|&a| x.1.abs() >= 0.5 * a));
+                if filled < 2 && pred < end && !against && amp.get(pred as usize).is_some_and(|&a| a >= amp_min) {
                     ins_new.push((pred, turns[r[j]].1)); cur = pred; filled += 1; continue;
                 }
                 ins_new.push((obs, turns[r[j]].1)); cur = obs; filled = 0; j += 1; continue;
@@ -683,7 +737,7 @@ mod tests {
         let mut t = 2000usize;
         while t < 6000 { for d in 0..4 { if t + d < n { bands[5][t + d] += 0.05; bands[6][t + d] += 0.04; } } t += 60; }
         let full: Vec<f32> = (0..n).map(|i| bands.iter().map(|b| b[i]).sum()).collect();
-        Envelope { full, low: vec![], bands }
+        Envelope { full, low: vec![], bands, ..Default::default() }
     }
     #[test]
     fn talking_is_calm_and_the_action_hits() {
@@ -769,7 +823,7 @@ mod tests {
         let mut t = 3.0;
         while t < n as f64 { let i = t.round() as usize; for d in 0..10 { if i + d < n { let k = 0.08 * (-(d as f32) / 3.0).exp(); bands[0][i + d] += k; bands[1][i + d] += k * 0.7; } } t += 50.0; }
         let full: Vec<f32> = (0..n).map(|i| bands.iter().map(|b| b[i]).sum()).collect();
-        let env = Envelope { full, low: vec![], bands };
+        let env = Envelope { full, low: vec![], bands, ..Default::default() };
         let swing = |shift: &dyn Fn(usize) -> f64| -> Vec<f64> {
             // 20 a second: a sine whose tops sit at beat k + shift(k)
             (0..400).map(|j| { let ms = j as f64 * 50.0; let k = ((ms - 30.0) / 500.0).round() as usize; let top = 30.0 + k as f64 * 500.0 + shift(k);
@@ -794,7 +848,7 @@ mod tests {
         turns.push((770, 0.08));
         turns.sort_by_key(|x| x.0);
         let amp = vec![0.1; 1400];
-        assert_eq!(steady_rhythm(&mut turns, &amp, 0.02), 1);
+        assert_eq!(steady_rhythm(&mut turns, &amp, 0.02, &[]), 1);
         let ins: Vec<usize> = turns.iter().filter(|t| t.1 > 0.0).map(|t| t.0).collect();
         let gaps: Vec<f64> = ins.windows(2).map(|w| (w[1] - w[0]) as f64).collect();
         assert!(gaps.iter().all(|&g| (75.0..=125.0).contains(&g)), "even, with the missing one filled in and the wobble gone: {gaps:?}");
@@ -802,6 +856,32 @@ mod tests {
         // every swing out sits between two swings in
         let outs: Vec<usize> = turns.iter().filter(|t| t.1 < 0.0).map(|t| t.0).collect();
         assert!(ins.windows(2).all(|w| outs.iter().filter(|&&o| o > w[0] && o < w[1]).count() == 1), "{turns:?}");
+    }
+
+    #[test]
+    fn uneven_swings_are_waves_not_blocks() {
+        // 1.14.2, the movement of a real clip: a few slower swings in an even rhythm (real pushes at 3.17, 4.21 and 4.94 s)
+        let thrust: Vec<f64> = vec![-0.122, -0.107, -0.069, 0.013, 0.107, 0.131, 0.116, 0.082, 0.034, -0.041, -0.113, -0.123, -0.107, -0.057, 0.034, 0.109, 0.118, 0.102, 0.07, 0.011, -0.065, -0.113, -0.116, -0.091, -0.036, 0.063, 0.116, 0.106, 0.085, 0.044, -0.019, -0.079, -0.11, -0.099, -0.068, 0.007, 0.095, 0.112, 0.097, 0.07, 0.023, -0.043, -0.107, -0.12, -0.113, -0.085, -0.026, 0.07, 0.135, 0.135, 0.124, 0.109, 0.077, 0.035, -0.016, -0.069, -0.117, -0.147, -0.158, -0.144, -0.108, -0.012, 0.114, 0.155, 0.154, 0.143, 0.121, 0.091, 0.055, 0.016, -0.019, 0.006, 0.015, 0.0, -0.047, -0.145, -0.203, -0.184, -0.151, -0.099, -0.022, 0.012, 0.047, 0.071, 0.081, 0.078, 0.062, 0.042, 0.025, 0.005, 0.0, -0.03, -0.063, -0.079, -0.079, -0.061, -0.034, 0.036, 0.063, 0.069, 0.056, 0.026, 0.003, -0.028, -0.065, -0.103, -0.128, -0.026, 0.096, 0.099, 0.101, 0.073, 0.041, 0.023, -0.005, -0.049, -0.086, -0.098, 0.052, 0.103, 0.11, 0.089, 0.047, 0.023, 0.002, -0.027, -0.062, -0.09, -0.097, 0.075, 0.104, 0.098, 0.071, 0.034, 0.013, -0.021, -0.062, -0.094, -0.119, -0.048, 0.065, 0.075, 0.082, 0.052, 0.016, -0.004, -0.034, -0.071, -0.1, -0.107, 0.04, 0.092, 0.097, 0.078, 0.034, 0.015, -0.001, -0.031, -0.061, -0.078, -0.079, 0.081, 0.094, 0.085, 0.059, -0.003, -0.009, -0.032, -0.061, -0.092, -0.106, -0.014, 0.107, 0.106, 0.093, 0.061, 0.019, -0.001, -0.037, -0.074, -0.109, -0.122, 0.023, 0.084, 0.086, 0.08, 0.034, 0.011, -0.017, -0.053, -0.087, -0.108, -0.114, 0.072, 0.102, 0.095, 0.078, 0.059, 0.049, 0.021, -0.017, -0.054, -0.078, -0.002, 0.131, 0.139, 0.135, 0.108, 0.096, 0.093];
+        let n = thrust.len() * 5;
+        let env = Envelope { full: vec![0.0; n], low: vec![0.0; n], bands: vec![vec![0.0; n]; 7], ..Default::default() };
+        let p = AutoParams { engine: "grind".into(), toy: "vibrate".into(), depth: 1.0, floor: 0.0, thrust, ai_seen: vec!["#sex+penis".into(); n / 100 + 1], ai_reveals: Some(vec![]), ..Default::default() };
+        let (pts, _) = generate(&env, &p).expect("a script");
+        for w in pts.windows(2) {
+            assert!(!(w[1].0 - w[0].0 >= 70.0 && (w[1].1 - w[0].1).abs() < 0.5 && w[0].1 > 50.0), "a flat block at {} ms", w[0].0);
+            assert!(!(w[1].0 - w[0].0 <= 35.0 && (w[1].1 - w[0].1).abs() > 45.0), "a jump at {} ms: {} to {}", w[0].0, w[0].1, w[1].1);
+        }
+        let at = |ms: f64| pts.iter().min_by(|a, b| (a.0 - ms).abs().total_cmp(&(b.0 - ms).abs())).unwrap().1;
+        assert!(at(3170.0) > 50.0 && at(4210.0) > 50.0 && at(2900.0) < 35.0 && at(3810.0) < 35.0, "on the real pushes: {} {} {} {}", at(3170.0), at(4210.0), at(2900.0), at(3810.0));
+    }
+    #[test]
+    fn a_faster_scene_gets_its_own_rhythm() {
+        // 12 swings every 0.48 s, then 20 every 0.29 s (the same clip of time, no pause between)
+        let (mut turns, mut t): (Vec<(usize, f64)>, f64) = (vec![], 20.0);
+        for k in 0..32 { let g = if k < 12 { 48.0 } else { 29.0 }; turns.push((t.round() as usize, 0.1)); turns.push(((t + g / 2.0).round() as usize, -0.1)); t += g; }
+        steady_rhythm(&mut turns, &vec![0.1; 1600], 0.02, &[]);
+        let ins: Vec<usize> = turns.iter().filter(|t| t.1 > 0.0).map(|t| t.0).collect();
+        let (slow, quick) = (ins.iter().filter(|&&x| x < 590).count(), ins.iter().filter(|&&x| x >= 590).count());
+        assert!((11..=13).contains(&slow) && (18..=21).contains(&quick), "{slow} {quick} {ins:?}");
     }
 
     #[test]

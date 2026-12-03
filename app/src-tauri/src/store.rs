@@ -268,11 +268,17 @@ pub struct Playback {
     pub k4_auto_add: bool,
     /// 1.5.1 – names of buttons without words, help on names with a dotted line
     pub tooltips: bool,
+    /// 1.6.0 – a script fades in over this many seconds after Play (0 = off), so nothing starts at full strength …
+    pub soft_start: f64,
+    /// 1.10.2 – 1 = the old standard of 3 s was made 1 s once (a 3 picked after that stays)
+    pub soft_setup: u32,
+    /// … and stops after this many minutes of playing (0 = off)
+    pub timer_min: u32,
 }
 impl Default for Playback {
     fn default() -> Self {
         Self { stop_on_pause: true, show_script: true, show_keys: false, default_offset: 0, volume: 0.7, dblclick_fullscreen: true, loop_video: false,
-               calm_secs: 15.0, calm_ramp: 8.0, skip_gaps: false, gap_secs: 12.0, fill_gaps: false, reset_feel: true, k4_auto_add: true, tooltips: true }
+               calm_secs: 15.0, calm_ramp: 8.0, skip_gaps: false, gap_secs: 12.0, fill_gaps: false, reset_feel: true, k4_auto_add: true, tooltips: true, soft_start: 1.0, soft_setup: 0, timer_min: 0 }
     }
 }
 
@@ -318,6 +324,9 @@ pub struct Settings {
     pub auto_style_default: std::collections::BTreeMap<String, String>,
     /// steamyhelper's look (style, colours, size, trail …) – set in the window, kept as it is
     pub helper: serde_json::Value,
+    /// (1.16.0) steamygen Pro: the body parts that make a script stronger (see taste.rs); None = never chosen, as before: everyone
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_on: Option<Vec<String>>,
     /// saving a steamyscript style also keeps the steamyhelper look (on unless switched off)
     pub style_keep_helper: bool,
 }
@@ -410,6 +419,7 @@ impl Default for Settings {
             auto_styles: vec![],
             auto_style_default: Default::default(),
             helper: serde_json::Value::Null,
+            turn_on: None,
             style_keep_helper: true,
             updates: Updates::default(),
         }
@@ -471,9 +481,12 @@ impl SettingsStore {
             data.library.auto_suffix = crate::autoscript::DEFAULT_SUFFIX.into();
         }
         // 1.3.26: a word of your own from before is the "own" naming now
+        // 1.10.2 (user: "it should be one second"): whoever still has the old standard gets the new one, once
+        if data.playback.soft_setup == 0 { if data.playback.soft_start == 3.0 { data.playback.soft_start = 1.0; } data.playback.soft_setup = 1; }
         if data.library.auto_names.is_empty() && data.library.script_setup == 0 && !data.library.auto_suffix.trim().is_empty()
             && !data.library.auto_suffix.trim().eq_ignore_ascii_case(crate::autoscript::DEFAULT_SUFFIX) { data.library.auto_names = "own".into(); }
         crate::autoscript::set_naming(&data.library);
+        crate::taste::set(data.turn_on.as_deref());
         let s = Self { path, data: RwLock::new(data), write_lock: Mutex::new(()) };
         let _ = s.save();
         s
@@ -490,7 +503,7 @@ impl SettingsStore {
     }
 
     pub fn update<F: FnOnce(&mut Settings)>(&self, f: F) {
-        f(&mut self.data.write());
+        { let mut d = self.data.write(); f(&mut d); crate::taste::set(d.turn_on.as_deref()); }
         if let Err(e) = self.save() {
             log::error!("saving settings failed: {e}");
         }
@@ -584,6 +597,8 @@ pub struct VideoRow {
     pub auto_paths: String,
     /// 1.4.4 – what the funscript says about itself (JSON: title, creator, tags, performers …) – "" / "{}" = nothing
     pub script_meta: String,
+    /// 1.12.0 – the steamytoy version that made each file of auto_paths, "|" separated ("old" = before 1.3.26, "" = not read yet)
+    pub auto_vers: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -662,8 +677,8 @@ impl Db {
         // 1.4.4 – what each funscript says about itself (its metadata: creator, tags, performers …) as JSON; "" = not read yet
         let _ = conn.execute("ALTER TABLE script_stats ADD COLUMN meta TEXT NOT NULL DEFAULT ''", []);
         // 1.5.2 – and whether steamyedit saved it: every script is read once more, then never again
-        if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap_or(0) < 1 {
-            let _ = conn.execute_batch("UPDATE script_stats SET meta=''; PRAGMA user_version=1;");
+        if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap_or(0) < 2 {   // (2 = 1.12.0: the version that made a steamyscript)
+            let _ = conn.execute_batch("UPDATE script_stats SET meta=''; PRAGMA user_version=2;");
         }
         forget_numbered_thumbs(&conn, &dir.join("thumbs"));
         Ok(Self { conn: Mutex::new(conn) })
@@ -671,6 +686,11 @@ impl Db {
 
     pub fn list(&self) -> Result<Vec<VideoRow>> {
         let c = self.conn.lock();
+        let vers: std::collections::HashMap<String, String> = {
+            let mut st = c.prepare("SELECT s.script_path, s.meta FROM script_stats s WHERE s.script_path IN (SELECT path FROM auto_scripts)")?;
+            let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+            rows.filter_map(|r| r.ok()).filter_map(|(p, m)| Some((p, serde_json::from_str::<serde_json::Value>(&m).ok()?["ver"].as_str()?.to_string()))).collect()
+        };
         let mut st = c.prepare(
             "SELECT v.id,v.key,v.source,v.eagle_id,v.name,v.video_path,v.script_path,v.thumb_path,v.duration,v.size,v.added,v.auto,
                     v.plays,v.last_played,v.last_pos, v.key IN (SELECT key FROM favorites),
@@ -682,13 +702,15 @@ impl Db {
              ORDER BY v.added DESC, v.name",
         )?;
         let rows = st.query_map([], |r| {
+            let auto_paths: String = r.get(22)?;
+            let auto_vers = auto_paths.split('|').map(|p| vers.get(p).map_or("", |v| v.as_str())).collect::<Vec<_>>().join("|");
             Ok(VideoRow {
                 id: r.get(0)?, key: r.get(1)?, source: r.get(2)?, eagle_id: r.get(3)?, name: r.get(4)?,
                 video_path: r.get(5)?, script_path: r.get(6)?, thumb_path: r.get(7)?, duration: r.get(8)?,
                 size: r.get(9)?, added: r.get(10)?, auto: r.get::<_, i64>(11)? != 0, plays: r.get(12)?,
                 last_played: r.get(13)?, last_pos: r.get(14)?, fav: r.get::<_, i64>(15)? != 0,
                 tags: r.get(16)?, hidden: r.get::<_, i64>(17)? != 0, speed: r.get(18)?, strip: r.get(19)?, folders: r.get(20)?,
-                autos: r.get(21)?, auto_paths: r.get(22)?, script_meta: r.get(23)?,
+                autos: r.get(21)?, auto_paths, script_meta: r.get(23)?, auto_vers,
             })
         })?;
         Ok(rows.filter_map(|r| r.ok()).collect())

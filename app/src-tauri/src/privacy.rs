@@ -39,7 +39,7 @@ fn files_in(p: &Path) -> usize {
     std::fs::read_dir(p).map(|r| r.filter_map(|e| e.ok()).filter(|e| e.path().is_file()).count()).unwrap_or(0)
 }
 
-fn log_dir(app: &AppHandle) -> PathBuf {
+pub(crate) fn log_dir(app: &AppHandle) -> PathBuf {
     if let Some(p) = crate::store::profile() { return p.join("logs"); }
     app.path().app_log_dir().unwrap_or_default()
 }
@@ -109,7 +109,7 @@ pub fn data_info(app: AppHandle, st: State<AppState>) -> Result<Vec<DataItem>, S
         DataItem { id: "proresults", name: "steamygen Pro's results", path: d.join("watch").to_string_lossy().into(),
             what: "What steamygen Pro's AI worked out per video (the bodies' movement, what's shown, the scenes, the beat) – so a steamyproscript can be made again in seconds. Numbers only, no pictures, no video names. Also in the \"beats\" and \"goblin\" folders next to it.",
             bytes: pro_res, count: plural(pro_n as i64, "file", "files"),
-            delete_note: "The AI's results are deleted. Making a steamyproscript then lets the AI watch that video again (about 10 minutes per minute of video). Your steamyproscripts are not touched." },
+            delete_note: "The AI's results are deleted. Making a steamyproscript then lets the AI watch that video again (about 2 to 3 minutes per minute of video on a strong graphics card). Your steamyproscripts are not touched." },
         DataItem { id: "models", name: "steamygen Pro's AI models", path: d.join("models").to_string_lossy().into(),
             what: "The AI models Pro downloaded from their makers (Pro's window lists each one with its maker, source and license).",
             bytes: dir_size(&d.join("models")), count: plural(files_in_all(&d.join("models")) as i64, "file", "files"),

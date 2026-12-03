@@ -4,6 +4,7 @@
 //! second frame NudeNet 640m (twice the 320 model's resolution, a bigger network) looks at the people's cut-out –
 //! in a portrait video the body fills its picture instead of a narrow strip. Nothing leaves the PC.
 
+use crate::boxes::Det;
 use ort::session::{builder::GraphOptimizationLevel, Session};
 use ort::value::Tensor;
 use parking_lot::Mutex;
@@ -27,7 +28,7 @@ fn profiles(f: &[u8], fw: usize, fh: usize) -> (Vec<f32>, Vec<f32>, usize) {
     (centre(rows), centre(cols), st)
 }
 /// how far profile b is moved against a (in samples, + = towards the end), within ±max – sub-sample by a parabola
-fn shift(a: &[f32], b: &[f32], max: i32) -> f32 {
+pub(crate) fn shift(a: &[f32], b: &[f32], max: i32) -> f32 {
     let n = a.len().min(b.len()) as i32;
     if n < 3 * max { return 0.0; }
     let sad = |l: i32| -> f32 {
@@ -83,16 +84,22 @@ pub struct Look {
     /// we handle female masturbation with hands?" – the wrist finds the hand, the fingers make the move.
     #[serde(default)]
     pub hnd: Option<(f32, f32, f32)>,
+    /// 1.15.0 – the same from the hand itself (hands.rs): (how much it's at work at a shown part, 0 … 1; its move since the
+    /// look before, right / down, in hand sizes). Worked out anew from the kept hands each time
+    pub hw: Option<(f32, f32, f32)>,
     /// the box at the fingers (centre x, y, half size – px) and its brightness along rows / columns – only while looking
     #[serde(skip)]
     pub hand_box: Option<(f32, f32, f32)>,
     #[serde(skip)]
     pub hand_prof: Option<(Vec<f32>, Vec<f32>)>,
+    /// (1.8.0) where the parts are, for the AI view's boxes – never in the kept look
+    #[serde(skip)]
+    pub dets: Vec<Det>,
 }
 
 /// 1.3.18 – the brightness of a square box (48 × 48 samples) along its rows and its columns, centred; None when the box
 /// is tiny or mostly outside the frame
-fn box_profiles(f: &[u8], fw: usize, fh: usize, cx: f32, cy: f32, half: f32) -> Option<(Vec<f32>, Vec<f32>)> {
+pub(crate) fn box_profiles(f: &[u8], fw: usize, fh: usize, cx: f32, cy: f32, half: f32) -> Option<(Vec<f32>, Vec<f32>)> {
     const N: usize = 48;
     if half < 8.0 { return None; }
     let (x0, y0) = (cx - half, cy - half);
@@ -175,7 +182,7 @@ pub fn gpu_info() -> Option<(u32, u32, u32)> {
 }
 /// over 85 °C: pause (3 s steps, at most a minute) until it's below 78 °C – an RTX card slows itself from ~83 °C and
 /// its limit is ~90 °C, so this is only the backstop
-fn cool_down() {
+pub(crate) fn cool_down() {
     let Some((_, _, c)) = gpu_info() else { return };
     if c < 85 { return; }
     log::info!("[watch] graphics card at {c} °C – a short pause");
@@ -208,6 +215,13 @@ static RTMO: OnceLock<Result<Mutex<Session>, String>> = OnceLock::new();
 static NUDE: OnceLock<Result<Mutex<Session>, String>> = OnceLock::new();
 static DEPTH: OnceLock<Result<Mutex<Session>, String>> = OnceLock::new();
 fn rtmo() -> Result<&'static Mutex<Session>, String> { RTMO.get_or_init(|| gpu_session(&model_path("rtmo-l.onnx")).map(Mutex::new)).as_ref().map_err(|e| e.clone()) }
+/// (1.9.0, Road No29) where the time goes: seconds and calls per step of the running look, for one line in the log
+static SPENT: Mutex<Vec<(&'static str, f64, u32)>> = Mutex::new(vec![]);
+pub(crate) fn spent(what: &'static str, t: std::time::Instant) {
+    let (s, mut v) = (t.elapsed().as_secs_f64(), SPENT.lock());
+    match v.iter_mut().find(|x| x.0 == what) { Some(x) => { x.1 += s; x.2 += 1; } None => v.push((what, s, 1)) }
+}
+
 fn nude() -> Result<&'static Mutex<Session>, String> { NUDE.get_or_init(|| gpu_session(&model_path("nudenet-640m.onnx")).map(Mutex::new)).as_ref().map_err(|e| e.clone()) }
 /// Depth Anything V2: the Small one (Apache-2.0, what Pro downloads) – else the Base one from before (CC-BY-NC, dev only)
 fn depth_file() -> PathBuf { let s = model_path("depth/depth-anything-v2-small.onnx"); if s.is_file() { s } else { model_path("depth/depth-anything-v2-base.onnx") } }
@@ -242,7 +256,9 @@ fn look_depth(f: &[u8], fw: usize, fh: usize, hip: (f32, f32), torso: f32) -> Re
     let w = (((fw as f32 * r) / 14.0).round() as usize).max(1) * 14; let h = (((fh as f32 * r) / 14.0).round() as usize).max(1) * 14;
     let input = Tensor::from_array(([1usize, 3, h, w], planar_norm(f, fw, fh, w, h).into_boxed_slice())).map_err(|e| e.to_string())?;
     let mut s = depth_s()?.lock();
+    let t = std::time::Instant::now();
     let out = s.run(ort::inputs!["pixel_values" => input]).map_err(|e| e.to_string())?;
+    spent("depth", t);
     let (shape, d) = out[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
     let (oh, ow) = (shape[1] as usize, shape[2] as usize);
     if d.len() < oh * ow || oh == 0 { return Err("depth: odd output".into()); }
@@ -283,7 +299,7 @@ pub fn probe(ff: &Path, video: &str) -> Option<(u32, u32, f64, f64)> {
 }
 
 /// letterbox a region of the frame into a size×size picture (bilinear), as planar floats
-fn to_planar(f: &[u8], fw: usize, (x0, y0, cw, ch): (usize, usize, usize, usize), size: usize, top_left: bool, bgr: bool, scale01: bool) -> (Vec<f32>, f64, usize, usize) {
+pub(crate) fn to_planar(f: &[u8], fw: usize, (x0, y0, cw, ch): (usize, usize, usize, usize), size: usize, top_left: bool, bgr: bool, scale01: bool) -> (Vec<f32>, f64, usize, usize) {
     let r = size as f64 / cw.max(ch) as f64;
     let (ow, oh) = (((cw as f64 * r) as usize).max(1), ((ch as f64 * r) as usize).max(1));
     let (ox, oy) = if top_left { (0, 0) } else { ((size - ow) / 2, (size - oh) / 2) };
@@ -318,50 +334,83 @@ fn rgb320(f: &[u8], fw: usize, fh: usize) -> Vec<u8> {
     o
 }
 
+/// a box in the small model's square (0 … 1 of the 320×320 letterbox) → 0 … 1 of the picture
+fn from_square(b: [f32; 4], fw: usize, fh: usize) -> [f32; 4] {
+    let m = fw.max(fh) as f32; let (w, h) = (fw as f32 / m, fh as f32 / m);
+    let at = |v: f32, s: f32| ((v - (1.0 - s) / 2.0) / s).clamp(0.0, 1.0);
+    [at(b[0], w), at(b[1], h), at(b[2], w), at(b[3], h)]
+}
+
 struct Person { b: [f32; 4], score: f32, kp: [[f32; 3]; 17] }
 
-fn find_people(f: &[u8], fw: usize, fh: usize) -> Result<Vec<Person>, String> {
-    let (data, r, _, _) = to_planar(f, fw, (0, 0, fw, fh), 640, true, true, false);
+/// (1.15.1) every body's points in a part of the picture (x, y, w, h), also of bodies it's less sure of: they tell a hand from a foot
+pub(crate) fn limbs(f: &[u8], fw: usize, reg: (usize, usize, usize, usize)) -> Result<Vec<[[f32; 3]; 17]>, String> {
+    let mut v = people_in(f, fw, reg, 0.3, 6)?;
+    for q in v.iter_mut().flat_map(|q| q.kp.iter_mut()) { q[0] += reg.0 as f32; q[1] += reg.1 as f32; }
+    Ok(v.into_iter().map(|q| q.kp).collect())
+}
+pub(crate) fn has_limbs() -> bool { model_path("rtmo-l.onnx").is_file() }
+fn find_people(f: &[u8], fw: usize, fh: usize) -> Result<Vec<Person>, String> { people_in(f, fw, (0, 0, fw, fh), 0.4, 4) }
+fn people_in(f: &[u8], fw: usize, reg: (usize, usize, usize, usize), least: f32, most: usize) -> Result<Vec<Person>, String> {
+    let t = std::time::Instant::now();
+    let (data, r, _, _) = to_planar(f, fw, reg, 640, true, true, false);
+    spent("pose, getting ready", t);
     let input = Tensor::from_array(([1usize, 3, 640, 640], data.into_boxed_slice())).map_err(|e| e.to_string())?;
     let mut s = rtmo()?.lock();
+    let t = std::time::Instant::now();
     let out = s.run(ort::inputs!["input" => input]).map_err(|e| e.to_string())?;
+    spent("pose", t);
     let (ds, dets) = out[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
     let (_, kps) = out[1].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
     let n = ds.get(1).copied().unwrap_or(0) as usize;
     let r = r as f32;
     let mut v: Vec<Person> = (0..n).filter_map(|i| {
         let d = &dets[i * 5..i * 5 + 5];
-        if d[4] < 0.4 { return None; }
+        if d[4] < least { return None; }
         let mut kp = [[0f32; 3]; 17];
         for (j, k) in kp.iter_mut().enumerate() { let o = (i * 17 + j) * 3; *k = [kps[o] / r, kps[o + 1] / r, kps[o + 2]]; }
         Some(Person { b: [d[0] / r, d[1] / r, d[2] / r, d[3] / r], score: d[4], kp })
     }).collect();
     v.sort_by(|a, b| b.score.total_cmp(&a.score));
-    v.truncate(4);
+    v.truncate(most);
     Ok(v)
 }
 
-/// NudeNet 640m on a region → (nudity, parts)
-fn look_nude(f: &[u8], fw: usize, region: (usize, usize, usize, usize)) -> Result<(f32, Vec<(&'static str, f32)>), String> {
-    let (data, _, _, _) = to_planar(f, fw, region, 640, false, false, true);
+/// NudeNet 640m on a region → (nudity, parts, where they are in the region)
+fn look_nude(f: &[u8], fw: usize, region: (usize, usize, usize, usize)) -> Result<(f32, Vec<(&'static str, f32)>, Vec<Det>), String> {
+    let t = std::time::Instant::now();
+    let (data, r, ox, oy) = to_planar(f, fw, region, 640, false, false, true);
+    spent("NudeNet, getting ready", t);
+    let input = Tensor::from_array(([1usize, 3, 640, 640], data.into_boxed_slice())).map_err(|e| e.to_string())?;
+    let mut s = nude()?.lock();
+    let t = std::time::Instant::now();
+    let out = s.run(ort::inputs!["images" => input]).map_err(|e| e.to_string())?;
+    spent("NudeNet", t);
+    let (shape, o) = out[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
+    let anchors = *shape.last().unwrap_or(&0) as usize;
+    let (n, parts) = crate::pro::best_parts(o, anchors);
+    Ok((n, parts, crate::boxes::dets(o, anchors, (ox as f32, oy as f32, region.2 as f32 * r as f32, region.3 as f32 * r as f32))))
+}
+
+/// NudeNet 640m on a picture that's ready for it (640×640) → its raw output goes to `f` (1.5.10, the AI view's boxes)
+pub(crate) fn nude_raw<T>(data: Vec<f32>, f: impl FnOnce(&[f32], usize) -> T) -> Result<T, String> {
     let input = Tensor::from_array(([1usize, 3, 640, 640], data.into_boxed_slice())).map_err(|e| e.to_string())?;
     let mut s = nude()?.lock();
     let out = s.run(ort::inputs!["images" => input]).map_err(|e| e.to_string())?;
     let (shape, o) = out[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
-    let anchors = *shape.last().unwrap_or(&0) as usize;
-    Ok(crate::pro::best_parts(o, anchors))
+    Ok(f(o, *shape.last().unwrap_or(&0) as usize))
 }
 
 /// The video's cuts while it's read – steamybeat's way: the picture (32×18, the middle counts double) jumps far more
 /// than usual and more than the frames around it; "usual" = the last ~3 s. JoyCaption then describes every clip (a PMV
 /// cuts every ~0.5 s – every 2 s it missed most clips, and the clip's description sets how strong it plays).
-struct CutWatch { prev: Option<Vec<f32>>, past: std::collections::VecDeque<f32>, win: usize, cand: Option<(usize, f32)>, last_cut: Option<usize>, min_gap: usize }
+pub(crate) struct CutWatch { prev: Option<Vec<f32>>, past: std::collections::VecDeque<f32>, win: usize, cand: Option<(usize, f32)>, last_cut: Option<usize>, min_gap: usize }
 impl CutWatch {
-    fn new(fps: f64) -> Self {
+    pub(crate) fn new(fps: f64) -> Self {
         CutWatch { prev: None, past: Default::default(), win: ((fps * 3.0) as usize).max(10), cand: None, last_cut: None, min_gap: ((fps * 0.35).ceil() as usize).max(1) }
     }
     /// frame i → Some(frame where a new clip starts), one frame late (a cut must be bigger than the frame after it too)
-    fn push(&mut self, i: usize, f: &[u8], fw: usize, fh: usize) -> Option<usize> {
+    pub(crate) fn push(&mut self, i: usize, f: &[u8], fw: usize, fh: usize) -> Option<usize> {
         let mut t = vec![0f32; 32 * 18 * 3];
         for cy in 0..18 { for cx in 0..32 {
             let (x0, x1) = (cx * fw / 32, ((cx + 1) * fw / 32).max(cx * fw / 32 + 1));
@@ -448,14 +497,17 @@ fn look_frame(i: usize, t: f64, buf: &[u8], k: &Knobs) -> Result<Look, String> {
             let x = (cx - w / 2.0).clamp(0.0, fw as f32 - w); let y = (cy - h / 2.0).clamp(0.0, fh as f32 - h);
             (x as usize, y as usize, (w as usize).max(16).min(fw - x as usize), (h as usize).max(16).min(fh - y as usize))
         };
-        let (n, mut parts) = match look_nude(buf, fw, region) { Ok(x) => x, Err(e) => { log::warn!("[watch] NudeNet off: {e}"); k.nude_on.store(false, Relaxed); (0.0, vec![]) } };
+        let (n, mut parts, mut dets) = match look_nude(buf, fw, region) { Ok(x) => x, Err(e) => { log::warn!("[watch] NudeNet off: {e}"); k.nude_on.store(false, Relaxed); (0.0, vec![], vec![]) } };
         let (rx, ry, rw, rh) = region;
+        // (1.8.0) the boxes are kept for the AI view: from the cut-out to the whole picture
+        let (wx, wy) = (fw as f32, fh as f32);
+        for d in dets.iter_mut() { d.b = [(rx as f32 + d.b[0] * rw as f32) / wx, (ry as f32 + d.b[1] * rh as f32) / wy, (rx as f32 + d.b[2] * rw as f32) / wx, (ry as f32 + d.b[3] * rh as f32) / wy]; }
         if k.nude_on.load(Relaxed) && rw.max(rh) > 900 {
             // full resolution: 4 overlapping tiles of the cut-out
             let side = (rw.max(rh) as f32 * 0.6) as usize;
             let (tw, th) = (side.min(rw), side.min(rh));
             for &(tx, ty) in &[(rx, ry), (rx + rw - tw, ry), (rx, ry + rh - th), (rx + rw - tw, ry + rh - th)] {
-                if let Ok((_, tp)) = look_nude(buf, fw, (tx, ty, tw, th)) {
+                if let Ok((_, tp, _)) = look_nude(buf, fw, (tx, ty, tw, th)) {
                     for (pt, sc) in tp { match parts.iter_mut().find(|q| q.0 == pt) { Some(q) => q.1 = q.1.max(sc), None => parts.push((pt, sc)) } }
                 }
             }
@@ -463,19 +515,24 @@ fn look_frame(i: usize, t: f64, buf: &[u8], k: &Knobs) -> Result<Look, String> {
         // and the small model on the whole frame – each sees things the other misses; the best score counts
         let (n2, small) = crate::pro::detect(&rgb320(buf, fw, fh)).unwrap_or((0.0, vec![]));
         for f in small {
+            crate::boxes::add(&mut dets, Det { part: f.part, score: f.score, top: true, b: from_square([f.x0, f.y0, f.x1, f.y1], fw, fh) });
             match parts.iter_mut().find(|q| q.0 == f.part) { Some(q) => q.1 = q.1.max(f.score), None => parts.push((f.part, f.score)) }
         }
-        l.nude = n.max(n2); l.parts = parts; l.looked = true;
+        l.nude = n.max(n2); l.parts = parts; l.dets = dets; l.looked = true;
     }
     Ok(l)
 }
 
 /// Watch a whole video. `progress` gets 0 … 1.
-pub fn watch(video: &str, ff: &Path, mut progress: impl FnMut(f64)) -> Result<Watch, String> {
+pub fn watch(video: &str, ff: &Path, progress: impl FnMut(f64)) -> Result<Watch, String> { watch_then(video, ff, progress, |_, _| {}) }
+
+/// The same; `then` gets the result and the cuts while the card is still ours (1.8.0: the AI view waits for it and finds the boxes ready)
+fn watch_then(video: &str, ff: &Path, mut progress: impl FnMut(f64), then: impl FnOnce(&Watch, &[usize])) -> Result<Watch, String> {
     CANCEL.store(false, Relaxed);
     let (vw, vh, dur, vfps) = probe(ff, video).ok_or("ffmpeg couldn't read this video")?;
     // one heavy job on the graphics card at a time (GoblinScript waits for this, and the other way round)
     let _gpu = gpu_lock();
+    let t_all = std::time::Instant::now(); SPENT.lock().clear();
     // a JoyCaption server left from before (Pro closed mid-way) holds ~9 GB – end it first, or it looks like there's
     // no room for JoyCaption and the captions are quietly skipped
     if crate::caption::available() { crate::caption::end_leftovers(); }
@@ -511,14 +568,18 @@ pub fn watch(video: &str, ff: &Path, mut progress: impl FnMut(f64)) -> Result<Wa
     let cap_done2 = cap_done.clone();
     let cap_sent = AtomicUsize::new(0);
     let cap = use_cap.then(|| std::thread::spawn(move || -> Vec<(usize, String)> {
+        let t = std::time::Instant::now();
         let Ok(server) = crate::caption::Server::start() else { return vec![] };
+        spent("JoyCaption, starting", t);
         // as many requests at once as the server has slots
         let (rx, out) = (Mutex::new(cap_rx), Mutex::new(vec![]));
         std::thread::scope(|sc| {
             for _ in 0..crate::caption::SLOTS {
                 sc.spawn(|| loop {
                     let Ok((k, rgb, w, h)) = rx.lock().recv() else { break };
+                    let t0 = std::time::Instant::now();
                     if let Ok(t) = server.tags(&rgb, w, h) { out.lock().push((k, t)); }
+                    spent("JoyCaption", t0);
                     cap_done2.fetch_add(1, Relaxed);
                 });
             }
@@ -542,8 +603,9 @@ pub fn watch(video: &str, ff: &Path, mut progress: impl FnMut(f64)) -> Result<Wa
     let mut got: Vec<Option<Look>> = vec![];
     let mut failed: Option<String> = None;
     let with_cap = cap.is_some();
+    let all_cuts: Mutex<Vec<usize>> = Mutex::new(vec![]);
     std::thread::scope(|sc| {
-        let (stop_r, cap_sent_r, cap_tx_r, shakes_r) = (&stop, &cap_sent, &cap_tx, &shakes);
+        let (stop_r, cap_sent_r, cap_tx_r, shakes_r, cuts_r) = (&stop, &cap_sent, &cap_tx, &shakes, &all_cuts);
         sc.spawn(move || {
             let mut i = 0usize;
             let (mut prev, mut pos): (Option<(Vec<f32>, Vec<f32>)>, (f32, f32)) = (None, (0.0, 0.0));
@@ -552,9 +614,11 @@ pub fn watch(video: &str, ff: &Path, mut progress: impl FnMut(f64)) -> Result<Wa
             let (mut shot, mut shot_told, mut last_cap) = (0usize, false, 0usize);
             while !stop_r.load(Relaxed) && !CANCEL.load(Relaxed) {
                 let mut buf = vec![0u8; fsz];
+                let t = std::time::Instant::now();
                 if so.read_exact(&mut buf).is_err() { break; }
+                spent("reading", t); let t = std::time::Instant::now();
+                if let Some(c) = cuts.push(i, &buf, fw, fh) { shot = c; shot_told = false; cuts_r.lock().push(c); }
                 if with_cap {
-                    if let Some(c) = cuts.push(i, &buf, fw, fh) { shot = c; shot_told = false; }
                     let due = if shot_told { i - last_cap >= cap_every } else { i >= shot + settle };
                     if due {
                         let (small, w, h) = crate::caption::shrink(&buf, fw, fh, 448);
@@ -573,6 +637,7 @@ pub fn watch(video: &str, ff: &Path, mut progress: impl FnMut(f64)) -> Result<Wa
                     prev = Some((r, c));
                     shakes_r.lock().push((i, pos));
                 }
+                spent("cuts and shaking", t);
                 if frame_tx.send((i, buf)).is_err() { break; }
                 i += 1;
             }
@@ -597,6 +662,7 @@ pub fn watch(video: &str, ff: &Path, mut progress: impl FnMut(f64)) -> Result<Wa
         }
     });
     if let Some(e) = failed { let _ = child.kill(); let _ = child.wait(); drop(cap_tx); return Err(e); }
+    let t_frames = t_all.elapsed().as_secs_f64();
     let mut looks: Vec<Look> = got.into_iter().flatten().collect();
     hand_moves(&mut looks);   // (1.3.18)
     {
@@ -621,6 +687,7 @@ pub fn watch(video: &str, ff: &Path, mut progress: impl FnMut(f64)) -> Result<Wa
         }
     }
     if CANCEL.load(Relaxed) { return Err("cancelled".into()); }
+    let t_cap = t_all.elapsed().as_secs_f64();
     // CoTracker3: the whole video once more, in its size – the card is free now (JoyCaption's server is gone)
     if use_ct && !looks.is_empty() {
         let base = frame_share + cap_share;
@@ -629,24 +696,78 @@ pub fn watch(video: &str, ff: &Path, mut progress: impl FnMut(f64)) -> Result<Wa
         }
     }
     if CANCEL.load(Relaxed) { return Err("cancelled".into()); }
+    let t_ct = t_all.elapsed().as_secs_f64();
+    log::info!("[watch] {} frames ({fw}x{fh}) in {t_ct:.1} s: the frames {t_frames:.1} s, then JoyCaption's rest {:.1} s, then CoTracker {:.1} s. Inside the frames, {WORKERS} side by side: {}",
+        looks.len(), t_cap - t_frames, t_ct - t_cap, SPENT.lock().iter().map(|x| format!("{} {:.1} s ({}x)", x.0, x.1, x.2)).collect::<Vec<_>>().join(", "));
     progress(1.0);
     if looks.is_empty() { return Err("ffmpeg gave no frames".into()); }
-    Ok(Watch { fps, w: fw as u32, h: fh as u32, looks })
+    let w = Watch { fps, w: fw as u32, h: fh as u32, looks };
+    then(&w, &all_cuts.into_inner());
+    Ok(w)
 }
 
 /// Watch it, or take the kept result (one per video).
-pub fn watch_kept(data: &Path, key: &str, video: &str, ff: &Path, progress: impl FnMut(f64)) -> Result<Watch, String> {
+pub fn watch_kept(data: &Path, key: &str, video: &str, ff: &Path, mut progress: impl FnMut(f64)) -> Result<Watch, String> {
+    let (none, t) = (|| CANCEL.load(Relaxed), std::time::Instant::now());
+    let mut hands = crate::hands::read(data, key);
+    let want = hands.is_none() && crate::hands::available() && probe(ff, video).is_some_and(|p| p.2 <= crate::hands::MAX_S);
+    let mut w = if !want { look_kept(data, key, video, ff, progress)? } else if let Some(w) = kept_look(data, key) {
+        // (made before 1.15.0, or before the hand models were here: only the hands are missing)
+        CANCEL.store(false, Relaxed);
+        let total = w.looks.last().map_or(1.0, |l| l.t / 1000.0).max(0.1);
+        match crate::hands::follow(ff, video, none, |h| progress((h.frames as f64 / h.fps / total).min(0.99))) {
+            Ok(h) => hands = Some(crate::hands::keep(data, key, h, crate::boxes::kept(data, key).as_ref())),
+            Err(e) => log::warn!("[hands] {e}"),
+        }
+        if CANCEL.load(Relaxed) { return Err("cancelled".into()); }
+        w
+    } else {
+        // beside the graphics card's work, on the processor
+        CANCEL.store(false, Relaxed);
+        let over = AtomicBool::new(false);
+        let (w, h) = std::thread::scope(|sc| {
+            let t = sc.spawn(|| crate::hands::follow(ff, video, || CANCEL.load(Relaxed) || over.load(Relaxed), |_| {}));
+            let w = look_kept(data, key, video, ff, progress);
+            if w.is_err() { over.store(true, Relaxed); }
+            (w, t.join().unwrap_or_else(|_| Err("it broke off".into())))
+        });
+        let w = w?;
+        match h { Ok(h) => hands = Some(crate::hands::keep(data, key, h, crate::boxes::kept(data, key).as_ref())), Err(e) => log::warn!("[hands] {e}") }
+        if CANCEL.load(Relaxed) { return Err("cancelled".into()); }
+        w
+    };
+    if let Some(h) = &hands {
+        if want { log::info!("[hands] {} hands in {} frames, {:.1} s with everything else", h.tracks.len(), h.frames, t.elapsed().as_secs_f64()); }
+        crate::hands::into_looks(h, crate::boxes::kept(data, key).as_ref(), &mut w);
+    }
+    Ok(w)
+}
+
+fn look_file(data: &Path, key: &str) -> PathBuf {
     use std::hash::{Hash, Hasher};
     let mut hs = std::collections::hash_map::DefaultHasher::new(); key.hash(&mut hs);
-    let dir = data.join("watch");
     // v4: NudeNet on every frame (v3 looked 5 times a second – those are watched again)
     // v5: + CoTracker3's swing per frame (v4 is watched again)
     // v6 (1.3.0): + the fastest spot (CoTracker3, against the body) – v5 is watched again
     // v7 (1.3.1): + the fast shaking (the picture's mass from frame to frame) – v6 is watched again
-    let kept = dir.join(format!("{:016x}-v7.json", hs.finish()));
-    if let Ok(s) = std::fs::read_to_string(&kept) { if let Ok(w) = serde_json::from_str::<WatchIn>(&s) { return Ok(w.into()); } }
-    let w = watch(video, ff, progress)?;
-    let _ = std::fs::create_dir_all(&dir);
+    data.join("watch").join(format!("{:016x}-v7.json", hs.finish()))
+}
+/// 1.15.1 (user: "There is truely something wrong with the deletion of scripts"): a deleted steamyproscript was there again
+/// in 2 seconds, made from the kept look. What the AI worked out for this video goes too, so making it starts from the beginning.
+pub fn forget(data: &Path, key: &str) -> usize {
+    use std::hash::{Hash, Hasher};
+    let mut hs = std::collections::hash_map::DefaultHasher::new(); key.hash(&mut hs);
+    let start = format!("{:016x}-", hs.finish());
+    ["watch", "beats"].iter().filter_map(|d| std::fs::read_dir(data.join(d)).ok()).flatten().flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with(&start) && std::fs::remove_file(e.path()).is_ok()).count()
+}
+fn kept_look(data: &Path, key: &str) -> Option<Watch> { std::fs::read_to_string(look_file(data, key)).ok().and_then(|s| serde_json::from_str::<WatchIn>(&s).ok()).map(Into::into) }
+
+fn look_kept(data: &Path, key: &str, video: &str, ff: &Path, progress: impl FnMut(f64)) -> Result<Watch, String> {
+    if let Some(w) = kept_look(data, key) { return Ok(w); }
+    let kept = look_file(data, key); let _ = std::fs::create_dir_all(data.join("watch"));
+    // (1.8.0, Road No97: "one look for everything") the boxes it found are the AI view's, so that one doesn't look again
+    let w = watch_then(video, ff, progress, |w, cuts| crate::boxes::keep(data, key, w, cuts))?;
     let _ = std::fs::write(&kept, serde_json::to_string(&w).unwrap_or_default());
     Ok(w)
 }
@@ -662,18 +783,30 @@ struct LookIn { t: f64, people: u8, hip: (f32, f32), shoulder: (f32, f32), torso
 struct WatchIn { fps: f64, w: u32, h: u32, looks: Vec<LookIn> }
 impl From<WatchIn> for Watch {
     fn from(w: WatchIn) -> Self {
-        let name = |s: &str| -> &'static str { crate::pro::LABEL_NAMES.iter().find(|x| **x == s).copied().unwrap_or("") };
+        let name = |s: &str| -> &'static str { crate::pro::LABEL_NAMES.iter().chain([&crate::pro::CHEST]).find(|x| **x == s).copied().unwrap_or("") };
         Watch { fps: w.fps, w: w.w, h: w.h, looks: w.looks.into_iter().map(|l| Look {
             t: l.t, people: l.people, hip: l.hip, shoulder: l.shoulder, torso: l.torso, facing: l.facing,
             parts: l.parts.iter().map(|(p, s)| (name(p), *s)).filter(|x| !x.0.is_empty()).collect(), nude: l.nude, looked: l.looked,
-            act: l.act, wear: l.wear, tags: l.tags, depth: l.depth, ct: l.ct, ctf: l.ctf, shk: l.shk, hnd: l.hnd,
-            hand_box: None, hand_prof: None,
+            act: l.act, wear: l.wear, tags: l.tags, depth: l.depth, ct: l.ct, ctf: l.ctf, shk: l.shk, hnd: l.hnd, hw: None,
+            hand_box: None, hand_prof: None, dets: vec![],
         }).collect() }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn forget_takes_only_this_video() {
+        let d = std::env::temp_dir().join(format!("steamytoy-forget-{}", std::process::id()));
+        for s in ["watch", "beats"] { std::fs::create_dir_all(d.join(s)).unwrap(); }
+        let (a, b) = (super::look_file(&d, "eagle:A"), super::look_file(&d, "eagle:B"));
+        let id = a.file_name().unwrap().to_string_lossy().replace("-v7.json", "");
+        for f in [a.clone(), b.clone(), d.join("watch").join(format!("{id}-h1.json")), d.join("beats").join(format!("{id}-v1.json"))] { std::fs::write(f, "x").unwrap(); }
+        assert_eq!(super::forget(&d, "eagle:A"), 3);
+        assert!(!a.exists() && b.exists());
+        assert_eq!(super::forget(&d, "eagle:A"), 0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
     /// dev check: the inputs / outputs of the models in pro-models
     #[test]
     #[ignore]

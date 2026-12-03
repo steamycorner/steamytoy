@@ -171,8 +171,29 @@ fn lib_name(lib: &Path) -> String { lib.file_stem().map(|n| n.to_string_lossy().
 
 async fn eagle_items(ext: &str) -> Result<Vec<EagleItem>> {
     let v = eagle_get(&format!("/api/item/list?ext={ext}&limit=100000")).await?;
-    Ok(serde_json::from_value(v).unwrap_or_default())
+    let items: Vec<EagleItem> = serde_json::from_value(v).unwrap_or_default();
+    // Eagle lists it again: it was restored there
+    let (old, mut g) = (now_secs() - 60, gone());
+    let n = g.len();
+    g.retain(|id, at| *at > old || !items.iter().any(|i| i.id == *id && !i.is_deleted));
+    if g.len() != n { gone_keep(&g); }
+    drop(g);
+    Ok(items)
 }
+
+/// 1.6.0 (user: "i dont think it actually deletes the scripts") – what steamytoy put into Eagle's trash: item id → when.
+/// Eagle writes that into the item's metadata.json much later (more than 20 minutes were seen), so while Eagle is closed or
+/// has another library open, a deleted script would come back. These stay away until Eagle itself lists them again.
+fn gone() -> parking_lot::MutexGuard<'static, HashMap<String, i64>> {
+    static GONE: std::sync::LazyLock<parking_lot::Mutex<HashMap<String, i64>>> = std::sync::LazyLock::new(|| parking_lot::Mutex::new(
+        std::fs::read_to_string(gone_file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()));
+    GONE.lock()
+}
+fn gone_file() -> PathBuf {
+    if cfg!(test) { return std::env::temp_dir().join(format!("steamytoy-gone-{}.json", std::process::id())); }
+    crate::store::data_dir().join("eagle-deleted.json")
+}
+fn gone_keep(g: &HashMap<String, i64>) { let _ = std::fs::write(gone_file(), serde_json::to_string(g).unwrap_or_default()); }
 
 /// Eagle closed: read every images/*.info/metadata.json (read-only).
 fn eagle_items_from_disk(lib: &Path) -> Result<Vec<EagleItem>> {
@@ -188,7 +209,8 @@ fn eagle_items_from_disk_with(lib: &Path, progress: Progress, label: &str, found
         progress(&format!("{label} · reading Eagle's index ({n} files)"), found);
         let meta = e.path().join("metadata.json");
         if let Ok(s) = std::fs::read_to_string(&meta) {
-            if let Ok(item) = serde_json::from_str::<EagleItem>(&s) {
+            if let Ok(mut item) = serde_json::from_str::<EagleItem>(&s) {
+                item.is_deleted |= gone().contains_key(&item.id);
                 out.push(item);
             }
         }
@@ -530,7 +552,9 @@ async fn put_away(path: &Path, bin: &Path) -> std::result::Result<String, String
             Ok(r) => r.json::<Value>().await.ok().and_then(|v| v["status"].as_str().map(|s| s == "success")).unwrap_or(false),
             Err(_) => return Err("Open Eagle first – this script is in your Eagle library and goes to Eagle's trash.".into()),
         };
-        return if ok { Ok("eagle".into()) } else { Err("Eagle didn't take it – nothing was deleted.".into()) };
+        if !ok { return Err("Eagle didn't take it – nothing was deleted.".into()); }
+        let mut g = gone(); g.insert(id, now_secs()); gone_keep(&g);
+        return Ok("eagle".into());
     }
     std::fs::create_dir_all(bin).map_err(|e| e.to_string())?;
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
@@ -549,6 +573,7 @@ pub fn in_eagle_trash(path: &Path) -> bool {
     if dir.extension().map(|e| e != "info").unwrap_or(true) {
         return false;
     }
+    if dir.file_stem().and_then(|s| s.to_str()).is_some_and(|id| gone().contains_key(id)) { return true; }
     std::fs::read_to_string(dir.join("metadata.json")).ok()
         .and_then(|s| serde_json::from_str::<Value>(&s).ok())
         .and_then(|v| v["isDeleted"].as_bool())
@@ -795,6 +820,9 @@ pub async fn save_edit_eagle(video_path: &str, tmp: &Path, folder_setting: &str,
 pub async fn save_auto(video_path: &str, name: &str, actions: &[(f64, f64)], params: &crate::autoscript::AutoParams,
                        existing: Option<String>, db: &Db, auto_folder: &str, vref: &crate::autoscript::VideoRef, label: Option<&str>, extra: &crate::autoscript::Extra) -> Result<(String, String)> {
     use crate::autoscript::{fallback_dir, parse_name, is_ours, fit_name, name_tail, naming, kind_of_file};
+    // (1.12.0) changed, not new: the version it was first made with stays on its card, whatever the file is called
+    let changed = existing.as_deref().map(Path::new).filter(|p| kind_of_file(p) == Some((match params.toy.as_str() { "vibrate" => "vibrate", "stroke" => "stroke", _ => "any" }, params.engine == "gen")));
+    let extra = &crate::autoscript::Extra { first: changed.and_then(crate::autoscript::first_of), ..extra.clone() };
     let write_funscript = |p: &Path, t: &str, a: &[(f64, f64)], pr: &crate::autoscript::AutoParams| crate::autoscript::write_funscript_full(p, t, a, pr, Some(vref), Some(extra));
     let nm = naming();
     let keep = nm.again == "keep";
@@ -842,15 +870,18 @@ pub async fn save_auto(video_path: &str, name: &str, actions: &[(f64, f64)], par
             "annotation": "Generated from the video's audio by steamytoy",
             "folderId": folder.unwrap_or_default(),
         });
+        // (1.15.1) what's there already under this name: the new one is another item (an old one was taken for it)
+        let list = || async { eagle_get(&format!("/api/item/list?ext=funscript&limit=50&keyword={}", urlencode(&script_name))).await
+            .ok().and_then(|v| serde_json::from_value::<Vec<EagleItem>>(v).ok()).unwrap_or_default() };
+        let before: std::collections::HashSet<String> = if here { list().await.into_iter().map(|s| s.id).collect() } else { Default::default() };
         let added = here && client().post(format!("{}/api/item/addFromPath", eagle_url())).json(&body).send().await
             .is_ok_and(|r| r.status().is_success());
         if added {
             // Eagle imports in the background – look for the new item for a few seconds
             for _ in 0..12 {
                 tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-                let found = eagle_get(&format!("/api/item/list?ext=funscript&limit=50&keyword={}", urlencode(&script_name))).await
-                    .ok().and_then(|v| serde_json::from_value::<Vec<EagleItem>>(v).ok()).unwrap_or_default();
-                if let Some(s) = found.iter().filter(|s| !s.is_deleted && s.name.eq_ignore_ascii_case(&script_name))
+                let found = list().await;
+                if let Some(s) = found.iter().filter(|s| !s.is_deleted && !before.contains(&s.id) && s.name.eq_ignore_ascii_case(&script_name))
                     .max_by(|a, b| a.btime.total_cmp(&b.btime)) {
                     let p = item_file(lib, s);
                     if p.exists() {
@@ -919,7 +950,8 @@ pub async fn save_auto(video_path: &str, name: &str, actions: &[(f64, f64)], par
             while next.exists() { next = named(&format!("{tail} – {label} {n}")); n += 1; }
         } else if next.exists() && is_ours(&next) {
             // replace: the one there goes to "deleted steamyscripts" first – you can get it back
-            let _ = delete_auto(&next, &crate::store::data_dir().join("deleted steamyscripts")).await;
+            let bin = if cfg!(test) { std::env::temp_dir().join(format!("steamytoy-deleted-{}", std::process::id())) } else { crate::store::data_dir().join("deleted steamyscripts") };
+            let _ = delete_auto(&next, &bin).await;
         }
     }
     let (path, place) = match write_funscript(&next, &stem, actions, params) {
@@ -1038,6 +1070,20 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&theirs).unwrap(), r#"{"actions":[{"at":0,"pos":0}]}"#, "theirs untouched");
         let card = crate::autoscript::read_card(Path::new(&mine)).unwrap();
         assert_eq!((card["type"].as_str(), card["toy"].as_str(), card["video"]["size"].as_u64()), (Some("steamyscript"), Some("vibrate"), Some(12)));
+        // 1.12.0 – which version made it: now this one; changed later, the first one stays on the card
+        let mut at = mine.clone();
+        let vers = |at: &str| crate::engine::meta_of(&serde_json::from_str(&std::fs::read_to_string(at).unwrap()).unwrap());
+        let now = env!("CARGO_PKG_VERSION");
+        assert_eq!((vers(&at)["ver"].as_str(), vers(&at)["first"].as_str()), (Some(now), None));
+        let aged = std::fs::read_to_string(&mine).unwrap().replace(&format!("steamytoy {now}"), "steamytoy 1.4.0");
+        std::fs::write(&mine, aged).unwrap();
+        assert_eq!(vers(&at)["ver"], "1.4.0");
+        for _ in 0..2 {
+            at = save_auto(&video.to_string_lossy(), "clip", &acts, &p, Some(at.clone()), &db, "", &vref, None, &crate::autoscript::Extra::default()).await.unwrap().0;
+            assert_eq!(at, mine, "the same file");
+            assert_eq!((vers(&at)["ver"].as_str(), vers(&at)["first"].as_str()), (Some(now), Some("1.4.0")));
+        }
+        assert_eq!(crate::engine::meta_of(&serde_json::json!({"metadata": {"steamytoy_auto": {}}})), serde_json::json!({"ver": "old"}));
         // the video renamed: its steamyscript follows (by the size on its ID card)
         std::fs::remove_file(&theirs).unwrap();
         let ok = dir.join("clip steamyscript vibe.funscript");

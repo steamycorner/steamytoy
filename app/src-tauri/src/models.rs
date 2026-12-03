@@ -65,6 +65,16 @@ pub const ITEMS: &[Item] = &[
         license: "AGPL-3.0", license_url: "https://github.com/notAI-tech/NudeNet/blob/v3/LICENSE",
         url: "https://api.github.com/repos/notAI-tech/NudeNet/releases/assets/176831997",   // 320n.onnx (see above)
         size: 12_150_158, sha256: "c15d8273adad2d0a92f014cc69ab2d6c311a06777a55545f2c4eb46f51911f0f", dest: "nudenet-320n.onnx", unpack: Unpack::No, need: "core" },
+    Item { id: "palm", what: "Hands", sub: "finds the hands",
+        maker: "Google (MediaPipe) – ONNX by OpenCV", host: "huggingface.co", page: "https://huggingface.co/opencv/palm_detection_mediapipe",
+        license: "Apache-2.0", license_url: "https://huggingface.co/opencv/palm_detection_mediapipe/blob/main/LICENSE",
+        url: "https://huggingface.co/opencv/palm_detection_mediapipe/resolve/main/palm_detection_mediapipe_2023feb.onnx",
+        size: 3_905_734, sha256: "78ff51c38496b7fc8b8ebdb6cc8c1abb02fa6c38427c6848254cdaba57fcce7c", dest: "hands/palm_detection_mediapipe_2023feb.onnx", unpack: Unpack::No, need: "extra" },
+    Item { id: "handpose", what: "Fingers", sub: "follows 21 points on each hand",
+        maker: "Google (MediaPipe) – ONNX by OpenCV", host: "huggingface.co", page: "https://huggingface.co/opencv/handpose_estimation_mediapipe",
+        license: "Apache-2.0", license_url: "https://huggingface.co/opencv/handpose_estimation_mediapipe/blob/main/LICENSE",
+        url: "https://huggingface.co/opencv/handpose_estimation_mediapipe/resolve/main/handpose_estimation_mediapipe_2023feb.onnx",
+        size: 4_099_621, sha256: "db0898ae717b76b075d9bf563af315b29562e11f8df5027a1ef07b02bef6d81c", dest: "hands/handpose_estimation_mediapipe_2023feb.onnx", unpack: Unpack::No, need: "extra" },
     Item { id: "cotracker", what: "Bodies' movement", sub: "follows 64 points on the bodies",
         maker: "Meta AI (CoTracker3) – exported for steamytoy by steamycorner", host: "github.com/steamycorner", page: "https://github.com/facebookresearch/co-tracker",
         license: "CC-BY-NC 4.0", license_url: "https://github.com/facebookresearch/co-tracker/blob/main/LICENSE.md",
@@ -344,23 +354,42 @@ async fn fetch(client: &reqwest::Client, app: &AppHandle, it: &Item, p: &mut Pro
             let _ = std::fs::remove_file(&part);
         }
         Unpack::All => {
-            std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
-            let mut z = zip::ZipArchive::new(std::fs::File::open(&part).map_err(|e| e.to_string())?).map_err(|e| bad(e.to_string()))?;
-            for i in 0..z.len() {
-                let mut e = z.by_index(i).map_err(|e| bad(e.to_string()))?;
-                let Some(rel) = e.enclosed_name() else { continue };   // (never outside the folder)
-                let out = dest.join(rel);
-                if e.is_dir() { let _ = std::fs::create_dir_all(&out); continue; }
-                if let Some(op) = out.parent() { let _ = std::fs::create_dir_all(op); }
-                let mut f = std::fs::File::create(&out).map_err(|e| e.to_string())?;
-                std::io::copy(&mut e, &mut f).map_err(|e| e.to_string())?;
-            }
-            drop(z);
+            unpack_all(&part, &dest).map_err(|(e, broken)| if broken { bad(e) } else { e })?;
             let _ = std::fs::remove_file(&part);
         }
     }
     log::info!("[models] {} – from {} – checked and in place", it.id, it.host);
     Ok(true)
+}
+
+/// A whole zip into the folder `dest`. (1.17.0: into a folder next to it first, which gets the name only when everything is out –
+/// stopped halfway, e.g. by a full disk, it counted as there.) The error says whether the zip itself is broken.
+fn unpack_all(zip: &Path, dest: &Path) -> Result<(), (String, bool)> {
+    let (disk, broken) = (|e: std::io::Error| (e.to_string(), false), |e: zip::result::ZipError| (e.to_string(), true));
+    let tmp = dest.with_extension("unpacking");
+    let _ = std::fs::remove_dir_all(&tmp);
+    let r = (|| {
+        std::fs::create_dir_all(&tmp).map_err(disk)?;
+        let mut z = zip::ZipArchive::new(std::fs::File::open(zip).map_err(disk)?).map_err(broken)?;
+        for i in 0..z.len() {
+            let mut e = z.by_index(i).map_err(broken)?;
+            let Some(rel) = e.enclosed_name() else { continue };   // (never outside the folder)
+            let out = tmp.join(rel);
+            if e.is_dir() { std::fs::create_dir_all(&out).map_err(disk)?; continue; }
+            if let Some(op) = out.parent() { std::fs::create_dir_all(op).map_err(disk)?; }
+            let mut f = std::fs::File::create(&out).map_err(disk)?;
+            let mut buf = vec![0u8; 1 << 16];
+            loop {
+                let n = e.read(&mut buf).map_err(|e| (e.to_string(), true))?;
+                if n == 0 { break; }
+                f.write_all(&buf[..n]).map_err(disk)?;
+            }
+        }
+        if dest.exists() { std::fs::remove_dir_all(dest).map_err(disk)?; }
+        std::fs::rename(&tmp, dest).map_err(disk)
+    })();
+    if r.is_err() { let _ = std::fs::remove_dir_all(&tmp); }
+    r
 }
 
 fn sha256_file(p: &Path) -> Result<String, String> {
@@ -395,6 +424,26 @@ pub fn gpu_dxgi() -> Option<(String, u64)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_zip_is_there_whole_or_not_at_all() {
+        use std::io::Write;
+        let d = std::env::temp_dir().join(format!("steamytoy-zip-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (zip, dest) = (d.join("a.zip"), d.join("llama"));
+        let mut w = zip::ZipWriter::new(std::fs::File::create(&zip).unwrap());
+        let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        w.start_file("llama-server.exe", o).unwrap(); w.write_all(b"first").unwrap();
+        w.start_file("lib/ggml.dll", o).unwrap(); w.write_all(b"0123456789abcdef").unwrap();
+        w.finish().unwrap();
+        super::unpack_all(&zip, &dest).unwrap();
+        assert_eq!(std::fs::read(dest.join("lib/ggml.dll")).unwrap(), b"0123456789abcdef");
+        // the second file is broken: nothing counts as there, and nothing is left over
+        std::fs::remove_dir_all(&dest).unwrap();
+        let mut b = std::fs::read(&zip).unwrap(); let at = b.windows(4).position(|w| w == b"0123").unwrap(); b[at] = b'x'; std::fs::write(&zip, b).unwrap();
+        assert!(super::unpack_all(&zip, &dest).unwrap_err().1);
+        assert!(!dest.exists() && !dest.with_extension("unpacking").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
     /// dev check: what Windows says about the graphics card, and what's missing – cargo test --lib show_pc -- --ignored --nocapture
     #[test]
     #[ignore]

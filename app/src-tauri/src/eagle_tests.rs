@@ -40,6 +40,7 @@ async fn fake_eagle(open: String) -> Asked {
                     items.push(serde_json::json!({ "id": id, "name": name, "ext": "funscript", "btime": now_secs() as f64 * 1000.0 }));
                     Value::Null
                 }
+                "/api/item/list" if head.contains("RESTORED") => serde_json::json!([{ "id": "EDIT", "name": "eagle-test clip", "ext": "funscript" }]),
                 "/api/item/list" => serde_json::json!(items),
                 _ => Value::Null,
             };
@@ -114,6 +115,19 @@ async fn with_another_library_open_eagle_is_left_alone() {
     assert_eq!(eagle_now(&mine).await, EagleNow::Closed);
     assert!(save_edit_eagle(&vs, &tmp, "", &db).await.unwrap_err().to_string().contains("isn't running"));
     assert!(delete_edited(&script, &dir.join("bin")).await.unwrap_err().contains("Open Eagle first"));
+
+    // ---- what was deleted above stays away, also when its metadata.json doesn't say so yet …
+    std::fs::write(inside.join("metadata.json"), r#"{"id":"EDIT","name":"eagle-test clip","ext":"funscript","isDeleted":false}"#).unwrap();
+    let there = || eagle_items_from_disk(&mine).unwrap().iter().any(|i| i.id == "EDIT" && !i.is_deleted);
+    assert!(in_eagle_trash(&script) && !there());
+    // … until Eagle lists it again (restored)
+    fake_eagle(mine.to_string_lossy().into_owned()).await;
+    gone().insert("EDIT".into(), now_secs() - 120);
+    eagle_items("funscript").await.unwrap();
+    assert!(!there(), "not in Eagle's list: still deleted");
+    eagle_items("RESTORED").await.unwrap();
+    assert!(!in_eagle_trash(&script) && there());
+    *FAKE_EAGLE.lock() = None;
     let _ = std::fs::remove_dir_all(&dir);
 }
 

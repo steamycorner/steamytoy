@@ -100,11 +100,13 @@ pub fn weight(k: &str, bal: f64) -> f64 {
 pub fn generate(env: &Envelope, p: &AutoParams) -> (Vec<(f64, f64)>, String, Option<SongMap>) {
     let dur = env.len() as f64 * 10.0;
     // steamybeat's version (with the picture's strength per clip)
-    let mut bp = p.clone(); bp.engine = String::new(); bp.act_follow = false;
+    // (1.10.0: the reveals go over the finished script – the two know there are none for them)
+    let parts = AutoParams { ai_reveals: p.ai_reveals.as_ref().map(|_| vec![]), ..p.clone() };
+    let mut bp = parts.clone(); bp.engine = String::new(); bp.act_follow = false;
     let (bpts, bnote, bmap) = crate::autoscript::generate_with_note(env, &bp);
     let beat_ok = crate::rhythm::beat_grid(env, &bp).is_some();   // a steady beat (the beat finder is sure)
     // steamygrind's version (the swings locked onto the beat where she moves to it)
-    let mut gp = p.clone(); gp.engine = "grind".into();
+    let mut gp = parts; gp.engine = "grind".into();
     let Some((gpts, ginfo)) = crate::grind::generate(env, &gp).filter(|g| g.0.len() >= 2) else { return (bpts, bnote, bmap) };
     let picked = leads(p, dur, beat_ok, p.beat_lock && ginfo.locked > 0);
     let bal = p.gen_balance.clamp(0.0, 1.0);
@@ -146,10 +148,13 @@ pub fn generate(env: &Envelope, p: &AutoParams) -> (Vec<(f64, f64)>, String, Opt
         }
         out.push(q);
     }
-    let secs = |k: &str| lead.iter().filter(|l| l.2 == k).map(|l| (l.1 - l.0) / 1000.0).sum::<f64>();
+    let reveals = crate::reveal::shape(&mut out, p, &|t| beat_ok && w_at(t) < 0.5);   // (1.10.0)
+    let secs = |k: &str| lead.iter().filter(|l| l.2 == k).map(|l| (l.1 - l.0) / 1000.0).sum::<f64>() / env.copies.max(1) as f64;   // (a loop: one round's)
     let mmss = |s: f64| format!("{}:{:02}", (s / 60.0) as i64, (s % 60.0).round() as i64);
     let mut note = format!("steamygen · ♪ the music {} · 〰 the bodies {}", mmss(secs("m")), mmss(secs("a") + secs("g")));
     if secs("g") > 0.0 { note += &format!(" ({} on the beat)", mmss(secs("g"))); }
+    let reveals = (reveals + env.copies / 2) / env.copies.max(1);
+    if reveals > 0 { note += &format!(" · {reveals} reveal{}", if reveals == 1 { "" } else { "s" }); }
     if !beat_ok { note += " · no steady beat – the bodies all the way"; }
     if (bal - 0.5).abs() > 0.02 { note += &format!(" · Balance {} % bodies", (bal * 100.0).round()); }
     if !bnote.is_empty() && beat_ok { note += &format!(" · {bnote}"); }
@@ -212,9 +217,11 @@ mod tests {
         let p: AutoParams = serde_json::from_value(j["metadata"]["steamytoy_auto"].clone()).unwrap();
         let env = crate::decode::envelope(&v, |_| {}).unwrap_or_else(|_| {
             let n = p.thrust.len() * 5 + 5;
-            Envelope { full: vec![0.0; n], low: vec![0.0; n], bands: vec![vec![0.0; n]; 7] }
+            Envelope { full: vec![0.0; n], low: vec![0.0; n], bands: vec![vec![0.0; n]; 7], ..Default::default() }
         });
-        let (pts, note, map) = generate(&env, &p);
+        let env = Envelope { round: if std::env::var("STEAMY_NO_ROUND").is_ok() { 0.0 } else { crate::round::of(std::path::Path::new(&v)) }, ..env };
+        if let Ok(t) = std::env::var("STEAMY_TURN_ON") { crate::taste::set(Some(&t.split(',').map(|s| s.to_string()).collect::<Vec<_>>())); }
+        let (pts, note, map) = crate::autoscript::generate_with_note(&env, &p);
         println!("note: {note}");
         if let Some(m) = &map { for l in &m.leads { println!("lead {:6.1}–{:6.1} s  {}  w {:.2}", l.0 / 1000.0, l.1 / 1000.0, l.2, l.3); } }
         if let Ok(o) = std::env::var("STEAMY_PTS_OUT") { std::fs::write(o, serde_json::to_string(&pts).unwrap()).unwrap(); }

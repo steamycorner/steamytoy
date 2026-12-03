@@ -2,6 +2,199 @@
 
 Newest first.
 
+## 1.17.0 — 2026-12-03
+
+- **Classic or Pro?** *Make steamyscripts* in steamylib asks the first time. Classic starts right away. Pro asks who turns you on, shows its window with
+  the download, tests your PC, and then the videos you picked start by themselves.
+- **Pro can be switched on in the queue** before it's set up. The button there then sets it up first.
+- **steamygen shows it too:** Pro's download and the queue, with a bar above the settings and the download on its tab. If the open video is being made,
+  its script appears as soon as it's done.
+- **A warning when the first Pro script is for 15 minutes of video or more:** how long that takes, and to start with a video of 1 to 3 minutes, best a PMV.
+- **Fixed:** a video in the queue could fail with "need-audio" when another one was opened in steamygen meanwhile.
+- **Fixed:** the queue's button counted videos that had a script already.
+- **Fixed:** a download that was only half unpacked (disk full, steamytoy closed) counted as complete.
+
+## 1.16.1 — 2026-12-03
+
+- **Connect my toy** can't be missed any more: without a toy, the bar on top of steamyvibe is lit up and has a big pink button. It's also in the
+  title bar from every tab, and under *Preview*. While it searches, the button counts down.
+- **Fixed: a video could start by itself when the AI view was finished.** If it takes longer than 8 seconds it now only says it's ready, and you
+  press Play. Play or Space while it waits stops the waiting. A video that was already playing, or comes from the queue, goes on as before.
+- **Fixed: the time while Pro makes a script** was far too short. It now uses your PC's speed test.
+- **Fixed: Undo of a hand-made steamyscript** could write the funscript's points into it when the funscript was playing.
+- **Easier on Bluetooth:** nothing is asked while the search is still ending. If a toy connects, doesn't answer and drops again, steamytoy doesn't
+  search by itself any more, and says what to do. It also says so when Windows reports that the adapter has failed.
+
+## 1.16.0 — 2026-12-03
+
+- **Who turns you on? Women, men or everyone.** steamygen Pro asks once, on the first click on *Pro*. Only a body you picked makes your toy
+  stronger, and only its reveals get the pause and the full hit. *Everyone* is how it was before, and those scripts stay exactly the same.
+- **The movement always counts.** Blowjobs, handjobs and sex are followed as before and stay strong. Where only someone you didn't pick is in
+  the picture, it plays on calmly. It never goes silent.
+- **Choose each part yourself** if the three don't fit: vagina, breasts, penis, male chest, ass and anus.
+- **Change it any time** in Settings → Playback, or behind the ⓘ next to *Pro*. It's used for new scripts. Make an older one again to change it,
+  that takes seconds.
+- **It's private:** it stays in steamytoy's settings on your PC and is never written into a script or the problem report.
+- **AI view** shows the boxes of what you picked. Its menu still has them all, and *Male chest* is new there. Videos Pro has already looked at don't
+  have the male chest yet.
+
+## 1.15.1 — 2026-12-03
+
+- **Far fewer hands where there are none.** steamygen Pro checks each hand against the whole body now: a wrist there says hand, an ankle says
+  foot. It also has to be surer, above all when a hand is only there for a moment. Videos you already looked at are checked again.
+- **Stronger bass hits for vibrators** (Classic and Pro). A hit lasts long enough for the motor to get going. Before, the hardest beats were
+  only short taps. The pause between two hits stays.
+- **No more weak beat in the middle of a drop** when the AI can't tell what a very short clip shows.
+- Scripts you already have stay as they are. Make them again, or change anything in steamygen, to get this.
+- **Deleting a steamyproscript starts you from zero.** What the AI saw in the video goes too, so *Make* watches it again. Before, the new
+  script was there in seconds, and it looked like nothing had been deleted. Take away the tick in the question to keep it.
+- **Fixed:** after *Start over*, an old script with the same name could be taken for the new one, and the old one stayed.
+
+## 1.15.0 — 2026-12-03
+
+- **steamygen Pro follows hands.** A new local AI finds every hand and follows 21 points on it, frame by frame. Where a hand does the work,
+  the script follows the palm or the fingertips, whichever moves more clearly. Where the bodies lead, or the fingers are too fast to see,
+  everything stays as it was.
+- **Hands in AI view:** a blue box with fine lines on the fingers, and a dot in the line above the script. *Hand* and *Fingers on the hands*
+  are in its menu. A video you already looked at gets its hands the next time you open it with AI view on.
+- **Two more files for Pro** (8 MB, Google's MediaPipe hand models, Apache 2.0). Open the ⓘ next to *Pro* and press *Download*. Without them
+  Pro works as before.
+- Scripts you already have stay as they are. Make them again to get this.
+
+## 1.14.2 — 2026-12-03
+
+- **Fixed: flat blocks in steamygen Pro's vibrator scripts.** Where the movement was a little uneven, the script jumped between full and off
+  and stayed there. Now it follows the movement, and it never pushes where the bodies clearly pull out.
+- Scripts you already have stay as they are. Make them again, or change anything in steamygen, to get this.
+
+## 1.14.1 — 2026-12-03
+
+- **Fixed: the sound was gone after a loop.** With *Loop* on, a short clip only had sound in its first round (since 1.14.0).
+- **Fixed:** a few clips started over after a second or two with *Loop* on.
+
+## 1.14.0 — 2026-12-03
+
+- **Loops without a gap.** With *Loop* on, a clip of up to a minute now plays as one long video that repeats itself. Before, the picture and
+  the sound stalled for a moment at the start of every round. For MP4 and MOV. A few files with unusual sound, and WebM, repeat as before.
+- **Scripts for loops go round.** The bodies' part of a Pro script stopped at the end of a clip and jumped into the start. Now the last move
+  runs into the first. Clips up to 20 seconds always count as loops, longer ones up to a minute when their last picture runs into the first.
+- Scripts you already have stay as they are. Make them again, or change anything in steamygen, to get this.
+- A script that's a little longer than its clip repeats cleanly too.
+- **A–B loops** jump back on the exact frame, not up to a quarter of a second late.
+
+## 1.13.0 — 2026-12-03
+
+- **steamygen Pro follows a tempo change.** Where a scene suddenly got faster, the script could keep the slow rhythm from before it, although
+  the AI saw the faster one. Now a new tempo starts its own rhythm.
+- **Vibrators: fast parts are stronger,** and a reveal no longer covers a clear rhythm for 2 seconds. The rhythm goes on at full strength.
+- Scripts you already have stay as they are. Make them again, or change anything in steamygen, to get this.
+- **The AI's line above the script belongs to AI view now:** it's there when AI view is on, else the script has the space. Below the scenes are
+  dots in the colours of AI view's boxes, for the parts you switched on there. A ring marks a reveal. Without room for the name, point at the dot.
+
+## 1.12.0 — 2026-12-03
+
+- **See which steamytoy version made a steamyscript.** steamygen says it under the script's name, with the date, and steamylib says it when you
+  point at the script mark. A script you changed later also keeps the version it was first made with.
+- **New filter in steamylib: *steamyscript made with*.** Pick a version, or *Older than …* for all that weren't made with the one you have
+  now. Works for the scripts you already have. Ones from before 1.3.26 don't say their version and are grouped as *before 1.3.26*.
+
+## 1.11.0 — 2026-12-03
+
+- **The soft start takes 1 second now, not 3,** so a video's first beats come through. Who had 3 gets 1, once. Change it or switch it off
+  (0 = off) with the clock in the player bar or in Settings → Playback.
+- **steamyhelper has a new place and a new popup:** *Helper* on the right of the player bar, next to *Script* and *Sound*. A click (or `M`) switches it on and off, the ▾ opens the popup: one line per helper, its settings only when you open them.
+- **Circle, Glow, Dot and the beat bar each have their own size and strength**, and Circle, Glow and Dot their own colours. Your look stays as it was until you change it.
+- **The soft start comes when a video starts, not after every pause** any more (only after a break of 10 minutes). When you change its length, the next Play uses it, so you can try it.
+
+## 1.10.1 — 2026-12-03
+
+- **Fixed: the beginning of PMVs.** Pro could take one of a PMV's cuts for a reveal and put a build-up over the first seconds, so the
+  beat got lost there. A cut with other cuts close by isn't a reveal any more.
+- **Where the music leads, a reveal keeps the beat:** every hit stays where it is, smaller while it's covered and growing, full from the
+  frame it shows on. Where the bodies lead it's as in 1.10.0.
+- Make PMV scripts from 1.10.0 again to get this.
+
+## 1.10.0 — 2026-12-03
+
+- **steamygen Pro: reveals with a build-up.** When something gets uncovered (a top comes up, the trousers go down), the script now
+  teases first: a vibrator starts low and rises, a stroker makes short strokes at the top that get deeper. Then a short pause, and the
+  full hit on the exact frame. The tease is as long as the covered part was shown before, 4 seconds at most.
+- **Dressed – cut – undressed** counts as a reveal too, when the same person is at the same place on both sides of the cut. A cut to
+  something else still isn't one.
+- **Turning around** when everything is off already plays softer than a real reveal.
+- For videos up to 10 minutes. Longer ones get the pause and the hit, without the build-up.
+- Scripts you already have stay as they are: make them again to get this.
+
+## 1.9.0 — 2026-12-03
+
+- **The toy and steamyvibe in one tab.** *Connect your Toy* is no tab of its own any more. The toy sits on top of steamyvibe, with the
+  battery, *Test*, *Sync & speed test* and *Disconnect*. Your toys, the settings for the connection, the help when nothing was found
+  and the log are behind *Toys & connection*.
+- **steamyvibe works without a toy.** Pick *Vibrator* or *Stroker*, build your patterns and press *Preview*: it moves on the screen.
+- **Safer: a toy that connects never starts by itself.** Whatever runs without a toy (a pattern, a trigger, sound mode) stops when one
+  connects. Press Start when you're ready.
+- **steamygen Pro: the video waits until the AI view is done** and then starts by itself, also when you switch the AI view on while it
+  plays. The ring shows how far it is and how long it still takes. A click, or Play, starts the video at once.
+- **The AI view can show more:** faces, feet, bellies and covered breasts, asses and crotches, each on its own in the menu next to
+  *🧠 AI view*. They're off until you switch them on, and Pro's scripts don't use them yet.
+- **Better Pro scripts from the steamyscript queue.** The queue skipped the sound check, so the strokes often followed the music instead
+  of the movement. Now the bodies lead in videos with little steady music, as when you make the script in steamygen. Scripts you
+  already have stay as they are: make them again to get the better one.
+- **Fixed: Stop** also ends that waiting, so the video can't start by itself afterwards.
+
+## 1.8.0 — 2026-12-03
+
+- **A version for vibrators from any funscript.** Most funscripts are made for strokers. *Save a version for vibrators…* turns the
+  strokes into vibration and saves them next to the video as `Name.vib.funscript`. Other players load that one for vibrators too.
+- **Fixed: scripts made for vibrators** (`Name.vib.funscript`) went quiet when the strength stayed the same for more than 3 seconds.
+- **steamyedit: Half tempo, Double and Even out** for the part you picked. The hits stay on the beat.
+- **A part of a script as a steamyvibe pattern:** pick it in steamyedit, press *To steamyvibe*, and it plays in a loop without a video.
+- **Problem report:** *Settings → About → Problem report…* writes down your version, PC, toy and the last log lines, to show someone
+  who helps you. You read it first and take out what you like. Nothing is sent. Video names and folders aren't in it.
+- **steamygen Pro: the AI view is ready as soon as the script is made.** It doesn't look at the video a second time any more.
+- **Pro is faster than we said:** about 2 to 3 minutes for a minute of video on a strong graphics card, not 10.
+- **Fixed: in censored mode, *Only boxes* lost its boxes** when you left its menu with a click on the video or the black beside it.
+- **New in the guide:** [what happens when something fails](docs/GUIDE.md#what-happens-when-something-fails), and a
+  [list of toys](docs/TOYS.md) that work.
+
+## 1.7.0 — 2026-12-03
+
+- **Vibrator or stroker: you pick.** Under *Classic* and *Pro* steamygen has a switch now: *Script for Vibrator | Stroker*. Make,
+  look at and change both versions, also without a toy. It starts with your toy's kind.
+- **Safer: a stroker doesn't move with a script made for vibrators.** It can be far too fast. Before, there was only a warning.
+  steamytoy says why the toy stands still and offers to make a version for strokers.
+- *Classic* says **from the music** and *Pro* **from the video**. The extra PRO mark on the tab is gone.
+
+## 1.6.0 — 2026-12-03
+
+- **Soft start:** after Play the toy fades in over 3 seconds, so a script you don't know can't start at full strength. The clock
+  in the player bar sets how long (up to 10 seconds) or switches it off.
+- **A timer for videos:** set how long a script may play, 5 minutes to 2 hours, also over several videos. The time left shows in the
+  player bar. In the last 30 seconds you can add 5 minutes, then the toy fades out and the video pauses. Off until you set it.
+- **See where the video is:** the bar under the video has a clear pink line now. You can drag it, and it shows the time at the mouse.
+- **Going back to steamylib pauses the video and the toy.** In steamygen it waits at the same spot.
+- **A copy button** next to the name of the video that's playing.
+- **The steamyscript queue opens by itself** when you drag a video onto *Make steamyscripts* and wait a moment.
+- **steamygen Pro's AI view looks first:** a video it doesn't know yet waits a moment (4 seconds at most) until the boxes are there.
+  A click starts it at once.
+- **Delete both:** a video with a steamyscript for vibrators and one for strokers can lose both in one click.
+- **Fixed:** a steamyproscript made on another PC didn't show where the bodies lead.
+- **Fixed:** steamygen Pro described the same picture in different words each time, so the same video could get a different script.
+- In a small window the player's buttons take a second row instead of being cut off.
+
+## 1.5.10 — 2026-12-02
+
+- **The AI view's boxes follow every frame.** Before, steamygen Pro looked about 4 times a second and the boxes jumped after the
+  bodies. Now it looks at the whole video once, and the boxes stay on the body parts, also at other speeds and when you jump.
+  The switch shows how far it is; until then the boxes are the old ones. It remembers the result for the next time.
+
+## 1.5.9 — 2026-12-02
+
+- **Fixed: steamygen Pro looks at every frame now.** On a slower screen or a busy PC it missed frames, so it overlooked cuts, read
+  the movement as too strong, and the same video could get a different script each time. Scripts you already have stay as they are;
+  make a steamyproscript again to get the better one.
+- **Fixed:** a steamyproscript could end before its video did.
+
 ## 1.5.8 — 2026-12-02
 
 - **Scripts stay in their own library:** new scripts, saved scripts and bigger copies only go into the library their video is

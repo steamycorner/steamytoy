@@ -8,7 +8,7 @@
 
 <p align="center"><b><a href="../../releases">⬇ Download for Windows</a></b> · <a href="docs/GUIDE.md">User guide</a> · <a href="https://discord.gg/Udg9sNTBHb">Discord</a></p>
 
-<p align="center"><img src="docs/screenshots/connect.png" width="820" alt="steamytoy – Connect your toy"></p>
+<p align="center"><img src="docs/screenshots/connect.png" width="820" alt="steamytoy – your toy on top, steamyvibe below"></p>
 
 > **18+ only.** steamytoy controls adult toys and is for adults of legal age where they live – in private, with the
 > consent of everyone involved. It's a free hobby project by **steamycorner**, in **alpha** (early, still changing),
@@ -21,7 +21,7 @@
 - **Connect your toy** – switch it on and steamytoy finds it over Bluetooth. No pairing in Windows, no extra programs
   (the [Buttplug](https://buttplug.io) engine is built in). A short **sync & speed test** sets its timing and how fast
   it can really go; limits and timing are remembered per toy.
-- **steamyvibe – play without a video:** patterns you draw, the toy following what your PC plays (music, a browser
+- **steamyvibe – play without a video,** and try it without a toy first: patterns you draw, the toy following what your PC plays (music, a browser
   video, a game) or a microphone, and keys or mouse buttons that hold, toggle or pulse a pattern – also while
   steamytoy is minimised.
 - **steamylib – your video library:** every video in your folders. Each tile shows whether it has a script and how calm
@@ -39,6 +39,8 @@
   waveform, much like OpenFunscripter.
 - **steamy4k** – makes videos bigger and sharper on your graphics card, up to 4K. The original stays as it is, and its
   scripts come along.
+- **Gentle start, clear end:** after Play the toy fades in, and a timer can stop toy and video after the time you set.
+- **Short clips loop without a gap,** in the picture, the sound and the script.
 - **Always:** a big **Stop** button, the **Pause** key or **Esc twice** – everywhere, at once.
 - **Little helpers:** hover any button for what it does and its key · a gamepad works as a remote · the interface
   can be made bigger for large screens · a censored mode for safe-for-work screenshots covers
@@ -46,7 +48,7 @@
 
 | steamyvibe – sound mode | steamylib – library |
 |---|---|
-| <img src="docs/screenshots/sound.png" alt="steamyvibe in sound mode"> | <img src="docs/screenshots/fun.png" alt="steamylib library (demo names)"> |
+| <img src="docs/screenshots/sound.png" alt="steamyvibe in sound mode"> | <img src="docs/screenshots/lib.png" alt="steamylib library (demo names)"> |
 | **Privacy & data** | **First start** |
 | <img src="docs/screenshots/privacy.png" alt="Settings – Privacy & data"> | <img src="docs/screenshots/welcome.png" alt="Welcome screen with the promise and safety note"> |
 
@@ -80,13 +82,18 @@ similar AMD card) and about 10 GB of free disk space for its AI models.
 
 Classic follows the music, so it fits PMVs. For **regular videos** – where the people on screen, not the music, set the
 rhythm – steamygen has a second tab: **Pro**. **It is not a paid version – it costs nothing.** It's called Pro because
-it needs a **strong graphics card**: on an RTX 4090 a 1-minute clip takes about 10 minutes, once per video. The first
+it needs a **strong graphics card**: on an RTX 4090 a 1-minute clip takes about 2 to 3 minutes, once per video. The first
 click on Pro explains it and checks your graphics card. **Not into AI?** One click hides everything about Pro
 (Settings → Playback brings it back).
 
 - **It decides per part:** the music where the picture has no rhythm of its own (dancing, teasing, fast cuts), the
   movement on screen where people clearly move. A lane over the script shows which one leads; one slider shifts the
   balance.
+- **Reveals build up:** it starts low while something is still covered, pauses for a moment and hits on the exact frame.
+- **It follows hands:** where a hand does the work, the script follows its palm or fingertips. **AI view** shows what the
+  AI sees, down to every finger.
+- **Who turns you on?** Women, men or everyone: only a body you picked makes your toy stronger, every movement is still
+  followed. Your choice stays on your PC and is never in a script.
 - **Local AI models** look at the video **on your PC** – nothing is uploaded, it works offline. Videos without sound
   work too.
 - **The models aren't part of the download.** Pro's window fetches them in one click (about 10 GB, once) and first lists
@@ -104,10 +111,10 @@ click on Pro explains it and checks your graphics card. **Not into AI?** One cli
 steamytoy uses a toy's vibration or its up-and-down stroke and leaves its other functions (heating, lights, extra
 axes) alone – the toy card shows what it uses. One exception you switch on yourself: the **Lovense Max / Max 2's air
 pump** *(new, not tried with a real toy yet)*. Have a toy that works (or doesn't)? Tell us in the
-[Discord](https://discord.gg/Udg9sNTBHb).
+[Discord](https://discord.gg/Udg9sNTBHb). More in the [list of toys](docs/TOYS.md).
 
 **Funscripts of every kind:** 1.0, 1.1 and 2.0 files, their chapters and bookmarks, and scripts made for vibrators
-(`Clip.vib.funscript`). steamyscripts are saved next to the video (or in one folder), and you pick how they're named –
+(`Clip.vib.funscript`). One made for strokers can get a version for vibrators. steamyscripts are saved next to the video (or in one folder), and you pick how they're named –
 also so other players load them (`Clip.funscript`, and `Clip.vib.funscript` for the vibrator version).
 
 ## Safety
@@ -115,11 +122,13 @@ also so other players load them (`Clip.funscript`, and `Clip.vib.funscript` for 
 - Start with **low limits** (Settings → Toys: maximum vibration, stroke range, speed limit). They apply to everything.
 - **Stop** in the title bar, the **Pause** key or **Esc twice** stop everything at once, also while minimised. No Pause
   key on your laptop? Use Esc twice.
-- Test a stroker **empty first**, with a low speed limit.
+- Test a stroker **empty first**, with a low speed limit. A steamyscript made for vibrators never moves a stroker, because it
+  can be far too fast; steamygen makes a version for each.
 - Stop if anything hurts, feels numb or uncomfortable. Don't fall asleep with a toy running or leave it running
   unattended – the overnight queue only makes scripts, it doesn't play them.
 - If Bluetooth drops, steamytoy stops and pauses the video. Switch the toy off on the toy itself if needed.
 - If steamytoy's window hangs while a video plays, the toy stops after 5 seconds. After the PC slept, it stays off.
+- **Only the button on the toy itself is a real emergency stop.** [What happens when something fails](docs/GUIDE.md#what-happens-when-something-fails)
 - Follow your toy maker's safety guide. Use at your own risk (see the [MIT License](LICENSE)).
 
 ## Privacy and trust

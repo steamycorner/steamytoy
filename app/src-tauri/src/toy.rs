@@ -283,6 +283,9 @@ pub struct ToyStatus {
     pub by_you: bool,
     /// a toy is connected and steamytoy is looking for another one ("Look for another toy")
     pub looking: bool,
+    /// 1.16.1 – the PC's Bluetooth is in trouble, so nothing searches by itself: "" | "hung" (a toy connected, never said its
+    /// battery level and was gone within 30 s) | "failed" (Windows says the adapter has failed)
+    pub trouble: &'static str,
 }
 
 pub fn is_tested(name: &str) -> bool {
@@ -318,6 +321,9 @@ struct Inner {
     extra: bool,
     /// steamytoy is closing: a toy going away now is expected – no reconnect
     exiting: bool,
+    /// the toy connected right now never answered the question for its battery level
+    quiet: bool,
+    trouble: &'static str,
 }
 
 impl Inner {
@@ -325,6 +331,48 @@ impl Inner {
         self.search_until.map(|t| std::time::Instant::now() < t).unwrap_or(false)
     }
 }
+
+/// 1.16.1 (user: "We need to make sure that a driver crash like that does not happen"): the RZ616 hung again – the toy connected,
+/// didn't answer, dropped 13 s later, and steamytoy searched for a minute right into it. steamytoy can't keep a driver from
+/// failing, it only stops loading one that doesn't answer any more.
+pub fn link_hung(quiet: bool, secs: i64) -> bool { quiet && secs <= 30 }
+
+/// What Windows says about the PC's Bluetooth adapters (USB or built in; not the paired devices below them):
+/// true = there is one, and every one of them has failed. Switched off or not there at all is something else.
+#[cfg(windows)]
+pub fn adapter_failed() -> bool {
+    #[link(name = "cfgmgr32")]
+    unsafe extern "system" {
+        fn CM_Get_Device_ID_List_SizeW(len: *mut u32, filter: *const u16, flags: u32) -> u32;
+        fn CM_Get_Device_ID_ListW(filter: *const u16, buf: *mut u16, len: u32, flags: u32) -> u32;
+        fn CM_Locate_DevNodeW(dev: *mut u32, id: *const u16, flags: u32) -> u32;
+        fn CM_Get_DevNode_Status(status: *mut u32, problem: *mut u32, dev: u32, flags: u32) -> u32;
+    }
+    const PRESENT_OF_CLASS: u32 = 0x100 | 0x200;
+    const HAS_PROBLEM: u32 = 0x400;
+    let class: Vec<u16> = "{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}\0".encode_utf16().collect();
+    let mut states: Vec<Option<u32>> = vec![];
+    // SAFETY: plain reads; every buffer lives longer than its call, the sizes are theirs
+    unsafe {
+        let mut n = 0u32;
+        if CM_Get_Device_ID_List_SizeW(&mut n, class.as_ptr(), PRESENT_OF_CLASS) != 0 || n == 0 { return false; }
+        let mut buf = vec![0u16; n as usize];
+        if CM_Get_Device_ID_ListW(class.as_ptr(), buf.as_mut_ptr(), n, PRESENT_OF_CLASS) != 0 { return false; }
+        for id in buf.split(|c| *c == 0).filter(|s| !s.is_empty()) {
+            if String::from_utf16_lossy(id).to_uppercase().starts_with("BTH") { continue; }
+            let id: Vec<u16> = id.iter().copied().chain([0]).collect();
+            let (mut dev, mut st, mut pr) = (0u32, 0u32, 0u32);
+            if CM_Locate_DevNodeW(&mut dev, id.as_ptr(), 0) == 0 && CM_Get_DevNode_Status(&mut st, &mut pr, dev, 0) == 0 {
+                states.push((st & HAS_PROBLEM != 0).then_some(pr));
+            }
+        }
+    }
+    all_failed(&states)
+}
+#[cfg(not(windows))]
+pub fn adapter_failed() -> bool { false }
+/// 10 = it can't start, 31 = not working properly, 43 = Windows stopped it. (22 = switched off by someone: not a failure)
+fn all_failed(states: &[Option<u32>]) -> bool { !states.is_empty() && states.iter().all(|s| matches!(s, Some(10 | 31 | 43))) }
 
 /// Minimum time between two scan starts/stops. Switching the scan on and off quickly can crash
 /// some Bluetooth drivers (it took the RZ616 adapter down once during testing).
@@ -451,6 +499,7 @@ impl ToyManager {
             search_ends: if (i.active.is_none() || i.extra) && i.searching() { i.search_ends } else { 0 },
             by_you: i.by_you && i.active.is_none(),
             looking: i.extra && i.active.is_some() && i.searching(),
+            trouble: if i.active.is_none() { i.trouble } else { "" },
         }
     }
 
@@ -504,8 +553,10 @@ impl ToyManager {
             i.adapter_ok = true;
         }
         self.log("", "Scanning Bluetooth… switch your toy on");
-        self.open_search();
-        self.set_scanning(true).await;
+        if !self.check_adapter() {
+            self.open_search();
+            self.set_scanning(true).await;
+        }
 
         let me = self.clone();
         tauri::async_runtime::spawn(async move {
@@ -553,7 +604,8 @@ impl ToyManager {
                         me.restart_scan().await;
                     }
                 }
-                if tick % 6 == 0 {
+                // (1.16.1: never while it scans – right after connecting the scan still ends)
+                if tick % 6 == 0 && !me.inner.lock().scanning {
                     me.read_battery().await;
                 }
             }
@@ -641,8 +693,17 @@ impl ToyManager {
                 Some((false, _)) => {}
             }
             me.set_scanning(false).await;
-            me.log("", "No toy found within a minute. Search paused: switch your toy on and press Search again");
+            if me.check_adapter() { return; }
+            me.log("", "No toy found within a minute. Search paused: switch your toy on and press Connect my toy");
         });
+    }
+
+    /// Has the PC's Bluetooth adapter failed? Then say so (and nothing searches)
+    fn check_adapter(&self) -> bool {
+        if !adapter_failed() { return false; }
+        self.inner.lock().trouble = "failed";
+        self.log("warn", "Windows says the PC's Bluetooth has failed. Switch Bluetooth off and on in Windows. If that doesn't help: shut the PC down and unplug it for a minute");
+        true
     }
 
     /// The search is over once a toy is connected.
@@ -663,8 +724,13 @@ impl ToyManager {
             self.set_scanning(true).await;
             return;
         }
-        self.log("", "Searching again for a minute… switch your toy on");
-        self.inner.lock().by_you = false;
+        {
+            let mut i = self.inner.lock();
+            i.by_you = false;
+            i.trouble = "";
+        }
+        if self.check_adapter() { return; }
+        self.log("", "Searching for a minute… switch your toy on");
         self.open_search();
         let scanning = self.inner.lock().scanning;
         if scanning { self.restart_scan().await } else { self.set_scanning(true).await }
@@ -790,6 +856,8 @@ impl ToyManager {
         {
             let mut i = self.inner.lock();
             i.by_you = false;
+            i.quiet = false;
+            i.trouble = "";
         }
         let t = self.active_settings();
         match kind {
@@ -808,7 +876,10 @@ impl ToyManager {
         self.inner.lock().extra = false;
         self.close_search();
         self.set_scanning(false).await;
-        self.read_battery().await;
+        // (1.16.1: the scan is over first, with a moment for the radio, then the first question)
+        if !matches!(toy.handle, Handle::Sim) { tokio::time::sleep(Duration::from_millis(700)).await; }
+        let quiet = self.read_battery().await;
+        self.inner.lock().quiet = quiet;
         if self.settings.data.read().connection.buzz_on_connect {
             self.hello().await;
         }
@@ -831,7 +902,7 @@ impl ToyManager {
                 i.by_you = true;
                 i.pending = i.others.first().map(|o| o.name.clone());
                 drop(i);
-                let again = if t.name.to_lowercase().contains("handy") { "Hold its Action button (Bluetooth mode), then press Search again" } else { "Press Search again to connect it again" };
+                let again = if t.name.to_lowercase().contains("handy") { "Hold its Action button (Bluetooth mode), then press Connect my toy" } else { "Press Connect my toy to connect it again" };
                 self.log("", format!("{} disconnected. {again}", t.name));
                 let _ = self.app.emit("toy-lost", ());
                 self.emit();
@@ -844,6 +915,7 @@ impl ToyManager {
                 i.battery = None;
                 // Another supported toy already on? Offer it.
                 i.pending = i.others.first().map(|o| o.name.clone());
+                if link_hung(i.quiet, i.lost_at - t.since) { i.trouble = "hung"; }
                 Some(t.name)
             } else {
                 let gone: Vec<String> = i.others.iter().filter(|t| t.id == id).map(|t| t.name.clone()).collect();
@@ -870,6 +942,12 @@ impl ToyManager {
                 self.log("", "The Handy leaves Bluetooth mode when a connection ends – if it doesn't come back, hold its Action button");
             }
             let _ = self.app.emit("toy-lost", ());
+            if self.inner.lock().trouble == "hung" {
+                if !self.check_adapter() {
+                    self.log("warn", "The PC's Bluetooth doesn't answer properly, so steamytoy doesn't search by itself. Switch the toy off and on, then Bluetooth in Windows, then press Connect my toy");
+                }
+                return;
+            }
             if self.settings.data.read().connection.auto_reconnect {
                 self.log("", format!("Waiting a minute for {name} to come back… it reconnects by itself"));
                 self.open_search();
@@ -1134,10 +1212,11 @@ impl ToyManager {
         }
     }
 
-    async fn read_battery(&self) {
-        let Some((_, Handle::Bp(d, _), _)) = self.handle() else { return };
+    /// true = it was asked and didn't say anything for 3 s
+    async fn read_battery(&self) -> bool {
+        let Some((_, Handle::Bp(d, _), _)) = self.handle() else { return false };
         if !d.input_available(InputType::Battery) {
-            return;
+            return false;
         }
         match tokio::time::timeout(Duration::from_secs(3), d.battery()).await {
             Ok(Ok(b)) => {
@@ -1151,8 +1230,10 @@ impl ToyManager {
                 if changed {
                     self.emit();
                 }
+                false
             }
-            _ => {}
+            Ok(Err(_)) => false,
+            Err(_) => { log::warn!("no answer from the toy about its battery"); true }
         }
     }
 }
@@ -1187,6 +1268,16 @@ mod tests {
     }
     use OutputType::*;
 
+    #[test]
+    fn bluetooth_in_trouble() {
+        assert!(link_hung(true, 13));        // the crash of 2026-12-03: no answer, gone after 13 s
+        assert!(!link_hung(false, 13));      // it answered: just switched off
+        assert!(!link_hung(true, 300));      // a toy that never says its battery, switched off later
+        assert!(all_failed(&[Some(43)]));
+        assert!(!all_failed(&[Some(43), None]));   // the built-in one failed, the stick works
+        assert!(!all_failed(&[Some(22)]) && !all_failed(&[None]) && !all_failed(&[]));
+        assert!(!adapter_failed(), "this PC's Bluetooth has really failed right now");
+    }
     #[test]
     fn plan_plain_toys() {
         // Gush 2: one vibrator

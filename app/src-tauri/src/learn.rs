@@ -11,7 +11,7 @@
 use crate::autoscript::{AutoParams, Envelope};
 use serde_json::{json, Value};
 
-/// the window's defaults for a new stroker steamyscript (app.js AUTO_DEFAULTS_STROKE + AP_DEF, recipe "auto")
+/// the window's defaults for a new stroker steamyscript (gen-styles.js AUTO_DEFAULTS_STROKE + AP_DEF, recipe "auto")
 fn stroke_defaults() -> Value {
     json!({ "sensitivity": 0.5, "density": 0.75, "depth": 1.0, "floor": 0.0, "evenness": 0.55, "freq_lo": 20.0, "freq_hi": 200.0,
         "shape": "rhythm", "toy": "stroke", "engine": "", "auto_recipe": "auto",
@@ -282,7 +282,7 @@ fn learn_compare_pro() {
         let (start, len) = (j["start_s"].as_f64().unwrap_or(0.0) * 1000.0, j["len_s"].as_f64().unwrap_or(0.0) * 1000.0);
         let human: Vec<(f64, f64)> = load_fs(pr["script"].as_str().unwrap_or("")).into_iter().filter(|x| x.0 >= start && x.0 <= start + len).map(|(t, v)| (t - start, v)).collect();
         let clip = j["clip"].as_str().unwrap_or("");
-        let env = crate::decode::envelope(clip, |_| {}).unwrap_or_else(|_| { let n = (len / 10.0) as usize + 5; Envelope { full: vec![0.0; n], low: vec![0.0; n], bands: vec![vec![0.0; n]; 7] } });
+        let env = crate::decode::envelope(clip, |_| {}).unwrap_or_else(|_| { let n = (len / 10.0) as usize + 5; Envelope { full: vec![0.0; n], low: vec![0.0; n], bands: vec![vec![0.0; n]; 7], ..Default::default() } });
         let mut pv = j["params"].clone();
         if let Some(o) = over.as_object() { for (k, x) in o { pv[k] = x.clone(); } }
         let p = params(&pv);

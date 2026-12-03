@@ -4,6 +4,112 @@
 // ADDING A VERSION: put it on top – same version number as tauri.conf.json.
 // Texts with an apostrophe (it's) go in "double quotes". build.ps1 checks this file and stops if it's broken.
 const WHATS_NEW = [
+    { v: '1.17.0', date: '2026-12-03', notify: true, items: [
+        "Make steamyscripts in steamylib asks the first time: Classic or Pro?",
+        "If you pick Pro, it sets itself up, and then your videos start by themselves.",
+        "steamygen shows Pro's download and the queue too. The open video's script appears as soon as it's made.",
+        "Your first Pro script is for a very long video? steamytoy tells you how long that takes, and to start with a short one.",
+        "Fixed: a video in the queue could fail when you opened another one in steamygen meanwhile.",
+    ] },
+    { v: '1.16.1', date: '2026-12-03', items: [
+        "Connect my toy: a big pink button in steamyvibe, also in the title bar and under Preview.",
+        "Fixed: a video you hadn't played could start by itself when the AI view was finished.",
+        "Fixed: the time shown while Pro makes a script was far too short.",
+        "Fixed: Undo of a hand-made steamyscript could bring back the funscript's points.",
+        "If your PC's Bluetooth is stuck, steamytoy says so and what to do, and doesn't keep searching.",
+    ] },
+    { v: '1.16.0', date: '2026-12-03', notify: true, items: [
+        "Who turns you on? steamygen Pro asks once: women, men or everyone. Only a body you picked makes your toy stronger.",
+        "Your toy still follows every movement, so blowjobs, handjobs and sex work as always.",
+        "You can also choose each part yourself. It's in Settings → Playback and behind the ⓘ next to Pro.",
+        "It stays on your PC and is never saved in a script.",
+        "Everyone is how it was before. After a change, make an older steamyproscript again, that takes seconds.",
+    ] },
+    { v: '1.15.1', date: '2026-12-03', notify: false, items: [
+        "Stronger bass hits for vibrators: each hit lasts long enough to really feel it, in Classic and Pro.",
+        "steamygen Pro sees far fewer hands where there are none. Feet aren't hands any more.",
+        "Make an older steamyscript again to get this. Until then it stays as it is.",
+        "Deleting a steamyproscript also takes away what the AI saw in the video. Make then really starts from the beginning.",
+        "To make it again in seconds, take away the tick when you delete it.",
+        "Fixed: after “Start over”, an old script with the same name could be taken for the new one.",
+    ] },
+    { v: '1.15.0', date: '2026-12-03', notify: true, items: [
+        "steamygen Pro follows hands now, with every finger. Where a hand does the work, the script follows the hand.",
+        "AI view shows them too: a box and fine lines on the fingers. You can switch them off in its menu.",
+        "Pro needs two small files for this (8 MB). Open the ⓘ next to Pro in steamygen and press Download.",
+        "Make an older steamyproscript again to get this. Until then it stays as it is.",
+    ] },
+    { v: '1.14.2', date: '2026-12-03', notify: false, items: [
+        "Fixed: steamygen Pro's vibrator scripts had flat blocks between the waves. Now they follow the bodies' movement there too.",
+        "Make an older steamyproscript again, or change anything in steamygen, to get this.",
+    ] },
+    { v: '1.14.1', date: '2026-12-03', notify: false, items: [
+        "Fixed: with Loop on, the sound of a short clip was gone from the second round on.",
+    ] },
+    { v: '1.14.0', date: '2026-12-03', notify: false, items: [
+        "Loops are really seamless now: with Loop on, a short clip goes round without a stop in the picture or the sound.",
+        "New scripts for loops go round too: the last move runs into the first. Make or change an older one to get this.",
+        "A–B loops jump back on the exact frame.",
+    ] },
+    { v: '1.13.0', date: '2026-12-03', notify: false, items: [
+        "steamygen Pro follows a tempo change: where a scene gets faster, the script does too, and fast parts are stronger on a vibrator.",
+        "Make or change an older steamyproscript to get this. Until then it stays as it is.",
+        "The AI's line above the script comes and goes with AI view. Its dots have the colours of the boxes; a ring marks a reveal.",
+    ] },
+    { v: '1.12.0', date: '2026-12-03', notify: false, items: [
+        "See which steamytoy version made a steamyscript: in steamygen under its name, and in steamylib when you point at the script mark.",
+        "New filter in steamylib: steamyscript made with. It finds the ones made with an older steamytoy, so you can make them again.",
+    ] },
+    { v: '1.11.0', date: '2026-12-03', notify: true, items: [
+        "steamyhelper has a new place: Helper, on the right of the player bar next to Sound. A click or M switches it on and off.",
+        "Its popup is new too (the arrow next to it): one line per helper, and you only open the settings you need.",
+        "Circle, Glow, Dot and the beat bar each have their own size and strength. Circle, Glow and Dot have their own colours too.",
+        "The soft start only comes when a video starts, not after every pause. It takes 1 second now. 0 switches it off.",
+    ] },
+    { v: '1.10.1', date: '2026-12-03', notify: false, items: [
+        "Fixed: Pro took a PMV's first cut for a reveal and covered the beat at the beginning. Make the script again to get the better one.",
+        "Where the music leads, a reveal keeps the beat: the hits get stronger up to it.",
+    ] },
+    { v: '1.10.0', date: '2026-12-03', notify: true, items: [
+        "steamygen Pro: reveals build up now. The toy starts low while it's still covered, pauses for a moment and hits on the exact frame.",
+        "A dressed – cut – undressed edit counts as a reveal too. Other cuts still don't.",
+        "Scripts you already have stay as they are. Make them again in Pro to get this.",
+    ] },
+    { v: '1.9.0', date: '2026-12-03', notify: true, items: [
+        "The toy and steamyvibe are one tab now. The toy is on top, the rest is behind Toys & connection.",
+        "steamyvibe works without a toy: pick Vibrator or Stroker and press Preview.",
+        "Safer: a toy that connects never starts by itself. Press Start when you're ready.",
+        "steamygen Pro: the video waits until the AI view is done. A click starts it at once.",
+        "The AI view can show faces, feet, bellies and covered parts too. Switch them on in the menu next to AI view.",
+        "Pro scripts from the steamyscript queue follow the movement better. Make old ones again to get that.",
+    ] },
+    { v: '1.8.0', date: '2026-12-03', notify: true, items: [
+        "Funscripts for strokers can get a version for vibrators: steamygen's Video card, Save a version for vibrators.",
+        "steamyedit: Half tempo, Double and Even out for a picked part, and To steamyvibe plays the part in a loop without a video.",
+        "Problem report: Settings, About. Your version, PC and toy as text for someone who helps you. You read it first, nothing is sent.",
+        "steamygen Pro: the AI view is ready as soon as the script is made.",
+        "Fixed: scripts made for vibrators went quiet when the strength stayed the same for more than 3 seconds.",
+        "Fixed: censored mode's boxes stay when you leave its menu.",
+    ] },
+    { v: '1.7.0', date: '2026-12-03', notify: true, items: [
+        "steamygen: pick who the script is for, Vibrator or Stroker, right under Classic and Pro. You can make and look at both, also without a toy.",
+        "Safety: a stroker doesn't move with a script made for vibrators any more, because it can be far too fast. steamytoy offers to make one for strokers.",
+    ] },
+    { v: '1.6.0', date: '2026-12-03', notify: true, items: [
+        "Soft start: after Play the toy fades in over 3 seconds. The clock in the player bar sets how long, or switches it off.",
+        "A timer for videos, behind the same clock: after the time you set, the toy fades out and the video pauses.",
+        "The bar under the video shows clearly where you are. Drag it to jump, and rest the mouse on it to see the time.",
+        "Going back to steamylib pauses the video and the toy.",
+        "A copy button next to the video's name, and the steamyscript queue opens by itself when you drag a video onto its button.",
+        "steamygen Pro: the AI view looks first, then the video starts, so the boxes don't jump at the beginning.",
+    ] },
+    { v: '1.5.10', date: '2026-12-02', notify: false, items: [
+        "steamygen Pro: the AI view's boxes follow every frame now instead of jumping 4 times a second. It looks at the video once, and the switch shows how far it is.",
+    ] },
+    { v: '1.5.9', date: '2026-12-02', notify: false, items: [
+        "Fixed: steamygen Pro looks at every frame now, so it finds all the cuts on slower screens too. Make a steamyproscript again to get the better one.",
+        "Fixed: a steamyproscript could end before its video did.",
+    ] },
     { v: '1.5.8', date: '2026-12-02', notify: false, items: [
         "Fixed: new scripts and copies only go into the library their video is in.",
     ] },

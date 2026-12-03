@@ -10,7 +10,7 @@ use crate::autoscript::{encode, decode, AutoParams, Envelope, BANDS};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-/// Exactly what app.js decodeEnvelope does: 8 kHz mono, 10 ms frames, two RBJ band-pass stages per band.
+/// Exactly what gen.js decodeEnvelope does: 8 kHz mono, 10 ms frames, two RBJ band-pass stages per band.
 fn envelope_from_pcm(x: &[f32], rate: f64) -> Envelope {
     struct St { b0: f64, b2: f64, a1: f64, a2: f64, x1: f64, x2: f64, y1: f64, y2: f64 }
     let stage = |lo: f64, hi: f64| {
@@ -38,7 +38,7 @@ fn envelope_from_pcm(x: &[f32], rate: f64) -> Envelope {
             af = 0.0; al = 0.0; k = 0;
         }
     }
-    Envelope { full, low, bands }
+    Envelope { full, low, bands, ..Default::default() }
 }
 
 fn pcm(ffmpeg: &str, video: &Path) -> Option<Vec<f32>> {

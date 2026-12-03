@@ -5,15 +5,17 @@
 
 use crate::autoscript::AutoParams;
 
-const PARTS: [(&str, f64); 5] = [("vagina", 1.0), ("penis", 1.0), ("anus", 0.9), ("ass", 0.75), ("breasts", 0.65)];
+use crate::taste::{weight, PARTS};
 
-fn tokens(p: &AutoParams, s: usize) -> Vec<&str> { p.ai_seen.get(s).map(|x| x.split('+').filter(|q| !q.is_empty()).collect()).unwrap_or_default() }
+fn tokens(seen: &[String], s: usize) -> Vec<&str> { seen.get(s).map(|x| x.split('+').filter(|q| !q.is_empty()).collect()).unwrap_or_default() }
 
 /// how strong a second may be: nothing uncovered 0.6 · lingerie 0.75 · topless / nude (JoyCaption) 0.9 · a part
-/// 0.8 + 0.2 × its weight (breasts 0.93 … vagina 1.0)
+/// 0.8 + 0.2 × its weight (breasts 0.93 … vagina 1.0) · a sex act with someone who doesn't turn you on 0.9 (1.16.0, taste.rs)
 fn level_of(t: &[&str]) -> f64 {
-    let w = t.iter().filter_map(|q| PARTS.iter().find(|x| x.0 == *q).map(|x| x.1)).fold(0.0, f64::max);
-    if w > 0.0 { return 0.8 + 0.2 * w; }
+    let w = t.iter().map(|q| weight(q)).fold(0.0, f64::max);
+    let act = t.contains(&crate::taste::ACT);
+    if w > 0.0 { return (0.8 + 0.2 * w).max(if act { 0.9 } else { 0.0 }); }
+    if act { return 0.9; }
     if t.iter().any(|q| *q == "~nude" || *q == "~topless") { return 0.9; }
     if t.contains(&"~lingerie") { return 0.75; }
     0.6
@@ -48,6 +50,10 @@ pub fn body_turns(th: &[f64]) -> Vec<(f64, f64)> {
 pub fn shape(pts: &mut Vec<(f64, f64)>, p: &AutoParams) -> Option<String> {
     let secs = p.ai_seen.len();
     if secs < 3 || p.engine == "grind" || p.engine == "gen" { return None; }
+    // (1.16.0) only what turns you on makes it stronger
+    let eyes = crate::taste::View::of(p);
+    let seen: Vec<String> = p.ai_seen.iter().enumerate().map(|(i, s)| eyes.see(s, i as f64 * 1000.0, i as f64 * 1000.0 + 1000.0).into_owned()).collect();
+    let ai_clips: Vec<(f64, f64, String)> = p.ai_clips.iter().map(|c| (c.0, c.1, eyes.see(&c.2, c.0, c.1).into_owned())).collect();
     let stroke = p.toy == "stroke";
     let dur_ms = secs as f64 * 1000.0;
     // the clips: from cut to cut (no cuts found: 4 s pieces)
@@ -57,36 +63,49 @@ pub fn shape(pts: &mut Vec<(f64, f64)>, p: &AutoParams) -> Option<String> {
     bounds.push(dur_ms + 1.0);
     bounds.sort_by(|a, b| a.total_cmp(b)); bounds.dedup_by(|a, b| (*a - *b).abs() < 200.0);
     let secs_in = |a: f64, b: f64| ((a / 1000.0).floor() as usize)..(((b / 1000.0).ceil() as usize).min(secs).max((a / 1000.0).floor() as usize + 1));
-    let act_of = |s: usize| tokens(p, s).iter().find_map(|q| q.strip_prefix('#')).unwrap_or("").to_string();
+    let act_of = |s: usize| tokens(&seen, s).iter().find_map(|q| q.strip_prefix('#')).unwrap_or("").to_string();
     // per clip: its level (the most shown second in it), its scene
-    struct Clip { a: f64, b: f64, lv: f64, act: String }
-    let clips: Vec<Clip> = bounds.windows(2).map(|w| {
+    struct Clip { a: f64, b: f64, lv: f64, act: String, /// it couldn't tell what's in there
+        blind: bool }
+    let mut clips: Vec<Clip> = bounds.windows(2).map(|w| {
         // what the AI saw in exactly this clip (its parts, its own JoyCaption look) – per second a dressed clip next to
         // a nude one in the same second took the nude strength
         // (every AI clip that overlaps it by 0.1 s+ – the same cuts line up exactly; without cuts the pieces are 4 s and
         // the AI's clip is the whole shot)
-        let own: Vec<&str> = p.ai_clips.iter().filter(|(a, b, _)| b.min(w[1]) - a.max(w[0]) >= 100.0)
+        let own: Vec<&str> = ai_clips.iter().filter(|(a, b, _)| b.min(w[1]) - a.max(w[0]) >= 100.0)
             .flat_map(|(_, _, t)| t.split('+').filter(|q| !q.is_empty())).collect();
-        if !p.ai_clips.is_empty() {
+        if !ai_clips.is_empty() {
             let act = own.iter().find_map(|q| q.strip_prefix('#')).unwrap_or("").to_string();
-            return Clip { a: w[0], b: w[1], lv: level_of(&own).max(0.6), act };
+            return Clip { a: w[0], b: w[1], lv: level_of(&own).max(0.6), act, blind: own.is_empty() };
         }
         let r = secs_in(w[0], w[1]);
-        let lv = r.clone().map(|s| level_of(&tokens(p, s))).fold(0.0, f64::max).max(0.6);
+        let lv = r.clone().map(|s| level_of(&tokens(&seen, s))).fold(0.0, f64::max).max(0.6);
         let mut acts: Vec<String> = r.map(act_of).filter(|a| !a.is_empty()).collect();
         acts.sort(); acts.dedup();
-        Clip { a: w[0], b: w[1], lv, act: acts.into_iter().next().unwrap_or_default() }
+        Clip { a: w[0], b: w[1], lv, act: acts.into_iter().next().unwrap_or_default(), blind: false }
     }).collect();
+    // (1.15.1) short clips it couldn't tell anything about (up to three in a row), between two it could: as strong as the weaker of
+    // them, or a hit in the middle of a drop was suddenly a weak one
+    let unsure = |c: &Clip| c.blind && c.b - c.a <= 1200.0;
+    let mut i = 1;
+    while i < clips.len() {
+        let e = (i..clips.len()).find(|&k| !unsure(&clips[k])).unwrap_or(clips.len());
+        if e > i && e - i <= 3 && e < clips.len() && !clips[e].blind && !clips[i - 1].blind {
+            let lv = clips[i - 1].lv.min(clips[e].lv);
+            for c in clips[i..e].iter_mut() { c.lv = c.lv.max(lv); }
+        }
+        i = e.max(i) + 1;
+    }
     let clip_at = |t: f64| clips.iter().find(|c| t >= c.a && t < c.b);
     // the reveals: a part shown for the first time (or after 8 s), the more explicit one wins within 3 s
-    let shown = |s: usize, pt: &str| tokens(p, s).contains(&pt);
+    let shown = |s: usize, pt: &str| tokens(&seen, s).contains(&pt);
     let mut reveals: Vec<(usize, &str)> = vec![];   // (second, part) – the exact moment comes from ai_onset
-    for s in 0..secs {
+    for s in 0..if p.ai_reveals.as_ref().is_some_and(|r| r.is_empty()) { 0 } else { secs } {   // (1.10.0: else `reveal::shape` does it)
         let best = PARTS.iter().filter(|x| x.1 >= 0.65 && shown(s, x.0) && !(s.saturating_sub(8)..s).any(|k| shown(k, x.0))).max_by(|a, b| a.1.total_cmp(&b.1));
         let Some(&(pt, w)) = best else { continue };
         if crate::autoscript::at_a_cut(p, s as f64 * 1000.0 + crate::autoscript::onset_ms(p, s, pt)) { continue; }   // a cut, not a reveal
         match reveals.last_mut() {
-            Some(last) if s < last.0 + 3 => { if w > PARTS.iter().find(|x| x.0 == last.1).map(|x| x.1).unwrap_or(0.0) { last.1 = pt; } }
+            Some(last) if s < last.0 + 3 => { if w > weight(last.1) { last.1 = pt; } }
             _ => reveals.push((s, pt)),
         }
     }
@@ -190,6 +209,23 @@ mod tests {
             if peaks.iter().any(|&p| (p - t).abs() <= 120.0) { hit += 1; }
         }
         assert!(hit >= 6, "pulses on the thrusts: {hit} – {peaks:?}");
+    }
+    #[test]
+    fn a_short_clip_it_couldnt_tell_keeps_the_rhythm() {
+        let run = |mid: &str, len: f64| {
+            let mut pts: Vec<(f64, f64)> = (0..40).map(|k| (k as f64 * 125.0, 100.0)).collect();
+            let c = vec![(0.0, 2000.0, "penis+~nude".to_string()), (2000.0, 2000.0 + len, mid.to_string()), (2000.0 + len, 5000.0, "penis+~nude".to_string())];
+            let p = AutoParams { ai_seen: vec!["penis+~nude".into(); 5], ai_clips: c, cuts: vec![2000.0, 2000.0 + len], ..Default::default() };
+            shape(&mut pts, &p).unwrap(); (pts[8].1, pts[17].1)
+        };
+        let (a, b) = run("", 500.0); assert_eq!(a, b);
+        let (a, b) = run("~lingerie", 500.0); assert!(b < a, "dressed is dressed: {a} {b}");
+        let (a, b) = run("", 2000.0); assert!(b < a, "a long one: {a} {b}");
+        // two in a row
+        let mut pts: Vec<(f64, f64)> = (0..40).map(|k| (k as f64 * 125.0, 100.0)).collect();
+        let c = vec![(0.0, 2000.0, "penis+~nude".to_string()), (2000.0, 2500.0, String::new()), (2500.0, 3000.0, String::new()), (3000.0, 5000.0, "penis+~nude".to_string())];
+        shape(&mut pts, &AutoParams { ai_seen: vec!["penis+~nude".into(); 5], ai_clips: c, cuts: vec![2000.0, 2500.0, 3000.0], ..Default::default() }).unwrap();
+        assert!(pts[17].1 == pts[8].1 && pts[22].1 == pts[8].1);
     }
     #[test]
     fn two_clips_in_one_second_keep_their_own_strength() {

@@ -901,7 +901,7 @@ fn looped(env: &Envelope) -> Option<(Envelope, usize, usize)> {
     let tile = |v: &[f32]| -> Vec<f32> { (0..copies * n).map(|i| v[i % n]).collect() };
     let low = if env.low.len() >= n { tile(&env.low[..n]) } else { vec![] };
     let bands = env.bands.iter().map(|b| tile(&b[..n])).collect();
-    Some((Envelope { full: tile(&env.full[..n]), low, bands }, copies / 2, n))
+    Some((Envelope { full: tile(&env.full[..n]), low, bands, ..Default::default() }, copies / 2, n))
 }
 /// steamytoy Pro: a loop played several times in a row – Beat This!'s beats in every copy
 fn tile_beats(p: &AutoParams, copies: usize, n: usize) -> AutoParams {
@@ -935,7 +935,7 @@ fn beat_grid_one(env: &Envelope, p: &AutoParams) -> Option<(Vec<f64>, Vec<(Strin
     Some((beats, secs))
 }
 
-/// The recipes (the same as AP_RECIPES in app.js): a whole feel as a set of the finer settings.
+/// The recipes (the same as AP_RECIPES in gen-styles.js): a whole feel as a set of the finer settings.
 pub fn apply_recipe(q: &mut AutoParams, id: &str) {
     let d = AutoParams::default();
     q.mix_groove = d.mix_groove; q.mix_build = d.mix_build; q.mix_drop = d.mix_drop; q.mix_break = d.mix_break;
@@ -987,6 +987,24 @@ pub fn generate(env: &Envelope, p: &AutoParams) -> Option<(Vec<(f64, f64)>, Rhyt
         ..info
     };
     Some((out, info))
+}
+
+/// Every hit of this beat that's followed by nothing: full for 42 % of the time to the next one (210 ms at most), then off at once
+fn longer_hits(pts: &mut [(f64, f64)], start: usize, nxt: f64, bottom: f64) {
+    let mut i = start;
+    while i < pts.len() {
+        if pts[i].1 <= bottom + 1.0 { i += 1; continue; }
+        let mut e = i; while e + 1 < pts.len() && pts[e + 1].1 > bottom + 1.0 { e += 1; }
+        let z = (e + 1..pts.len()).find(|&j| pts[j].1 > bottom + 1.0).unwrap_or(pts.len());   // the next hit of this beat
+        let next = pts.get(z).map(|x| x.0).unwrap_or(nxt);
+        let want = pts[i].0 + (0.42 * (next - pts[i].0)).min(210.0);
+        if e > i && e + 1 < z && pts[e].0 < want && next - want > 60.0 {
+            pts[e].0 = want;
+            for x in pts[e + 1..z].iter_mut() { x.0 = x.0.max(want + 40.0).min(next - 5.0); }
+            pts[e + 1].0 = want + 40.0;
+        }
+        i = z.max(i + 1);
+    }
 }
 
 fn generate_one(env: &Envelope, p: &AutoParams) -> Option<(Vec<(f64, f64)>, RhythmInfo)> {
@@ -1193,8 +1211,10 @@ fn generate_one(env: &Envelope, p: &AutoParams) -> Option<(Vec<(f64, f64)>, Rhyt
                     let hits = grid_hits(if fine { 4.0 } else { 2.0 });
                     let first = first_of_drop(k);
                     if hits.is_empty() {
-                        pts.push((t, scale(55.0 * power)));
-                        pts.push((t + 60.0, scale(55.0 * power)));
+                        // (1.15.1: a bass that never lets go has no clear start on some beats – it's as loud there, so it hits as well)
+                        let pk = if phr && a.bass[f] > a.top - 6.0 { 84.0 } else { 55.0 } * power;
+                        pts.push((t, scale(pk)));
+                        pts.push((t + 60.0, scale(pk)));
                         pts.push((t + 160.0, scale(24.0)));
                     }
                     for (j, &h) in hits.iter().enumerate() {
@@ -1261,7 +1281,7 @@ fn generate_one(env: &Envelope, p: &AutoParams) -> Option<(Vec<(f64, f64)>, Rhyt
                 }
                 "groove" => {
                     // the beat goes on, not as hard as a drop: medium hits, a small pulse on the half beat
-                    let peak = 48.0 + 22.0 * a.drive[f] * accent(b).max(0.5);
+                    let peak = if p.contrast { 54.0 + 26.0 * a.drive[f] * accent(b).max(0.6) } else { 48.0 + 22.0 * a.drive[f] * accent(b).max(0.5) };
                     pts.push((t, scale(peak)));
                     pts.push((t + 70.0, scale(peak)));
                     pts.push((t + 170.0, scale(16.0)));
@@ -1390,6 +1410,9 @@ fn generate_one(env: &Envelope, p: &AutoParams) -> Option<(Vec<(f64, f64)>, Rhyt
             if pk > bottom + 20.0 {
                 let cut = bottom + 0.7 * (pk - bottom);   // (the off-beat pulse goes too – it left gaps too short to feel)
                 for x in pts[start..].iter_mut() { if x.1 < cut || x.1 < bottom + 10.0 { x.1 = bottom; } }
+                // (1.15.1, user: "the bass punches need to be stronger") a motor needs a moment to get going: 70 ms of full power and
+                // then nothing was felt as a tap. Where the pulse between two hits is gone, the hit lasts.
+                if sec != "build-up" { longer_hits(&mut pts, start, nxt, bottom); }
             }
         }
         // hit shape (vibrator): swell into the beat, and how long a hit rings out
@@ -1557,7 +1580,7 @@ mod tests {
             k += 1.0;
         }
         let full: Vec<f32> = (0..n).map(|i| bands.iter().map(|b| b[i]).sum()).collect();
-        (Envelope { full, low: vec![], bands }, period, drop_start)
+        (Envelope { full, low: vec![], bands, ..Default::default() }, period, drop_start)
     }
 
     fn params(toy: &str) -> AutoParams {
@@ -1678,7 +1701,7 @@ mod tests {
         let mut t = cut + 13.0;
         while t < n as f64 { hit(t, 0.05, 0.0); hit(t + p2 / 2.0, 0.0, 0.012); t += p2; }
         let full: Vec<f32> = (0..n).map(|i| bands.iter().map(|b| b[i]).sum()).collect();
-        (Envelope { full, low: vec![], bands }, p1, p2, cut)
+        (Envelope { full, low: vec![], bands, ..Default::default() }, p1, p2, cut)
     }
 
     #[test]
@@ -1714,7 +1737,7 @@ mod tests {
             t += p;
         }
         let full: Vec<f32> = (0..n).map(|i| bands.iter().map(|b| b[i]).sum()).collect();
-        let env = Envelope { full, low: vec![], bands };
+        let env = Envelope { full, low: vec![], bands, ..Default::default() };
         let (info, a) = analyse(&env, &params("vibrate")).unwrap();
         assert!(info.confident && (info.bpm - 124.0).abs() < 1.0, "{info:?}");
         let on_kick = a.beats.iter().filter(|&&b| { let x = (b - 11.0) / p; (x - x.round()).abs() * p <= 3.0 }).count();
@@ -1748,7 +1771,7 @@ mod tests {
             for b in bands.iter_mut() { b[i] = 1e-4 * (0.5 + r); }
         }
         let full: Vec<f32> = (0..n).map(|i| bands.iter().map(|b| b[i]).sum()).collect();
-        let env = Envelope { full, low: vec![], bands };
+        let env = Envelope { full, low: vec![], bands, ..Default::default() };
         let (pts, info) = generate(&env, &params("vibrate")).unwrap();
         assert!(!info.confident && pts.is_empty(), "{info:?}");
     }
@@ -1838,7 +1861,7 @@ mod loop_tests {
         let mut t = 3.0;
         while t < n as f64 { let i = t.round() as usize; for d in 0..10 { if i + d < n { let k = 0.08 * (-(d as f32) / 3.0).exp(); bands[0][i + d] += k; bands[1][i + d] += k * 0.7; } } t += per; }
         let full: Vec<f32> = (0..n).map(|i| bands.iter().map(|b| b[i]).sum()).collect();
-        let env = Envelope { full, low: vec![], bands };
+        let env = Envelope { full, low: vec![], bands, ..Default::default() };
         let p = AutoParams { shape: "rhythm".into(), toy: "vibrate".into(), freq_lo: 20.0, freq_hi: 200.0, depth: 1.0, ..Default::default() };
         let (pts, info) = super::generate(&env, &p).expect("a script");
         assert!(info.confident, "the beat of a short loop is found: {info:?}");

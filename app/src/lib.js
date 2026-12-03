@@ -378,7 +378,7 @@ function libTarget(x, y, what) {
 function libSay1(what, t) {   // the words at the mouse
     const n = what.dir ? (czHas('folders') ? 'a folder' : what.dir.name) : what.rows ? (what.rows.length === 1 ? czName(what.rows[0].name) : `${what.rows.length} videos`) : what.paths.length === 1 ? czName(lastPart(what.paths[0])) : `${what.paths.length} files`;
     if (t?.kind === 'dir') return `${what.paths && driveOf(what.paths[0]) !== driveOf(t.node.path) ? 'Copy' : 'Move'} to ${czHas('folders') ? 'this folder' : t.node.name}`;
-    if (t?.kind === 'lq') return `${n} → make steamyscripts`;
+    if (t?.kind === 'lq') return `${n} – let go: into the queue`;
     if (t?.kind === 'k4') return `${n} → steamy4k`;
     if (t?.kind === 'fun') return `▶ ${n}`;
     if (t?.kind === 'tree') return 'Add to steamylib';
@@ -392,6 +392,8 @@ function libHover(x, y, what) {
     if (key !== libOver?.key) {
         clearTimeout(libSpring);
         if (t?.node?.children.length && treeClosed.has(t.node.key)) libSpring = setTimeout(() => { treeToggle(t.node.key, true); libHover(x, y, what); }, 700);
+        // 1.6.0 – the queue opens the same way (user: "how do i drag clips into a queue quickly?")
+        else if (t?.kind === 'lq' && !lqOpen()) libSpring = setTimeout(() => { if (!libOver) return; lqToggle(true, false); libHover(x, y, what); }, 450);
     }
     const list = $('#lib-tree .lt-list');
     if (list && libTreeOn) { const r = list.getBoundingClientRect(); if (x < r.right && x > r.left) { if (y < r.top + 26) list.scrollTop -= 9; else if (y > r.bottom - 26) list.scrollTop += 9; } }

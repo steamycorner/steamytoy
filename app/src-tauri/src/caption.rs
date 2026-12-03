@@ -49,6 +49,8 @@ impl Server {
         let png = png_bytes(rgb, w, h)?;
         use base64::Engine as _;
         let b64 = base64::engine::general_purpose::STANDARD.encode(png);
+        // (1.6.0: always the same start number – before, the same picture was "nude" one time and "topless" the next, and the
+        // same video got another script)
         let body = serde_json::json!({
             "messages": [
                 { "role": "system", "content": "You are a helpful image captioner." },
@@ -57,7 +59,7 @@ impl Server {
                     { "type": "text", "text": "Write a list of Booru-like tags for this image." }
                 ] }
             ],
-            "temperature": 0.4, "max_tokens": 160, "stream": false
+            "temperature": 0.4, "seed": 34, "max_tokens": 160, "stream": false
         });
         let v = post("/v1/chat/completions", &body.to_string()).ok_or("JoyCaption didn't answer")?;
         let j: serde_json::Value = serde_json::from_str(&v).map_err(|e| e.to_string())?;

@@ -39,6 +39,8 @@ pub fn env() -> Result<&'static ort::environment::Environment, String> {
 
 /// the plain names the window shows (the uncovered parts)
 pub const LABEL_NAMES: [&str; 5] = ["vagina", "penis", "ass", "anus", "breasts"];
+/// (1.16.0) a man's bare chest: kept in the looks, only counts when it was chosen (taste.rs)
+pub const CHEST: &str = "chest";
 
 /// NudeNet's raw output ([4 + 18, anchors]) → its nudity (0 … 1) and the best score of each uncovered part (≥ 0.3)
 pub fn best_parts(out: &[f32], anchors: usize) -> (f32, Vec<(&'static str, f32)>) {
@@ -48,7 +50,7 @@ pub fn best_parts(out: &[f32], anchors: usize) -> (f32, Vec<(&'static str, f32)>
     for (c, label) in LABELS.iter().enumerate() {
         let sc = out[(4 + c) * anchors..(5 + c) * anchors].iter().cloned().fold(0f32, f32::max);
         best = best.max(weight(c) * sc);
-        if let Some(p) = plain(label) { if sc >= 0.3 { parts.push((p, sc)); } }
+        if let Some(p) = plain(label).or((*label == "MALE_BREAST_EXPOSED").then_some(CHEST)) { if sc >= 0.3 { parts.push((p, sc)); } }
     }
     (best.clamp(0.0, 1.0), parts)
 }
@@ -98,7 +100,9 @@ pub fn detect(rgb: &[u8]) -> Result<(f32, Vec<Found>), String> {
     }
     let input = Tensor::from_array(([1usize, 3, SIZE, SIZE], data.into_boxed_slice())).map_err(|e| e.to_string())?;
     let mut s = session()?.lock();
+    let t = std::time::Instant::now();
     let outputs = s.run(ort::inputs!["images" => input]).map_err(|e| e.to_string())?;
+    crate::watch::spent("small NudeNet (processor)", t);
     let (shape, out) = outputs[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
     // [1, 4 + 18, anchors]: per class the best score over every anchor
     let anchors = *shape.last().unwrap_or(&0) as usize;

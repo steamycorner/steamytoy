@@ -35,7 +35,7 @@ fn main() {
         }
     }
     let secs = full.len() as f64 / 100.0;
-    let env = Envelope { full, low, bands };
+    let env = Envelope { full, low, bands, ..Default::default() };
     println!("audio {secs:.0} s");
     let r = |lo: f64, hi: f64| AutoParams { freq_lo: lo, freq_hi: hi, ..Default::default() };
     for (label, p) in [("bass", r(30.0, 150.0)), ("voice", r(300.0, 3000.0)), ("all", r(20.0, 4000.0))] {

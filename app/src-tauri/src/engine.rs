@@ -135,7 +135,17 @@ pub fn time_text(sec: f64) -> String {
 pub fn meta_of(v: &serde_json::Value) -> serde_json::Value {
     let m = &v["metadata"];
     let mut out = serde_json::Map::new();
-    if !m.is_object() || !m["steamytoy_auto"].is_null() { return serde_json::Value::Object(out); }
+    if !m.is_object() { return serde_json::Value::Object(out); }
+    // 1.12.0 – a steamyscript: the steamytoy version that made it ("old": before 1.3.26, they had no card), when, and the
+    // version it was first made with when it was changed later
+    if !m["steamytoy_auto"].is_null() {
+        let c = &m["steamytoy_id"];
+        let ver = |x: &serde_json::Value| x.as_str().and_then(|s| s.strip_prefix("steamytoy ")).map(|s| s.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-').take(20).collect::<String>()).filter(|s| !s.is_empty());
+        out.insert("ver".into(), ver(&c["by"]).unwrap_or_else(|| "old".into()).into());
+        if let Some(d) = c["made"].as_str().and_then(|s| s.get(..10)) { out.insert("made".into(), d.into()); }
+        if let Some(f) = ver(&c["first"]["by"]) { out.insert("first".into(), f.into()); }
+        return serde_json::Value::Object(out);
+    }
     for k in ["title", "creator", "description", "license", "script_url"] {
         if let Some(s) = m[k].as_str().map(str::trim).filter(|s| !s.is_empty()) { out.insert(k.into(), s.chars().take(400).collect::<String>().into()); }
     }
@@ -318,6 +328,16 @@ struct Player {
     smoothed: f64,
     /// "close call": the toy calms down for a while, then comes back in
     calm: Option<Calm>,
+    /// 1.6.0, soft start: the same way back in, from almost nothing, after Play
+    soft: Option<Calm>,
+    /// not played yet (a new video always starts softly)
+    fresh: bool,
+    /// the soft start's length at the last Play: changed since = the next Play is soft, so it can be tried (1.11.0)
+    soft_len: f64,
+    /// steamyedit: every bit plays at its real strength – no soft start, no timer
+    edit: bool,
+    /// 1.7.0: this steamyscript was made for vibrators – a stroker doesn't move with it (far too fast for one)
+    vib_only: bool,
     /// "The speed": this script's top speed (units/s) – with speed_fit it's full strength
     speed_ref: f64,
     /// the script's own lowest … highest point (5th … 95th percentile) – "Use the full range" stretches it
@@ -346,6 +366,47 @@ impl Calm {
             None
         }
     }
+}
+
+/// 1.6.0 – how much of what the script wants gets through: the close call and the soft start together (1 = all of it)
+fn eased(calm: &mut Option<Calm>, soft: &mut Option<Calm>, floor: f64) -> f64 {
+    let mut f = 1.0;
+    for c in [calm, soft] {
+        match c.map(|x| x.factor(floor)) { Some(Some(x)) => f *= x, Some(None) => *c = None, None => {} }
+    }
+    f
+}
+
+/// the soft start is for a video that starts, not for going on after a pause (1.10.2, user: "starts after every pause, which is
+/// very confusing"; 2 s before) – only after a break this long, or with Play at the video's beginning, it comes again
+const SOFT_AFTER: Duration = Duration::from_secs(600);
+
+/// 1.6.0 – the timer for videos: counts only while a script plays, over all videos. It starts again when it ran out, when
+/// another time is set, and when nothing has played for ten minutes.
+#[derive(Default)]
+struct PlayTimer {
+    limit: u32,
+    used: f64,
+    last: Option<Instant>,
+    since: Option<Instant>,
+}
+/// the toy fades out over the last seconds
+const TIMER_FADE: f64 = 5.0;
+impl PlayTimer {
+    /// every round: the seconds left (None = no timer)
+    fn run(&mut self, limit: u32, playing: bool, now: Instant) -> Option<f64> {
+        if limit != self.limit { self.limit = limit; self.used = 0.0; }
+        if playing {
+            if let Some(l) = self.last { self.used += now.duration_since(l).as_secs_f64().min(1.0); }
+            else if self.since.is_some_and(|s| now.duration_since(s) > Duration::from_secs(600)) { self.used = 0.0; }
+            self.last = Some(now);
+            self.since = Some(now);
+        } else {
+            self.last = None;
+        }
+        self.left()
+    }
+    fn left(&self) -> Option<f64> { (self.limit > 0).then(|| self.limit as f64 * 60.0 - self.used) }
 }
 
 #[derive(Default)]
@@ -395,6 +456,8 @@ pub struct Engine {
     calib: Mutex<Option<Calib>>,
     /// steamyedit records live: the toy follows the mouse, not the script (until this moment)
     live_until: Mutex<Option<Instant>>,
+    /// 1.6.0: the timer for videos, and when a script last played (a short stop isn't a new start)
+    timer: Mutex<PlayTimer>,
     /// audio-reactive mode (listens to the PC or the microphone)
     pub audio: Arc<crate::audio::Audio>,
     /// 1.4.14: when the window last said something (a player's position or "I'm here"), and when it was last asked
@@ -404,6 +467,8 @@ pub struct Engine {
     last_tick: Mutex<Option<Instant>>,
     /// watchdog: tick counter + what the loop is doing right now
     ticks: std::sync::atomic::AtomicU64,
+    /// no toy at the last tick – a preview may run then (1.9.0)
+    no_toy: std::sync::atomic::AtomicBool,
     phase: std::sync::atomic::AtomicU8,
     /// 1.3.6: the sync & speed test's "faster sending" switch – 0 = as saved for the toy, 1 = on, 2 = off
     fast_test: std::sync::atomic::AtomicU8,
@@ -453,10 +518,12 @@ impl Engine {
             esc_at: Mutex::new(None),
             calib: Mutex::new(None),
             live_until: Mutex::new(None),
+            timer: Mutex::new(PlayTimer::default()),
             alive: Mutex::new(Instant::now()),
             asked: Mutex::new(Instant::now()),
             last_tick: Mutex::new(None),
             ticks: std::sync::atomic::AtomicU64::new(0),
+            no_toy: std::sync::atomic::AtomicBool::new(true),
             phase: std::sync::atomic::AtomicU8::new(0),
             fast_test: std::sync::atomic::AtomicU8::new(0),
         })
@@ -732,7 +799,7 @@ impl Engine {
 
     // ------------------------------------------------------------ player
 
-    pub fn player_load(&self, script: Funscript, params: VideoSettings) {
+    pub fn player_load(&self, script: Funscript, params: VideoSettings, vib_only: bool) {
         let shaped = stroke_script(&script, &params);
         let speed_ref = top_speed(&script);
         let range = pos_range(&script);
@@ -754,6 +821,11 @@ impl Engine {
             last_seg: None,
             smoothed: 0.0,
             calm: None,
+            soft: None,
+            fresh: true,
+            soft_len: 0.0,
+            edit: false,
+            vib_only,
         });
     }
 
@@ -779,9 +851,27 @@ impl Engine {
         left
     }
 
+    /// The timer for videos: this many minutes more (0 = the whole time again). Returns the seconds left.
+    pub fn player_timer_more(&self, min: f64) -> Option<f64> {
+        let mut t = self.timer.lock();
+        t.used = if min > 0.0 { t.used - min.min(60.0) * 60.0 } else { 0.0 };
+        t.left()
+    }
+
+    /// 1.6.0: the time you set is up – the toy has faded out already; the video is paused (event "stopped") and stays so.
+    fn timer_up(&self) {
+        if let Some(p) = self.player.lock().as_mut() { p.halted = true; }
+        self.timer.lock().used = 0.0;
+        self.toys.log("info", "The timer is up – the toy was stopped");
+        let _ = self.app.emit("timer-up", ());
+        self.stop_all();
+    }
+
     /// New script for the open video (steamyscript tuning) – playback position and state stay.
-    pub fn player_set_script(&self, script: Funscript) {
+    /// `vib_only`: made for vibrators (None = the same script, changed).
+    pub fn player_set_script(&self, script: Funscript, vib_only: Option<bool>) {
         if let Some(p) = self.player.lock().as_mut() {
+            if let Some(v) = vib_only { p.vib_only = v; }
             p.shaped = stroke_script(&script, &p.params);
             p.speed_ref = top_speed(&script);
             p.range = pos_range(&script);
@@ -820,18 +910,22 @@ impl Engine {
         }
     }
 
-    pub fn player_sync(&self, playing: bool, media_ms: f64, rate: f64, loop_ms: f64) {
+    /// Returns the seconds the timer has left (None = no timer).
+    pub fn player_sync(&self, playing: bool, media_ms: f64, rate: f64, loop_ms: f64, edit: bool) -> Option<f64> {
         let mut seek_to: Option<f64> = None;
         let ts = self.toys.active_settings();
+        let soft = self.settings.data.read().playback.soft_start.clamp(0.0, 30.0);
+        let rested = self.timer.lock().since.is_none_or(|t| t.elapsed() > SOFT_AFTER);
         self.window_alive();
         {
             let mut g = self.player.lock();
-            let Some(p) = g.as_mut() else { return };
+            let Some(p) = g.as_mut() else { return None };
+            p.edit = edit;
             if p.halted {
                 if playing {
                     drop(g);
                     let _ = self.app.emit("halted", ());   // not paused yet: ask once more
-                    return;
+                    return None;
                 }
                 p.halted = false;
             }
@@ -846,6 +940,12 @@ impl Engine {
                     seek_to = Some(media_ms - p.params.offset_ms as f64 - ts.latency_ms as f64);
                 }
             }
+            // a start: a new video, Play at its beginning, after a long break, or the length was just changed
+            if playing && !p.playing && !edit && (p.fresh || rested || media_ms < 500.0 || (p.soft_len - soft).abs() > 0.01) {
+                p.fresh = false;
+                p.soft_len = soft;
+                p.soft = (soft > 0.0).then(|| { let now = Instant::now(); Calm { start: now.checked_sub(Duration::from_millis(300)).unwrap_or(now), hold: 0.3, ramp: soft } });
+            }
             p.playing = playing;
             p.media_ms = media_ms;
             p.synced_at = Instant::now();
@@ -855,13 +955,20 @@ impl Engine {
             self.out.lock().last_vibe = -1.0; // force a send of 0 on next tick
         }
         // After a seek or on play: glide the stroker to where the script is now.
-        if let (Some(t), Some(Kind::Stroke)) = (seek_to, self.toys.active_kind()) {
-            let pos = self.player.lock().as_ref().map(|p| Self::map_pos(&ts, p.ring.as_ref().unwrap_or(&p.script).pos_at(t), &p.params)).unwrap_or(50.0);
+        let vib_only = self.player.lock().as_ref().is_some_and(|p| p.vib_only);
+        if let (Some(t), Some(Kind::Stroke), false) = (seek_to, self.toys.active_kind(), vib_only) {
+            let pos = self.player.lock().as_mut().map(|p| {
+                let pos = Self::map_pos(&ts, p.ring.as_ref().unwrap_or(&p.script).pos_at(t), &p.params);
+                let f = eased(&mut p.calm, &mut p.soft, 0.0);
+                let top = Self::map_pos(&ts, 100.0, &p.params);
+                top - (top - pos) * f
+            }).unwrap_or(50.0);
             self.toys.stroke(pos / 100.0, 350);
             let mut o = self.out.lock();
             o.stroke_pos = pos;
             o.stroke_busy_until = Some(Instant::now() + Duration::from_millis(300));
         }
+        self.timer.lock().left()
     }
 
     fn map_pos(t: &crate::store::ToySettings, p: f64, params: &VideoSettings) -> f64 {
@@ -931,12 +1038,27 @@ impl Engine {
         self.ticks.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.set_phase(0);
         if self.guard(Instant::now()) { return; }
+        // the timer for videos: also without a toy, so the countdown is right when one connects
+        let playing = self.player.lock().as_ref().is_some_and(|p| p.playing && !p.edit);
+        let limit = self.settings.data.read().playback.timer_min.min(600);
+        let left = self.timer.lock().run(limit, playing, Instant::now());
+        if playing && left.is_some_and(|l| l <= 0.0) { self.timer_up(); return; }
+        let fade = if playing { left.map_or(1.0, |l| (l / TIMER_FADE).clamp(0.0, 1.0)) } else { 1.0 };
         let Some(kind) = self.toys.active_kind() else {
             let mut o = self.out.lock();
             o.last_vibe = 0.0;
             o.stroke_busy_until = None;
+            self.no_toy.store(true, std::sync::atomic::Ordering::Relaxed);
             return;
         };
+        // 1.9.0: steamyvibe works without a toy (a preview in the window, also by a trigger or with sound mode). A toy that
+        // connects meanwhile must not start by itself: all of that stops, Start has to be pressed again.
+        if self.no_toy.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            *self.manual.lock() = None;
+            *self.pulse_until.lock() = None;
+            self.audio.stop();
+            self.emit_vibe();
+        }
         let now = Instant::now();
 
         // 0. The sync test owns the toy while it runs.
@@ -954,8 +1076,8 @@ impl Engine {
         let script_active = self.player.lock().as_ref().map(|p| p.playing).unwrap_or(false);
         if script_active {
             match kind {
-                Kind::Vibrate => { self.set_phase(2); self.tick_script_vibe(now) }
-                Kind::Stroke => { self.set_phase(3); self.tick_script_stroke(now) }
+                Kind::Vibrate => { self.set_phase(2); self.tick_script_vibe(now, fade) }
+                Kind::Stroke => { self.set_phase(3); self.tick_script_stroke(now, fade) }
             }
             return;
         }
@@ -1253,7 +1375,8 @@ impl Engine {
         t.clamp(first, last.max(first))
     }
 
-    fn tick_script_vibe(&self, now: Instant) {
+    /// `fade`: the timer's last seconds (1 = not yet)
+    fn tick_script_vibe(&self, now: Instant, fade: f64) {
         let ts = self.toys.active_settings();
         let (cap, lat) = (ts.max_vibe, ts.latency_ms);
         let v = {
@@ -1296,13 +1419,8 @@ impl Engine {
             }
             // Always a little: while the script moves, never below this
             if moving && p.params.base_level > 0.0 { target = target.max(p.params.base_level.clamp(0.0, 0.3)); }
-            // close call: down to a whisper, then back in
-            if let Some(c) = p.calm {
-                match c.factor(0.06) {
-                    Some(f) => target *= f,
-                    None => p.calm = None,
-                }
-            }
+            // close call: down to a whisper, then back in · soft start: in from a whisper · the timer's end: out
+            target *= eased(&mut p.calm, &mut p.soft, 0.06) * fade;
             // smoothing: 0 = none, 1 = very smooth (per 10 ms tick)
             let alpha = 1.0 - p.params.smoothing.clamp(0.0, 0.97);
             let mut a = alpha.powf(1.5).max(0.02);
@@ -1314,31 +1432,29 @@ impl Engine {
         self.send_vibe(v.min(cap).max(0.0), "script", now);
     }
 
-    fn tick_script_stroke(&self, now: Instant) {
+    fn tick_script_stroke(&self, now: Instant, fade: f64) {
         let ts = self.toys.active_settings();
         let (speed_cap, lat) = (ts.speed_limit, ts.latency_ms);
         let cmd = {
             let mut g = self.player.lock();
             let Some(p) = g.as_mut() else { return };
+            if p.vib_only { return; }
             let t = Self::script_time(p, lat);
             // the stroker's version of the script: tiny wiggles out, the Stroke shape in
             let s = p.ring_shaped.as_ref().unwrap_or(&p.shaped);
             let Some(i) = s.segment(t) else { return };
             let (t1, p1) = s.actions[i + 1];
-            // close call: the strokes shrink towards the top (and wait there), then grow back
-            let calm = match p.calm.map(|c| c.factor(0.0)) {
-                Some(Some(f)) => Some(f),
-                Some(None) => { p.calm = None; None }
-                None => None,
-            };
+            // close call: the strokes shrink towards the top (and wait there), then grow back · soft start: they grow from
+            // there · the timer's end: they shrink
+            let ease = eased(&mut p.calm, &mut p.soft, 0.0) * fade;
             if p.last_seg == Some(i) {
                 None
             } else {
                 p.last_seg = Some(i);
                 let mut target = Self::map_pos(&ts, p1, &p.params);
-                if let Some(f) = calm {
+                if ease < 1.0 {
                     let top = Self::map_pos(&ts, 100.0, &p.params);
-                    target = top - (top - target) * f;
+                    target = top - (top - target) * ease;
                 }
                 let dur = ((t1 - t) / p.rate).max(20.0);
                 let limit = p.params.speed_limit.unwrap_or(speed_cap).min(speed_cap).max(0.05);
@@ -1492,11 +1608,15 @@ pub fn pos_range(s: &Funscript) -> (f64, f64) {
 /// next round's first point behind – so the end glides into the start. None when the video doesn't repeat or the script
 /// doesn't fit into one round.
 fn ring_of(f: &Funscript, loop_ms: f64) -> Option<Funscript> {
-    let (first, last) = (*f.actions.first()?, *f.actions.last()?);
-    if loop_ms <= 0.0 || last.0 > loop_ms + 50.0 || first.0 < 0.0 { return None; }
-    let mut a = Vec::with_capacity(f.actions.len() + 2);
+    let (first, end) = (*f.actions.first()?, *f.actions.last()?);
+    // (1.14.0: up to half a second longer is cut off – sound and picture often aren't equally long)
+    if loop_ms <= 0.0 || end.0 > loop_ms + 500.0 || first.0 < 0.0 || first.0 >= loop_ms { return None; }
+    let mut acts: Vec<(f64, f64)> = f.actions.iter().copied().filter(|x| x.0 <= loop_ms).collect();
+    if end.0 > loop_ms && acts.last().is_some_and(|x| x.0 < loop_ms - 1.0) { acts.push((loop_ms - 1.0, f.pos_at(loop_ms - 1.0))); }
+    let last = *acts.last()?;
+    let mut a = Vec::with_capacity(acts.len() + 2);
     a.push((last.0 - loop_ms, last.1));
-    a.extend_from_slice(&f.actions);
+    a.extend_from_slice(&acts);
     a.push((first.0 + loop_ms, first.1));
     a.dedup_by(|x, y| x.0 <= y.0);
     Some(Funscript::from_actions(a))
@@ -1583,7 +1703,7 @@ mod loop_tests {
     fn player(loop_ms: f64) -> Player {
         let script = Funscript::from_actions(vec![(20.0, 0.0), (500.0, 100.0), (980.0, 0.0)]);
         let mut p = Player { speed_ref: 1.0, range: (0.0, 100.0), shaped: script.clone(), script, playing: true, halted: false, media_ms: 0.0, synced_at: Instant::now(),
-                 rate: 1.0, params: VideoSettings::default(), loop_ms, ring: None, ring_shaped: None, last_seg: None, smoothed: 0.0, calm: None };
+                 rate: 1.0, params: VideoSettings::default(), loop_ms, ring: None, ring_shaped: None, last_seg: None, smoothed: 0.0, calm: None, soft: None, fresh: true, soft_len: 0.0, edit: false, vib_only: false };
         p.make_rings();
         p
     }
@@ -1792,6 +1912,33 @@ mod tests {
     }
 
     #[test]
+    fn a_script_starts_softly_and_the_timer_stops_it() {
+        // soft start: from a whisper to everything in 3 s, always upwards, together with a close call
+        let now = Instant::now();
+        let at = |s: f64| Some(Calm { start: now.checked_sub(Duration::from_secs_f64(0.3 + s)).unwrap(), hold: 0.3, ramp: 3.0 });
+        let f = |s: f64| eased(&mut None, &mut at(s), 0.06);
+        assert!(f(0.0) < 0.08 && f(1.0) < 0.3 && f(1.5) > f(1.0) && f(2.9) > 0.9, "{} {} {} {}", f(0.0), f(1.0), f(1.5), f(2.9));
+        let mut over = at(3.1);
+        assert_eq!(eased(&mut None, &mut over, 0.06), 1.0);
+        assert!(over.is_none());
+        assert!(eased(&mut at(1.0), &mut at(1.0), 0.0) < eased(&mut None, &mut at(1.0), 0.0));
+        // the timer: only playing counts, a longer gap between two rounds counts as one second at most
+        let mut t = PlayTimer::default();
+        let s = |x: f64| now + Duration::from_secs_f64(x);
+        assert_eq!(t.run(0, true, s(0.0)), None);
+        let mut x = 0.0;
+        let mut left = 0.0;
+        while x <= 30.0 { left = t.run(1, true, s(x)).unwrap(); x += 0.5; }
+        assert!((left - 30.0).abs() < 1.0, "{left}");
+        t.run(1, false, s(31.0));
+        assert!((t.run(1, true, s(300.0)).unwrap() - left).abs() < 0.01, "a pause doesn't count");
+        assert!(t.run(2, true, s(300.5)).unwrap() > 119.0, "another time: from the start");
+        t.run(2, true, s(310.0));
+        t.run(2, false, s(310.5));
+        assert_eq!(t.run(2, true, s(1000.0)).unwrap(), 120.0, "after ten quiet minutes: from the start");
+    }
+
+    #[test]
     fn a_silent_window_is_asked_and_then_everything_stops() {
         let s = Duration::from_secs_f64;
         // a message every second, also a late one: nothing happens
@@ -1976,7 +2123,7 @@ mod vibe_peak_tests {
 }
 
 /// Contrast (1.3.0): an S-curve around 40 % – below it lower, above it higher, the stronger the more (c 0 … 1). Each
-/// level is changed on its own at its own moment, so nothing moves in time. 0 = as it is. (vibeLevels in app.js too)
+/// level is changed on its own at its own moment, so nothing moves in time. 0 = as it is. (vibeLevels in scriptview.js too)
 pub fn contrast(x: f64, c: f64) -> f64 {
     let c = c.clamp(0.0, 1.0);
     if c <= 0.0 { return x; }
@@ -2000,7 +2147,7 @@ mod contrast_tests {
 /// toy and not the script" – the Gush blurred a twerk's 4 hits a second into an even buzz). The hits (a rise of at least
 /// 12 over the dips on both sides) closer than 0.85 / max_rate s after the last one kept are taken out – flat at the
 /// lower dip – so the ones that stay come with real pauses. Every kept hit stays exactly where it was. (thinForRate in
-/// app.js draws the same.)
+/// scriptview.js draws the same.)
 pub fn half_time(a: &[(f64, f64)], max_rate: f64) -> Vec<(f64, f64)> {
     if max_rate <= 0.0 || a.len() < 5 { return a.to_vec(); }
     let min_gap = 850.0 / max_rate;

@@ -72,7 +72,7 @@ function edLeave() {
 }
 /** The video (and the steamyhelper button) move into the editor while it's open – and back afterwards. */
 function edPlaceStage(into) {
-    const stage = $('#stage'), wrap = document.querySelector('.tm-wrap');
+    const stage = $('#stage'), wrap = $('#pl-mark')?.closest('.pb-split');
     if (!stage) return;
     if (!edStageHome) edStageHome = { parent: stage.parentNode, next: stage.nextSibling };
     if (!edHelperHome && wrap) edHelperHome = { parent: wrap.parentNode, next: wrap.nextSibling };
@@ -220,11 +220,14 @@ function edStepBeat(dir) {
 const edSelSorted = () => ed.pts.filter(p => ed.sel.has(p));
 function edTool(name) {
     const sel = edSelSorted(), v = video();
-    const needSel = ['copy', 'repeat', 'mirror', 'softer', 'stronger', 'snap', 'smooth', 'simplify', 'delete', 'fillsel', 'autosel', 'loud'];
+    const needSel = ['copy', 'repeat', 'mirror', 'softer', 'stronger', 'snap', 'smooth', 'simplify', 'delete', 'fillsel', 'autosel', 'loud', 'half', 'double', 'even', 'pattern'];
     if (needSel.includes(name) && !sel.length) { toast('Pick some points first – click them, or Shift + drag across the timeline'); return; }
     if (name === 'fillsel' || name === 'autosel') { edPickPart('picked', sel[0][0], sel[sel.length - 1][0] + 1); edPartTab(name === 'autosel' ? 'auto' : 'pat'); return; }
     if (name === 'copy') { const t = sel[0][0]; ed.clip = sel.map(p => [p[0] - t, p[1]]); ed.clipAt = t; toast(`${sel.length} points copied`); return; }
     if (name === 'loud') { edLoudness(sel); return; }
+    if (name === 'half' || name === 'double') { edTempo(sel, name); return; }
+    if (name === 'even') { edEven(sel); return; }
+    if (name === 'pattern') { edToPattern(sel); return; }
     if (name === 'paste') {
         if (!ed.clip?.length) { toast('Copy something first'); return; }
         const at = ed.pasteExact ? ed.clipAt : edSnapT(v.currentTime * 1000), end = at + ed.clip[ed.clip.length - 1][0];
@@ -254,6 +257,94 @@ function edTool(name) {
         if (name === 'simplify') { const keep = new Set(edSimplify(sel)); ed.pts = ed.pts.filter(p => !ed.sel.has(p) || keep.has(p)); ed.sel = new Set([...ed.sel].filter(p => keep.has(p))); }
         if (name === 'delete') { ed.pts = ed.pts.filter(p => !ed.sel.has(p)); ed.sel.clear(); }
     });
+}
+/** 1.8.0 (Road No50, No51): where the line really turns (it goes back at least 6 %): [index, is it a top?] */
+function edTurns(pts) {
+    const out = []; let dir = 0, ext = 0, lo = 0, hi = 0;
+    for (let i = 1; i < pts.length; i++) {
+        const v = pts[i][1];
+        if (!dir) {
+            if (v > pts[hi][1]) hi = i; if (v < pts[lo][1]) lo = i;
+            if (v - pts[lo][1] >= 6) { out.push([lo, false]); dir = 1; ext = i; } else if (pts[hi][1] - v >= 6) { out.push([hi, true]); dir = -1; ext = i; }
+        } else if (dir > 0) { if (v >= pts[ext][1]) ext = i; else if (pts[ext][1] - v >= 6) { out.push([ext, true]); dir = -1; ext = i; } }
+        else { if (v <= pts[ext][1]) ext = i; else if (v - pts[ext][1] >= 6) { out.push([ext, false]); dir = 1; ext = i; } }
+    }
+    if (dir) out.push([ext, dir > 0]);
+    return out;
+}
+/** A script for vibrators hits at the top, one for strokers at the bottom. */
+const edForVib = () => cur?.auto ? cur.auto.toy === 'vibrate' : !!cur?.script?.vib;
+/** Half tempo: one stroke takes the time of two. Double: every stroke twice in the same time. From hit to hit, so the hits stay on the beat. */
+function edTempo(sel, how) {
+    const turns = edTurns(sel), hits = turns.filter(t => t[1] === edForVib()).map(t => t[0]);
+    const n = how === 'half' ? 2 : 1;
+    if (hits.length < n + 1) { toast(how === 'half' ? 'Pick at least two whole strokes' : 'Pick at least one whole stroke'); return; }
+    const out = []; let few = 0, k = 0;
+    const part = (a, b, at, f) => { for (let i = a; i < b; i++) out.push([Math.round(at + (sel[i][0] - sel[a][0]) * f), sel[i][1]]); };
+    while (k + n < hits.length) {
+        const a = hits[k], b = hits[k + 1], c = hits[k + n], t0 = sel[a][0], len = sel[b][0] - t0;
+        if (how === 'half') part(a, b, t0, (sel[c][0] - t0) / len);
+        else if (len < 160) { part(a, b, t0, 1); few++; }   // (a stroke in under 80 ms is nothing a toy can play)
+        else { part(a, b, t0, .5); part(a, b, t0 + len / 2, .5); }
+        k += n;
+    }
+    const first = hits[0], last = hits[k];
+    edChange(() => {
+        const add = [...sel.slice(0, first), ...out, ...sel.slice(last)];
+        ed.pts = ed.pts.filter(q => !ed.sel.has(q)).concat(add); ed.sel = new Set(add);
+    });
+    toast(`${how === 'half' ? 'Half' : 'Double'} tempo${few ? `, ${few} stroke${few > 1 ? 's' : ''} too short to double` : ''}${how === 'half' && k + 1 < hits.length ? ', the last stroke was left over and stays' : ''}. Ctrl+Z puts it back.`, 5000);
+}
+/** The tops get one height (their middle one), and in a script for strokers the bottoms too; what lies between moves along. */
+function edEven(sel) {
+    const turns = edTurns(sel), mid = top => { const v = turns.filter(t => t[1] === top).map(t => sel[t[0]][1]).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : null; };
+    if (turns.length < 4) { toast('Pick at least two whole strokes'); return; }
+    const hi = mid(true), lo = edForVib() ? null : mid(false);
+    const to = turns.map(([i, top]) => [i, sel[i][1], top ? hi : lo ?? sel[i][1]]);
+    edChange(() => {
+        for (let k = 0; k + 1 < to.length; k++) {
+            const [i, a, na] = to[k], [j, b, nb] = to[k + 1], v = sel.slice(i, j + 1).map(q => q[1]);
+            for (let m = i; m < j; m++) sel[m][1] = Math.round(clamp(na + (b === a ? 0 : (v[m - i] - a) / (b - a)) * (nb - na), 0, 100));
+        }
+        const z = to[to.length - 1]; sel[z[0]][1] = Math.round(z[2]);
+    });
+    toast(lo == null ? `All tops are at ${Math.round(hi)} now` : `All strokes go from ${Math.round(lo)} to ${Math.round(hi)} now`);
+}
+/** The picked part as a steamyvibe pattern, for the kind of toy that's connected (else what the script is made for). Its end
+ *  meets its start, so it goes round without a jump. */
+function edToPattern(sel) {
+    if (sel.length < 2) { toast('Pick at least two points'); return; }
+    const vib = toyKind() ? toyKind() === 'vibrate' : edForVib(), t0 = sel[0][0], p0 = sel[0][1];
+    let pts = sel.map(q => [q[0] - t0, q[1]]);
+    const end = pts[pts.length - 1];
+    if (Math.abs(end[1] - p0) <= 8) end[1] = p0;
+    else {   // the way back takes as long as the part's moves usually do
+        const tr = edTurns(sel), gaps = tr.slice(1).map((t, i) => sel[t[0]][0] - sel[tr[i][0]][0]).sort((a, b) => a - b);
+        pts.push([end[0] + clamp(gaps[gaps.length >> 1] || 400, 150, 2000), p0]);
+    }
+    const len = pts[pts.length - 1][0];
+    if (len > SED_MAX_MS) { toast(`A pattern can be ${SED_MAX_MS / 1000} seconds long, this part is ${Math.round(len / 1000)}. Pick a shorter one.`, 5000); return; }
+    if (len < 300) { toast('That part is too short for a pattern'); return; }
+    const list = vib ? S.patterns.filter(isVibePat) : strokePats();
+    let i = 1; while (list.some(q => q.name === `Script ${i}`)) i++;
+    const np = { name: `Script ${i}`, step_ms: 0, looped: true, steps: [], builtin: false, kind: vib ? 'vibe' : 'stroke', points: [] };
+    if (vib) {
+        const n = [4, 6, 8, 12, 16, 24, 32].find(k => len / k <= 110) || 48, at = t => { let k = 0; while (k + 2 < pts.length && pts[k + 1][0] <= t) k++; const [a, b] = [pts[k], pts[k + 1]]; return a[1] + (b[1] - a[1]) * clamp((t - a[0]) / Math.max(1, b[0] - a[0]), 0, 1); };
+        np.step_ms = Math.round(len / n);
+        // a bar is as high as the strongest moment in it (short hits would get lost otherwise)
+        np.steps = Array.from({ length: n }, (_, k) => { let m = 0; for (let t = 0; t < 1; t += .1) m = Math.max(m, at((k + t) * len / n)); return Math.round(clamp(m, 0, 100)); });
+        if (Math.max(...np.steps) < 5) { toast('That part is almost still, so there’s nothing to play'); return; }
+    } else {
+        // at least 50 ms from point to point, like in its editor; the real turns stay
+        const keep = new Set(edTurns(pts).map(t => pts[t[0]])); keep.add(pts[0]); keep.add(pts[pts.length - 1]);
+        const out = []; for (const q of pts) { const l = out[out.length - 1]; if (l && q[0] - l[0] < 50) { if (keep.has(q) && !keep.has(l)) out[out.length - 1] = q; continue; } out.push(q); }
+        if (out[out.length - 1][0] !== len) out[out.length - 1] = pts[pts.length - 1];
+        np.points = out;
+    }
+    S.patterns.push(np);
+    if (!vibeRunning) S.vibe[vib ? 'pattern' : 'stroke_pattern'] = np.name;   // (it's picked when you go there; what runs goes on)
+    save(); renderPatterns(); renderStrokePatterns(); if (!vibeRunning) { if (vib) renderEditor(); else renderStrokeEditor(); }
+    toast(`Saved as the steamyvibe pattern “${np.name}” for ${vib ? 'vibrators' : 'strokers'}. Change its name there.`, 5000);
 }
 /** 1.4.3 – depth from loudness (an idea from OFS-SE's "Depth from loudness", our own code): the picked points get deeper
  *  where the music under them is loud and shallower where it's quiet. Loudness = the mean of the sound's envelope around

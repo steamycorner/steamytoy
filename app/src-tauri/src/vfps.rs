@@ -34,7 +34,23 @@ fn header<R: Read + Seek>(r: &mut R, pos: u64, end: u64) -> Option<(u64, [u8; 4]
     (size >= hl).then_some((size, kind, hl))
 }
 
-fn mp4_fps(path: &Path) -> Option<f64> {
+fn mp4_fps(path: &Path) -> Option<f64> { moov_of(path).and_then(|m| moov_fps(&m)) }
+
+/// How long the picture is (s) – MP4 / MOV; the sound can be a little longer or shorter (1.14.0, for clips that repeat)
+pub fn video_len(path: &Path) -> Option<f64> {
+    let moov = moov_of(path)?;
+    children(&moov).into_iter().filter(|(k, _)| k == b"trak").find_map(|(_, trak)| {
+        let mdia = child(trak, b"mdia")?;
+        if child(mdia, b"hdlr")?.get(8..12) != Some(b"vide") { return None; }
+        let mdhd = child(mdia, b"mdhd")?;
+        let ts = if mdhd.first() == Some(&1) { u32_at(mdhd, 20)? } else { u32_at(mdhd, 12)? } as f64;
+        let stts = child(child(child(mdia, b"minf")?, b"stbl")?, b"stts")?;
+        let sum: f64 = (0..u32_at(stts, 4)? as usize).map_while(|k| Some(u32_at(stts, 8 + k * 8)? as f64 * u32_at(stts, 12 + k * 8)? as f64)).sum();
+        (ts > 0.0 && sum > 0.0).then_some(sum / ts)
+    })
+}
+
+fn moov_of(path: &Path) -> Option<Vec<u8>> {
     let mut f = std::fs::File::open(path).ok()?;
     let end = f.metadata().ok()?.len();
     // the moov box (at the start or the end of the file) – read it whole, it's small
@@ -44,7 +60,7 @@ fn mp4_fps(path: &Path) -> Option<f64> {
             if size > 64 << 20 { return None; }
             let mut buf = vec![0u8; (size - hl) as usize];
             f.seek(SeekFrom::Start(pos + hl)).ok()?; f.read_exact(&mut buf).ok()?;
-            return moov_fps(&buf);
+            return Some(buf);
         }
         pos += size;
     }

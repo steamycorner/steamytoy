@@ -185,13 +185,14 @@ def main():
     for line in [
         "RTMO-L body pose (OpenMMLab, MMPose)  –  Apache-2.0  –  https://github.com/open-mmlab/mmpose",
         "NudeNet 640m / 320n (notAI-tech)  –  AGPL-3.0  –  https://github.com/notAI-tech/NudeNet",
+        "MediaPipe palm detection and hand landmarks (Google), ONNX by OpenCV  –  Apache-2.0  –  https://huggingface.co/opencv",
         "CoTracker3 (Meta AI), exported to ONNX by steamycorner  –  CC-BY-NC 4.0  –  https://github.com/facebookresearch/co-tracker",
         "Beat This! (JKU Linz), ONNX by musetric  –  MIT  –  https://github.com/CPJKU/beat_this",
         "Depth Anything V2 Small, ONNX by onnx-community  –  Apache-2.0  –  https://github.com/DepthAnything/Depth-Anything-V2",
         "JoyCaption Beta One (fancyfeast), GGUF by mradermacher / concedo  –  Llama 3.1 Community License  –  https://huggingface.co/fancyfeast",
         "llama.cpp (ggml.org)  –  MIT  –  https://github.com/ggml-org/llama.cpp",
         "FFmpeg, build by BtbN  –  LGPL-2.1  –  https://github.com/BtbN/FFmpeg-Builds",
-        "Real-ESRGAN x2plus (Xintao Wang), half-precision ONNX by steamycorner  –  BSD-3-Clause  –  https://github.com/xinntao/Real-ESRGAN",
+        "Real-ESRGAN x2plus, general-x4v3 and general-wdn-x4v3 (Xintao Wang), half-precision ONNX by steamycorner  –  BSD-3-Clause  –  https://github.com/xinntao/Real-ESRGAN",
     ]:
         w("  " + line)
     w("")

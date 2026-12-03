@@ -4,6 +4,10 @@ pub mod grind;
 pub mod pro;
 pub mod goblin;
 pub mod watch;
+mod boxes;
+mod hands;   // (1.15.0) hands with their fingers
+mod reveal;   // (1.5.10) the AI view's boxes on every frame
+mod changes;   // (1.5.9) how much the picture changes from frame to frame, read by FFmpeg
 mod models;
 pub mod caption;
 pub mod picture;
@@ -16,6 +20,7 @@ mod files;   // (1.5.0) steamylib like the Explorer: move, rename, undo, drag ou
 pub mod input;
 mod library;
 mod privacy;
+mod report;   // (1.8.0) the problem report
 pub mod rhythm;
 #[cfg(test)]
 mod songlab;
@@ -26,6 +31,8 @@ mod toy;
 #[cfg(test)]
 mod toy_fake;
 mod update;
+pub mod taste;   // (1.16.0) who turns you on: which body parts make a script stronger
+mod round;   // (1.14.0) the script of a clip that repeats
 mod vfps;   // (1.3.15) a video's real frame rate for steamyedit
 pub mod upscale;   // (1.3.19) Upscale ×2
 
@@ -444,21 +451,22 @@ async fn library_fill_stats(st: State<'_, AppState>) -> R<usize> {
         let known = db.stats_times()?;
         let mut seen = std::collections::HashSet::new();
         let mut n = 0;
-        for r in db.list()? {
-            if r.script_path.is_empty() || !seen.insert(r.script_path.clone()) { continue; }
-            let mtime = std::fs::metadata(&r.script_path).ok()
+        // (1.12.0: every steamyscript of a video too, also one that isn't playing – steamylib shows which version made it)
+        for (r, script) in db.list()?.iter().flat_map(|r| std::iter::once(r.script_path.as_str()).chain(r.auto_paths.split('|')).map(move |s| (r, s))) {
+            if script.is_empty() || !seen.insert(script.to_string()) { continue; }
+            let mtime = std::fs::metadata(script).ok()
                 .and_then(|m| m.modified().ok())
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                 .map(|d| d.as_secs() as i64).unwrap_or(0);
-            if mtime == 0 || known.get(&r.script_path) == Some(&mtime) { continue; }
-            let (speed, strip) = match Funscript::load(&r.script_path) {
+            if mtime == 0 || known.get(script) == Some(&mtime) { continue; }
+            let (speed, strip) = match Funscript::load(script) {
                 Ok(f) => (f.average_speed(), f.strip(48, (r.duration * 1000.0).max(f.duration_ms()))),
                 Err(_) => (0.0, String::new()),
             };
             // (1.4.4) what it says about itself – searchable in steamylib, shown in its card
-            let meta = std::fs::read_to_string(&r.script_path).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            let meta = std::fs::read_to_string(script).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
                 .map(|v| engine::meta_of(&v).to_string()).unwrap_or_else(|| "{}".into());
-            db.set_stats(&r.script_path, mtime, speed, &strip, &meta)?;
+            db.set_stats(script, mtime, speed, &strip, &meta)?;
             n += 1;
         }
         Ok(n)
@@ -615,12 +623,21 @@ fn script_info(path: &str, fs: &Funscript) -> ScriptInfo {
                  vib: path.to_lowercase().ends_with(".vib.funscript") }
 }
 
+/// A steamyscript made for vibrators? (its settings say so, else its name) – a stroker doesn't play it
+fn made_for_vib(path: &str) -> bool {
+    let p = std::path::Path::new(path);
+    match autoscript::read_params(p).map(|a| a.toy) {
+        Some(t) if t == "vibrate" || t == "stroke" => t == "vibrate",
+        _ => p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| autoscript::parse_name(s).1 == Some("vibrate")),
+    }
+}
+
 fn load_script(path: &str, key: &str, st: &AppState) -> (Option<ScriptInfo>, VideoSettings, Option<String>) {
     let vs = effective_settings(st, key);
     match Funscript::load(path) {
         Ok(fs) => {
             let info = script_info(path, &fs);
-            st.engine.player_load(fs, vs.clone());
+            st.engine.player_load(fs, vs.clone(), made_for_vib(path));
             (Some(info), vs, None)
         }
         Err(e) => {
@@ -651,10 +668,10 @@ fn script_alts(versions: &[(String, String)], real: bool, kind: &str) -> Vec<Str
     if has(true) { a.push("pro".to_string()); }
     a
 }
-/// the toy kinds only ("vibrate+pro" → "vibrate"), each once – what the window's version chips know
-fn plain_kinds(versions: &[(String, String)]) -> Vec<String> {
+/// the versions there are ("vibrate", "stroke+pro" …), each once – what steamygen's switch knows (1.7.0: with the +pro)
+fn slots_of(versions: &[(String, String)]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    for v in versions { let k = autoscript::kind_of_slot(&v.0).to_string(); if !out.contains(&k) { out.push(k); } }
+    for v in versions { if !out.contains(&v.0) { out.push(v.0.clone()); } }
     out
 }
 /// a remembered choice → what to ask pick_version for
@@ -727,7 +744,7 @@ async fn open_video(id: Option<i64>, path: Option<String>, kind: Option<String>,
         auto_kind = "any".into();
     }
     log_play("open", info.script_path.as_deref(), auto.as_ref(), &choice, versions.len());
-    let auto_versions = plain_kinds(&versions);
+    let auto_versions = slots_of(&versions);
     Ok(Opened { info, script, settings, error, fav, auto, auto_kind, auto_versions, real_path, choice, playing, alts })
 }
 
@@ -766,14 +783,14 @@ async fn script_choose(key: String, video_path: String, real_path: Option<String
     let _ = app.asset_protocol_scope().allow_file(&path);
     let script = script_info(&path, &fs);
     if st.engine.player_loaded() {
-        st.engine.player_set_script(fs);
+        st.engine.player_set_script(fs, Some(made_for_vib(&path)));
     } else {
-        st.engine.player_load(fs, effective_settings(&st, &key));
+        st.engine.player_load(fs, effective_settings(&st, &key), made_for_vib(&path));
     }
     let auto = if !choice.is_empty() { autoscript::read_params(std::path::Path::new(&path)) } else { None };
     log_play("chosen", Some(&path), auto.as_ref(), &choice, versions.len());
     let alts = script_alts(&versions, real_path.is_some(), &kind);
-    Ok(AutoSwitched { script, auto, auto_kind, auto_versions: plain_kinds(&versions), playing, alts })
+    Ok(AutoSwitched { script, auto, auto_kind, auto_versions: slots_of(&versions), playing, alts })
 }
 
 #[derive(Serialize)]
@@ -786,9 +803,9 @@ struct Filled {
 /// Keep the sound curves of a video (read by the window) without making a script – for filling a funscript's
 /// silent parts. They're also kept on disk like for a steamyscript.
 #[tauri::command]
-async fn autogen_keep(key: String, env: autoscript::Envelope, video_path: String, st: State<'_, AppState>) -> R<()> {
+async fn autogen_keep(key: String, mut env: autoscript::Envelope, video_path: String, st: State<'_, AppState>) -> R<()> {
     let e = env.clone();
-    tauri::async_runtime::spawn_blocking(move || autoscript::save_cache(std::path::Path::new(&video_path), &e));
+    env.round = tauri::async_runtime::spawn_blocking(move || { let vp = std::path::Path::new(&video_path); autoscript::save_cache(vp, &e); round::of(vp) }).await.map_err(err)?;
     *st.autogen.lock() = Some((key, env));
     Ok(())
 }
@@ -818,9 +835,9 @@ async fn fill_gaps(key: String, video_path: String, real_path: String, params: a
     let fs = Funscript::from_actions(merged);
     let script = script_info(&real_path, &fs);
     if st.engine.player_loaded() {
-        st.engine.player_set_script(fs);
+        st.engine.player_set_script(fs, Some(false));
     } else {
-        st.engine.player_load(fs, effective_settings(&st, &key));
+        st.engine.player_load(fs, effective_settings(&st, &key), false);
     }
     Ok(Filled { script, gaps })
 }
@@ -852,11 +869,11 @@ struct AutoSwitched {
 /// The toy changed (vibrator ↔ stroker) while a steamyscript plays: switch to the version made for it.
 /// None = there's no better version (keep playing what plays).
 #[tauri::command]
-async fn auto_switch(key: String, video_path: String, kind: String, current: String, app: AppHandle, st: State<'_, AppState>) -> R<Option<AutoSwitched>> {
+async fn auto_switch(key: String, video_path: String, kind: String, current: String, pro: Option<bool>, app: AppHandle, st: State<'_, AppState>) -> R<Option<AutoSwitched>> {
     let info = library::VideoInfo { key: key.clone(), video_path, ..Default::default() };
     let versions = auto_versions(&st, &info);
     // (1.3.18) the same way as what plays (Classic stays Classic, Pro stays Pro)
-    let want = format!("{kind}+{}", if autoscript::is_pro_path(&current) { "pro" } else { "classic" });
+    let want = format!("{kind}+{}", if pro.unwrap_or_else(|| autoscript::is_pro_path(&current)) { "pro" } else { "classic" });
     let Some((k, p)) = autoscript::pick_version(&versions, &want).cloned() else { return Ok(None) };
     if p.eq_ignore_ascii_case(&current) {
         return Ok(None);
@@ -865,14 +882,14 @@ async fn auto_switch(key: String, video_path: String, kind: String, current: Str
     let _ = app.asset_protocol_scope().allow_file(&p);
     let script = script_info(&p, &fs);
     if st.engine.player_loaded() {
-        st.engine.player_set_script(fs);
+        st.engine.player_set_script(fs, Some(made_for_vib(&p)));
     } else {
-        st.engine.player_load(fs, effective_settings(&st, &key));
+        st.engine.player_load(fs, effective_settings(&st, &key), made_for_vib(&p));
     }
     let auto = autoscript::read_params(std::path::Path::new(&p));
     log_play("switched", Some(&p), auto.as_ref(), "steamy", versions.len());
     let real = st.db.script_of(&key).map(|sp| !sp.is_empty() && !is_auto_path(&sp)).unwrap_or(false);
-    Ok(Some(AutoSwitched { script, auto, auto_kind: autoscript::kind_of_slot(&k).to_string(), auto_versions: plain_kinds(&versions), playing: playing_of(&k), alts: script_alts(&versions, real, &kind) }))
+    Ok(Some(AutoSwitched { script, auto, auto_kind: autoscript::kind_of_slot(&k).to_string(), auto_versions: slots_of(&versions), playing: playing_of(&k), alts: script_alts(&versions, real, &kind) }))
 }
 
 #[tauri::command]
@@ -895,7 +912,7 @@ struct AutoResult {
     map: Option<autoscript::SongMap>,
 }
 
-fn apply_auto(st: &AppState, key: &str, (points, note, map): (Vec<(f64, f64)>, String, Option<autoscript::SongMap>)) -> AutoResult {
+fn apply_auto(st: &AppState, key: &str, vib_only: bool, (points, note, map): (Vec<(f64, f64)>, String, Option<autoscript::SongMap>)) -> AutoResult {
     let n = points.len();
     if n < 2 {
         return AutoResult { silent: false, actions: 0, duration_ms: 0.0, points, note, map };
@@ -903,16 +920,16 @@ fn apply_auto(st: &AppState, key: &str, (points, note, map): (Vec<(f64, f64)>, S
     let fs = Funscript::from_actions(points.clone());
     let dur = fs.duration_ms();
     if st.engine.player_loaded() {
-        st.engine.player_set_script(fs);
+        st.engine.player_set_script(fs, Some(vib_only));
     } else {
-        st.engine.player_load(fs, effective_settings(st, key));
+        st.engine.player_load(fs, effective_settings(st, key), vib_only);
     }
     AutoResult { silent: false, actions: n, duration_ms: dur, points, note, map }
 }
 
 /// 1.3.0: Cancel while a steamyproscript is made – the AI stops at its next frame (pro_watch then says "cancelled")
 #[tauri::command]
-fn pro_cancel() { watch::CANCEL.store(true, std::sync::atomic::Ordering::Relaxed); }
+fn pro_cancel() { for c in [&watch::CANCEL, &changes::CANCEL] { c.store(true, std::sync::atomic::Ordering::Relaxed); } }
 
 /// steamytoy Pro: watch the whole video with the big models on the graphics card (people + joints, NudeNet 640m on
 /// the cut-out) – or the kept result. Progress as "watch-progress" (0 … 1). Err "unavailable" = models or ffmpeg missing.
@@ -921,9 +938,37 @@ async fn pro_watch(key: String, video_path: String, app: AppHandle, st: State<'_
     let data = st.data_dir.clone();
     let ff = goblin::find(&data).1;
     let Some(ff) = ff.filter(|_| watch::available()) else { return Err("unavailable".into()) };
+    boxes::stop();   // (1.5.10: making a script comes before the AI view)
     tauri::async_runtime::spawn_blocking(move || watch::watch_kept(&data, &key, &video_path, &ff, |p| { let _ = app.emit("watch-progress", p); }))
         .await.map_err(err)?
 }
+
+/// 1.5.9: how much the picture changes from frame to frame – every frame, read by FFmpeg, or the kept result. Progress as
+/// "changes-progress" (0 … 1). Err "unavailable" = no FFmpeg (the window then looks while it plays the video).
+#[tauri::command]
+async fn pro_changes(key: String, video_path: String, app: AppHandle, st: State<'_, AppState>) -> R<changes::Changes> {
+    let data = st.data_dir.clone();
+    let Some(ff) = goblin::find(&data).1 else { return Err("unavailable".into()) };
+    tauri::async_runtime::spawn_blocking(move || changes::pass_kept(&data, &key, &video_path, &ff, |p| { let _ = app.emit("changes-progress", p); }))
+        .await.map_err(err)?
+}
+
+/// 1.5.10, the AI view: the body parts' boxes on every frame of a video – found once, then kept. What's there so far
+/// comes as "ai-boxes" ([key, boxes]). Err "unavailable" = no FFmpeg or no model, "stopped" = something else came first.
+#[tauri::command]
+async fn ai_boxes(key: String, video_path: String, all: Option<bool>, hands: Option<bool>, app: AppHandle, st: State<'_, AppState>) -> R<boxes::Boxes> {
+    let data = st.data_dir.clone();
+    let Some(ff) = goblin::find(&data).1.filter(|_| watch::available()) else { return Err("unavailable".into()) };
+    tauri::async_runtime::spawn_blocking(move || {
+        let say = |b: boxes::Boxes| { let _ = app.emit("ai-boxes", (&key, b)); };
+        // (a hand is told from a face or a foot by their boxes: so all of them are found)
+        if hands.unwrap_or(false) && hands::available() { boxes::find_with_hands(&data, &key, &video_path, &ff, true, say) } else { boxes::find_kept(&data, &key, &video_path, &ff, all.unwrap_or(false), say) }
+    })
+        .await.map_err(err)?
+}
+/// The AI view is off, or another video is open: no need to look on
+#[tauri::command]
+fn ai_boxes_stop() { boxes::stop(); }
 
 /// steamytoy Pro: Beat This!'s beats and downbeats (ms) of a video – kept per video
 #[tauri::command]
@@ -1065,10 +1110,11 @@ async fn read_sound(path: String, app: tauri::AppHandle) -> R<autoscript::Envelo
 
 /// The audio's curves (read here or by the window): keep them, build the script, play with it (not saved yet).
 #[tauri::command]
-async fn autogen_build(key: String, env: autoscript::Envelope, params: autoscript::AutoParams, video_path: Option<String>,
+async fn autogen_build(key: String, mut env: autoscript::Envelope, params: autoscript::AutoParams, video_path: Option<String>,
                        st: State<'_, AppState>) -> R<AutoResult> {
     // (1.2.0: steamygen Pro follows the picture – a video without sound is fine there)
     let silent = autoscript::is_silent(&env) && params.engine != "gen";
+    if let Some(vp) = video_path.clone() { env.round = tauri::async_runtime::spawn_blocking(move || round::of(std::path::Path::new(&vp))).await.map_err(err)?; }
     let points = if silent { (vec![], String::new(), None) } else { autoscript::generate_with_note(&env, &params) };
     // keep the analysis, so this video never has to be read again for tuning
     if let (false, Some(vp)) = (silent, video_path) {
@@ -1079,7 +1125,7 @@ async fn autogen_build(key: String, env: autoscript::Envelope, params: autoscrip
     if silent {
         return Ok(AutoResult { silent: true, actions: 0, duration_ms: 0.0, points: vec![], note: String::new(), map: None });
     }
-    Ok(apply_auto(&st, &key, points))
+    Ok(apply_auto(&st, &key, params.toy == "vibrate", points))
 }
 
 /// The kept sound analysis of a video (read before) – loaded for tuning. Returns the spectrum, or None if
@@ -1130,7 +1176,25 @@ struct AutoMapResult {
 /// saved earlier, from its kept sound analysis. Never changes the script that plays. None: the sound
 /// wasn't kept (it shows after the first change).
 #[tauri::command]
-async fn autogen_map(key: String, video_path: String, params: autoscript::AutoParams, st: State<'_, AppState>) -> R<Option<AutoMapResult>> {
+async fn autogen_map(key: String, video_path: String, params: autoscript::AutoParams, read: Option<f64>, st: State<'_, AppState>) -> R<Option<AutoMapResult>> {
+    // 1.6.0: made on another PC, so the sound was never read here – read it now (read = the video's seconds), keep it for next time
+    if let Some(secs) = read {
+        return tauri::async_runtime::spawn_blocking(move || {
+            let vp = std::path::Path::new(&video_path);
+            let mut env = match autoscript::load_cache(vp).map_or_else(|| decode::envelope(&video_path, |_| {}), Ok) {
+                Ok(e) => { if !autoscript::is_silent(&e) { autoscript::save_cache(vp, &e); } e }
+                // no sound at all: Pro followed the picture alone
+                Err(e) if e == "no-audio" && params.engine == "gen" => {
+                    let z = vec![0f32; (secs * 100.0).ceil().max(1.0) as usize];
+                    autoscript::Envelope { full: z.clone(), low: z.clone(), bands: vec![z; autoscript::BANDS.len()], ..Default::default() }
+                }
+                Err(_) => return None,
+            };
+            env.round = round::of(vp);
+            let (_, note, map) = autoscript::generate_with_note(&env, &params);
+            Some(AutoMapResult { note, map })
+        }).await.map_err(err);
+    }
     let have = st.autogen.lock().as_ref().map(|(k, _)| *k == key).unwrap_or(false);
     if !have {
         let vp = video_path.clone();
@@ -1162,13 +1226,15 @@ async fn autogen_tune(key: String, params: autoscript::AutoParams, st: State<'_,
             _ => return Err("need-audio".into()),
         }
     };
-    Ok(apply_auto(&st, &key, points))
+    Ok(apply_auto(&st, &key, params.toy == "vibrate", points))
 }
 
 #[derive(Serialize)]
 struct AutoSaved {
     path: String,
     place: String,
+    /// what the file says about itself now (the version that made it)
+    meta: serde_json::Value,
 }
 
 /// Save the steamyscript (first time: next to the video / into Eagle; later: overwrite it).
@@ -1199,6 +1265,7 @@ async fn autogen_save(key: String, video_path: String, name: String, mut params:
     let extra = autoscript::Extra {
         chapters: map.map(|m| m.sections.iter().map(|(k, a, b)| (autoscript::part_name(k), *a, *b)).collect()).unwrap_or_default(),
         duration: if vref.length > 0.0 { vref.length } else { points.last().map(|p| p.0 / 1000.0).unwrap_or(0.0) },
+        first: None,   // (save_auto knows)
     };
     let (path, place) = library::save_auto(&video_path, &name, &points, &params, existing, &st.db, &auto_folder, &vref, label.as_deref(), &extra).await.map_err(err)?;
     let _ = app.asset_protocol_scope().allow_file(&path);
@@ -1209,7 +1276,8 @@ async fn autogen_save(key: String, video_path: String, name: String, mut params:
             Err(e) => log::warn!("[auto] couldn't remove an older steamyscript {old}: {e}"),
         }
     }
-    Ok(AutoSaved { path, place })
+    let meta = std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str(&s).ok()).map(|v| engine::meta_of(&v)).unwrap_or_default();
+    Ok(AutoSaved { path, place, meta })
 }
 
 // ------------------------------------------------------------------ steamytoy Pro: the local AI model
@@ -1237,7 +1305,7 @@ fn autogen_gen() -> u32 { autoscript::BEAT_GEN
 /// Delete a video's steamyscript (the one at `path`) – to Eagle's trash or steamytoy's "deleted steamyscripts"
 /// folder, never for good – and forget it in the library. Returns "eagle" or where it went.
 #[tauri::command]
-async fn autogen_delete(key: String, path: String, st: State<'_, AppState>) -> R<String> {
+async fn autogen_delete(key: String, path: String, forget: Option<bool>, st: State<'_, AppState>) -> R<String> {
     let p = std::path::PathBuf::from(&path);
     let known = st.db.autos(&key);
     if !known.iter().any(|(_, x)| x.eq_ignore_ascii_case(&path)) && !library::is_auto_script(&p) { return Err("That isn't this video's steamyscript.".into()); }
@@ -1245,6 +1313,8 @@ async fn autogen_delete(key: String, path: String, st: State<'_, AppState>) -> R
     let rest: Vec<(String, String)> = known.into_iter().filter(|(_, x)| !x.eq_ignore_ascii_case(&path)).collect();
     st.db.set_autos(&key, &rest).map_err(err)?;
     let _ = st.db.forget_script_path(&key, &path);   // (1.3.3)
+    let n = if forget.unwrap_or(false) { boxes::stop(); watch::forget(&st.data_dir, &key) } else { 0 };
+    log::info!("[auto] deleted ({}), {n} of the AI's files for this video too: {path}", if where_ == "eagle" { "Eagle's trash" } else { "put aside" });
     Ok(where_)
 }
 
@@ -1262,16 +1332,17 @@ async fn edit_delete(key: String, path: String, st: State<'_, AppState>) -> R<St
 }
 
 /// Before a hand-made steamyscript is rebuilt from the music: a copy in steamytoy's folder (hand-made-backups), so
-/// it's never lost. Returns where.
+/// it's never lost. Returns where, and its points for Undo (1.16.1: from the file itself – the window may be playing the funscript).
 #[tauri::command]
-async fn hand_backup(path: String) -> R<String> {
+async fn hand_backup(path: String) -> R<(String, Vec<(f64, f64)>)> {
     let p = std::path::Path::new(&path);
     if !p.exists() || !p.extension().map(|e| e.eq_ignore_ascii_case("funscript")).unwrap_or(false) { return Err("no such steamyscript".into()); }
     let dir = store::data_dir().join("hand-made-backups");
     std::fs::create_dir_all(&dir).map_err(err)?;
     let to = dir.join(format!("{} – {}", chrono_stamp(), p.file_name().and_then(|s| s.to_str()).unwrap_or("steamyscript.funscript")));
+    let points = Funscript::load(&path).map_err(err)?.actions;
     std::fs::copy(p, &to).map_err(err)?;
-    Ok(to.to_string_lossy().into_owned())
+    Ok((to.to_string_lossy().into_owned(), points))
 }
 
 /// Undo after a rebuild: the hand-made points (kept since the video was opened) go back into the steamyscript, with
@@ -1286,7 +1357,7 @@ async fn hand_restore(path: String, points: Vec<(f64, f64)>, params: autoscript:
     if a.len() < 2 { return Err("Nothing to put back.".into()); }
     let title = p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
     autoscript::write_funscript(p, &title, &a, &params).map_err(err)?;
-    if st.engine.player_loaded() { st.engine.player_set_script(Funscript::from_actions(a)); }
+    if st.engine.player_loaded() { st.engine.player_set_script(Funscript::from_actions(a), None); }
     Ok(())
 }
 
@@ -1604,7 +1675,7 @@ async fn edit_live(pos: f64, st: State<'_, AppState>) -> R<()> {
 async fn edit_preview(actions: Vec<(f64, f64)>, st: State<'_, AppState>) -> R<()> {
     let a = edit_clean(actions)?;
     if a.len() >= 2 && st.engine.player_loaded() {
-        st.engine.player_set_script(Funscript::from_actions(a));
+        st.engine.player_set_script(Funscript::from_actions(a), None);
     }
     Ok(())
 }
@@ -1662,8 +1733,39 @@ async fn edit_save(video_path: String, path: String, actions: Vec<(f64, f64)>, s
     std::fs::copy(&p, &backup).map_err(err)?;
     let base = std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
     write_edited(&p, &a, base).map_err(err)?;
-    if st.engine.player_loaded() { st.engine.player_set_script(Funscript::from_actions(a)); }
+    if st.engine.player_loaded() { st.engine.player_set_script(Funscript::from_actions(a), None); }
     Ok(EditSaved { path, backup: Some(backup.to_string_lossy().into_owned()) })
+}
+
+/// 1.8.0 – a funscript's version for vibrators, as Clip.vib.funscript beside the video. Never over a file that's there, and
+/// nothing is put into an Eagle library's folders.
+#[tauri::command]
+async fn vib_save(video_path: String, actions: Vec<(f64, f64)>) -> R<String> {
+    let a = edit_clean(actions)?;
+    if a.len() < 2 || a.iter().all(|x| x.1 < 1.0) { return Err("There's nothing in this funscript a vibrator could play.".into()); }
+    let vp = std::path::Path::new(&video_path);
+    if !vp.is_file() { return Err("The video isn't there any more.".into()); }
+    if library::is_eagle_video(&video_path) { return Err("Not for videos in an Eagle library.".into()); }
+    let p = vp.with_extension("vib.funscript");
+    let json = serde_json::json!({ "version": "1.0", "range": 100, "inverted": false,
+        "metadata": { "description": "For vibrators. Made by steamytoy from the funscript with the same name.", "steamyvib": true },
+        "actions": a.iter().map(|(t, v)| serde_json::json!({ "at": *t as i64, "pos": *v as i64 })).collect::<Vec<_>>() });
+    use std::io::Write;
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&p).map_err(|e| match e.kind() {
+        std::io::ErrorKind::AlreadyExists => "This video has a version for vibrators already (Name.vib.funscript). Rename or delete it first.".to_string(),
+        _ => format!("Couldn't save it next to the video: {e}"),
+    })?;
+    if let Err(e) = f.write_all(json.to_string().as_bytes()) { drop(f); let _ = std::fs::remove_file(&p); return Err(format!("Couldn't save it: {e}")); }
+    Ok(p.to_string_lossy().into_owned())
+}
+
+/// 1.8.0 – the problem report as text (the window shows it, nothing is sent)
+#[tauri::command]
+async fn problem_report(app: AppHandle, st: State<'_, AppState>) -> R<String> {
+    let names: Vec<String> = ["USERNAME", "COMPUTERNAME"].iter().filter_map(|k| std::env::var(k).ok())
+        .chain(std::env::var("USERPROFILE").ok().and_then(|p| std::path::Path::new(&p).file_name().map(|n| n.to_string_lossy().into_owned()))).collect();
+    let pro = if models::ready() { "steamygen Pro: set up" } else { "steamygen Pro: not set up" };
+    Ok(report::make(&st.toys.status(), &privacy::log_dir(&app), &names, pro))
 }
 
 /// Save as a new file, wherever you pick (starts in the video's folder with the video's name).
@@ -1811,9 +1913,14 @@ async fn set_fav(key: String, on: bool, st: State<'_, AppState>) -> R<()> {
 }
 
 #[tauri::command]
-async fn player_sync(playing: bool, ms: f64, rate: f64, loop_ms: Option<f64>, st: State<'_, AppState>) -> R<()> {
-    st.engine.player_sync(playing, ms, rate, loop_ms.unwrap_or(0.0));
-    Ok(())
+async fn player_sync(playing: bool, ms: f64, rate: f64, loop_ms: Option<f64>, edit: Option<bool>, st: State<'_, AppState>) -> R<Option<f64>> {
+    Ok(st.engine.player_sync(playing, ms, rate, loop_ms.unwrap_or(0.0), edit.unwrap_or(false)))
+}
+
+/// The timer for videos (1.6.0): more minutes, or 0 = the whole time again. The seconds left.
+#[tauri::command]
+async fn player_timer_more(min: f64, st: State<'_, AppState>) -> R<Option<f64>> {
+    Ok(st.engine.player_timer_more(min))
 }
 
 /// The window's answer to "are you there?" (event "alive", 1.4.14)
@@ -2202,8 +2309,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_state, save_settings, toy_test, toy_disconnect, toy_switch, toy_rescan, toy_forget, stop_all,
             vibe_start, vibe_stop, capture_key, library_list, library_resync, library_orphans, eagle_status, eagle_folders, library_folders,
-            save_thumb, set_duration, pick_folder, allow_file, open_video, attach_script, player_sync, window_alive, player_params,
-            edit_grid, video_fps, ui_zoom, upscale_info, upscale_get_model, upscale_model_row, upscale_preview, upscale_preview_frame, upscale_start, upscale_cancel, upscale_reveal, queue_resolve, keep_awake, toy_air, funscript_axis, sound_check, pro_ready, names_check, names_rename, names_undo, names_can_undo, names_word_ok, upscale_shutdown, edit_preview, edit_save, edit_save_as, edit_save_to, toy_try_vibe, toy_try_stroke, library_check, read_sound, goblin_status, goblin_pick, goblin_run, pro_watch, pro_cancel, pro_beats, pro_engines, pro_check, pro_models_download, pro_models_stop, pro_speedtest, edit_auto, edit_delete, hand_backup, hand_restore, autogen_delete, autogen_gen, pro_detect, edit_live,
+            save_thumb, set_duration, pick_folder, allow_file, open_video, attach_script, player_sync, player_timer_more, window_alive, player_params,
+            edit_grid, video_fps, ui_zoom, upscale_info, upscale_get_model, upscale_model_row, upscale_preview, upscale_preview_frame, upscale_start, upscale_cancel, upscale_reveal, queue_resolve, keep_awake, toy_air, funscript_axis, sound_check, pro_ready, names_check, names_rename, names_undo, names_can_undo, names_word_ok, upscale_shutdown, edit_preview, vib_save, problem_report, edit_save, edit_save_as, edit_save_to, toy_try_vibe, toy_try_stroke, library_check, read_sound, goblin_status, goblin_pick, goblin_run, pro_watch, ai_boxes, ai_boxes_stop, pro_changes, pro_cancel, pro_beats, pro_engines, pro_check, pro_models_download, pro_models_stop, pro_speedtest, edit_auto, edit_delete, hand_backup, hand_restore, autogen_delete, autogen_gen, pro_detect, edit_live,
             player_close, library_dirs, library_move, library_bring, library_new_dir, library_rename_dir, library_move_dir, library_remove_dir, library_undo, library_can_undo, library_files_stop, library_reveal, library_drag_out, paths_are_dirs, calib_start, rate_test_start, toy_fast_test, calib_stop, audio_start, audio_stop, audio_params, audio_devices, set_fav, set_tags, set_hidden, library_fill_stats, library_eagle_trees, autogen_build, autogen_tune, autogen_save, autogen_cached, autogen_map, script_choose, script_choice_set, player_calm, autogen_keep, fill_gaps, auto_switch, update_info, check_update, style_export, style_import, export_settings, import_settings, win_minimize, win_toggle_max, win_close, win_drag, win_fullscreen,
             privacy::data_info, privacy::data_clear, privacy::open_link, privacy::links
         ])

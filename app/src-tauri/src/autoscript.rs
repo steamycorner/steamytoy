@@ -17,7 +17,7 @@ pub const BANDS: [(f64, f64); 7] =
     [(20.0, 60.0), (60.0, 120.0), (120.0, 250.0), (250.0, 500.0), (500.0, 1000.0), (1000.0, 2000.0), (2000.0, 4000.0)];
 
 /// The audio, boiled down to curves (one value per 10 ms). Kept in memory while tuning.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct Envelope {
     /// whole spectrum energy
     pub full: Vec<f32>,
@@ -27,6 +27,12 @@ pub struct Envelope {
     /// energy per frequency band (see BANDS)
     #[serde(default)]
     pub bands: Vec<Vec<f32>>,
+    /// the clip repeats: how long one round is (ms), 0 = it doesn't (1.14.0, round.rs)
+    #[serde(skip)]
+    pub round: f64,
+    /// this is that many rounds in a row (0 = just the video)
+    #[serde(skip)]
+    pub copies: usize,
 }
 
 /// Share of each band inside [lo, hi] Hz (on a log scale, the way we hear pitch).
@@ -197,6 +203,10 @@ pub struct AutoParams {
     pub engine_gen: u32,
     /// steamytoy Pro: per second, when each shown part was first seen clearly – "ass:600,vagina:200" (ms into it)
     pub ai_onset: Vec<String>,
+    /// steamygen Pro (1.10.0): the reveals, from the AI's boxes on every frame – (ms, part, from when the tease before it goes, how strong: 0 … 1);
+    /// None = made before 1.10.0 (the older rule from `ai_seen` then)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_reveals: Option<Vec<(f64, String, f64, f64)>>,
     /// steamytoy Pro, PMVs: what the AI saw per clip (from ms, to ms, tokens like ai_seen) – one JoyCaption look per clip
     #[serde(default)]
     pub ai_clips: Vec<(f64, f64, String)>,
@@ -224,7 +234,7 @@ impl Default for AutoParams {
                accent: 0.0, push_ms: 0.0, fills: 0.0, variety: 0.0, hit_soft: 0.0, tail: 0.5, stroke_tilt: 0.0, short_fast: 0.0,
                layers: false, layer_kick: 1.0, layer_snare: 0.5, layer_voice: 0.0, handmade: String::new(),
                phrasing: true, contrast: true, cuts: vec![], cut_accent: 0.6, cuts_done: false, auto_recipe: String::new(),
-               engine: String::new(), motion: vec![], grind_recipe: "follow".into(), grind_mix: 0.35, slaps: 0.6, nudity: vec![], thrust: vec![], ai_seen: vec![], thrust_src: String::new(), ai_fps: 0.0, engine_gen: 0, ai_onset: vec![], ai_clips: vec![], act_follow: false, beat_lock: false, gen_balance: 0.5, ext_beats: vec![], beat_ai: false }
+               engine: String::new(), motion: vec![], grind_recipe: "follow".into(), grind_mix: 0.35, slaps: 0.6, nudity: vec![], thrust: vec![], ai_seen: vec![], ai_reveals: None, thrust_src: String::new(), ai_fps: 0.0, engine_gen: 0, ai_onset: vec![], ai_clips: vec![], act_follow: false, beat_lock: false, gen_balance: 0.5, ext_beats: vec![], beat_ai: false }
     }
 }
 
@@ -347,6 +357,10 @@ pub struct SongMap {
 /// The same, plus a short note for the window ("130 BPM · drops at 0:30 and 1:44", or why "On the beat"
 /// fell back to following the sound) and the song map.
 pub fn generate_with_note(env: &Envelope, p: &AutoParams) -> (Vec<(f64, f64)>, String, Option<SongMap>) {
+    if env.round >= 1000.0 && env.len() >= 50 { return crate::round::generate(env, p); }   // (1.14.0: a clip that repeats)
+    apply_note(env, p)
+}
+pub(crate) fn apply_note(env: &Envelope, p: &AutoParams) -> (Vec<(f64, f64)>, String, Option<SongMap>) {
     let (mut pts, note, map) = generate_inner(env, p);
     // steamytoy Pro: a steamybeat script with the picture (what the AI saw per clip)
     if let Some(pn) = crate::picture::shape(&mut pts, p) { return (pts, if note.is_empty() { pn } else { format!("{note} · {pn}") }, map); }
@@ -610,6 +624,11 @@ fn chrono_like_now() -> String {
     let mp = (5 * doy + 2) / 153; let dd = doy - (153 * mp + 2) / 5 + 1; let m = if mp < 10 { mp + 3 } else { mp - 9 };
     format!("{:04}-{:02}-{:02} {:02}:{:02} UTC", if m <= 2 { y + 1 } else { y }, m, dd, t / 3600, t % 3600 / 60)
 }
+/// The version a file was first made with, from its card
+pub fn first_of(path: &Path) -> Option<serde_json::Value> {
+    let c = read_card(path)?;
+    Some(if c["first"].is_object() { c["first"].clone() } else { serde_json::json!({ "by": c["by"], "made": c["made"] }) })
+}
 /// The ID card of a file (None: none – an older steamyscript, or not one at all)
 pub fn read_card(path: &Path) -> Option<serde_json::Value> {
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
@@ -633,7 +652,11 @@ pub fn kind_of_file(path: &Path) -> Option<(&'static str, bool)> {
 /// 1.4.3 – what else goes into a steamyscript's metadata, the way other editors read it: the song's parts as chapters
 /// (name, start s, end s) and the length (s)
 #[derive(Clone, Debug, Default)]
-pub struct Extra { pub chapters: Vec<(String, f64, f64)>, pub duration: f64 }
+pub struct Extra {
+    pub chapters: Vec<(String, f64, f64)>, pub duration: f64,
+    /// 1.12.0 – a changed steamyscript, not a new one: the version it was first made with { by, made }
+    pub first: Option<serde_json::Value>,
+}
 /// "build-up" → "Build-up"
 pub fn part_name(kind: &str) -> String { let mut c = kind.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() }
 
@@ -654,10 +677,15 @@ pub fn write_funscript_full(path: &Path, title: &str, actions: &[(f64, f64)], pa
         .map(|(t, p)| serde_json::json!({ "at": t.round() as i64, "pos": p.round() as i64 }))
         .collect();
     let card = match video {
-        Some(v) => Some(id_card(params, v)),
+        // every change builds the whole script again, so `by` is always the version that made what's in the file
+        Some(v) => Some({
+            let mut c = id_card(params, v);
+            if let Some(f) = extra.and_then(|x| x.first.as_ref()).filter(|f| f["by"].is_string() && f["by"] != c["by"]) { c["first"] = f.clone(); }
+            c
+        }),
         None => read_card(path).map(|mut c| {   // the same file again: its card stays, what it is follows the settings
             let fresh = id_card(params, &VideoRef::default());
-            c["type"] = fresh["type"].clone(); c["toy"] = fresh["toy"].clone(); c["by"] = fresh["by"].clone(); c
+            c["type"] = fresh["type"].clone(); c["toy"] = fresh["toy"].clone(); c
         }),
     };
     let mut meta = serde_json::json!({
@@ -978,7 +1006,7 @@ pub fn decode(data: &[u8]) -> Option<Envelope> {
     let full = take();
     let low = if has_low { take() } else { vec![] };
     let bands = (0..nb).map(|_| take()).collect();
-    Some(Envelope { full, low, bands })
+    Some(Envelope { full, low, bands, ..Default::default() })
 }
 
 /// Keep a video's analysis (and make room if the kept ones grew too big).
@@ -994,7 +1022,8 @@ pub fn save_cache(video: &Path, env: &Envelope) {
 /// A kept analysis of this video, if it's still the same file.
 pub fn load_cache(video: &Path) -> Option<Envelope> {
     let p = cache_path(video)?;
-    let env = decode(&std::fs::read(&p).ok()?)?;
+    let mut env = decode(&std::fs::read(&p).ok()?)?;
+    env.round = crate::round::of(video);
     // used now: it moves to the back of the "drop first" line
     if let Ok(f) = std::fs::File::options().write(true).open(&p) {
         let _ = f.set_modified(std::time::SystemTime::now());
@@ -1125,7 +1154,7 @@ pub fn clean_helper(v: &serde_json::Value) -> Option<serde_json::Value> {
     // colours per helper (since 0.17.1): spot / edge / beat → low, high (#rrggbb), follow
     if let Some(cs) = o.get("cols").and_then(|x| x.as_object()) {
         let mut out_c = serde_json::Map::new();
-        for g in ["spot", "edge", "beat"] {
+        for g in ["spot", "ring", "glow", "dot", "edge", "beat"] {
             let Some(c) = cs.get(g).and_then(|x| x.as_object()) else { continue };
             let mut one = serde_json::Map::new();
             for k in ["low", "high"] {
@@ -1137,6 +1166,16 @@ pub fn clean_helper(v: &serde_json::Value) -> Option<serde_json::Value> {
             if !one.is_empty() { out_c.insert(g.into(), serde_json::Value::Object(one)); }
         }
         if !out_c.is_empty() { out.insert("cols".into(), serde_json::Value::Object(out_c)); }
+    }
+    // each helper's own size, strength … (since 1.10.2): checked like the rest
+    if let Some(own) = o.get("own").and_then(|x| x.as_object()) {
+        let mut out_o = serde_json::Map::new();
+        for g in ["ring", "glow", "dot", "beat"] {
+            let Some(c) = own.get(g).and_then(|x| x.as_object()) else { continue };
+            let only: serde_json::Map<_, _> = c.iter().filter(|(k, _)| ["size", "opacity", "thick", "pulse", "boost", "trail", "soft", "stretch"].contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
+            if let Some(one) = clean_helper(&serde_json::Value::Object(only)) { out_o.insert(g.into(), one); }
+        }
+        if !out_o.is_empty() { out.insert("own".into(), serde_json::Value::Object(out_o)); }
     }
     for k in ["follow", "line", "edgeFlash", "beatParts", "glitchTear", "shown"] {
         if let Some(b) = o.get(k).and_then(|x| x.as_bool()) { out.insert(k.into(), b.into()); }
@@ -1329,7 +1368,7 @@ mod tests {
                 }
             }
         }
-        Envelope { full, low, bands: vec![] }
+        Envelope { full, low, bands: vec![], ..Default::default() }
     }
 
     #[test]
@@ -1352,7 +1391,7 @@ mod tests {
 
     #[test]
     fn silence_gives_nothing() {
-        let quiet = Envelope { full: vec![1e-6; 1000], low: vec![1e-7; 1000], bands: vec![] };
+        let quiet = Envelope { full: vec![1e-6; 1000], low: vec![1e-7; 1000], bands: vec![], ..Default::default() };
         assert!(generate(&quiet, &AutoParams::default()).is_empty());
     }
 
@@ -1369,7 +1408,7 @@ mod tests {
             }
         }
         let full: Vec<f32> = (0..n).map(|i| bands.iter().map(|b| b[i]).sum()).collect();
-        Envelope { full, low: vec![], bands }
+        Envelope { full, low: vec![], bands, ..Default::default() }
     }
 
     #[test]
@@ -1397,7 +1436,7 @@ mod tests {
             if i >= 1000 && i % 25 < 2 { bands[6][i] += 0.05; }
         }
         let full: Vec<f32> = (0..n).map(|i| bands.iter().map(|b| b[i]).sum()).collect();
-        Envelope { full, low: vec![], bands }
+        Envelope { full, low: vec![], bands, ..Default::default() }
     }
 
     #[test]
@@ -1493,7 +1532,8 @@ mod style_helper_tests {
             "style": "beat", "beatLayout": "converge", "low": "#7B2CFF", "high": "javascript:alert(1)",
             "size": 99.0, "opacity": 0.5, "beatGlow": -3, "follow": true, "evil": "<script>", "blend": "multiply",
             "styles": ["edge", "glitch", "edge", "<img>", 3], "glitch": 7, "shown": true,
-            "cols": {"edge": {"low": "#FFFFFF", "high": "red", "follow": false}, "evil": {"low": "#000000"}}
+            "cols": {"edge": {"low": "#FFFFFF", "high": "red", "follow": false}, "evil": {"low": "#000000"}},
+            "own": {"ring": {"size": 99.0, "trail": "long", "own": {"dot": {"size": 1}}, "evil": 1}, "evil": {"size": 1}, "dot": {"trail": "<b>"}}
         });
         let c = super::clean_helper(&v).unwrap();
         assert_eq!(c["style"], "beat");
@@ -1507,6 +1547,7 @@ mod style_helper_tests {
         assert_eq!(c["styles"], serde_json::json!(["edge", "glitch"]), "known helpers only, each once");
         assert_eq!(c["glitch"], 1.0);
         assert_eq!(c["shown"], true);
+        assert_eq!(c["own"], serde_json::json!({"ring": {"size": 5.0, "trail": "long"}}), "each helper's own settings, checked");
         assert_eq!(c["cols"], serde_json::json!({"edge": {"low": "#ffffff", "follow": false}}), "colours per helper, checked");
         // versions: only vibrate / stroke, each checked
         let st: super::Style = serde_json::from_str(r#"{"name":"two","made_for":"vibrate","settings":{"shape":"sound"},

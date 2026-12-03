@@ -50,7 +50,7 @@ impl Curves {
             per: ((r / 100.0).round() as usize).max(1), aa, lp_a: 1.0 - (-2.0 * std::f64::consts::PI * 150.0 / r).exp(), lp: 0.0,
             bands: BANDS.iter().map(|&(lo, hi)| [Biquad::band(lo, hi, r), Biquad::band(lo, hi, r)]).collect(),
             acc: vec![0.0; BANDS.len()], af: 0.0, al: 0.0, k: 0,
-            env: Envelope { full: vec![], low: vec![], bands: vec![vec![]; BANDS.len()] },
+            env: Envelope { full: vec![], low: vec![], bands: vec![vec![]; BANDS.len()], ..Default::default() },
         }
     }
     #[inline]

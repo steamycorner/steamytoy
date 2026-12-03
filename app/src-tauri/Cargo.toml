@@ -1,6 +1,6 @@
 [package]
 name = "steamytoy"
-version = "1.5.8"
+version = "1.17.0"
 license = "MIT"
 authors = ["steamycorner"]
 description = "steamytoy – toy control, vibes and funscript player"
@@ -20,7 +20,7 @@ tauri-build = { version = "2.7.6", features = [] }
 # to switch off the Edge (WebView2) browser features in the window – the same versions Tauri already uses
 webview2-com = "0.39"
 windows-core = "0.62"   # (1.5.0: dragging files out; comes with windows anyway)
-windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_System_Power", "Win32_System_Ole", "Win32_System_Com", "Win32_System_SystemServices", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }   # (1.0.1: the graphics card's own memory, every brand)
+windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_System_Power", "Win32_System_Registry", "Win32_System_Ole", "Win32_System_Com", "Win32_System_SystemServices", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }   # (1.0.1: the graphics card's own memory, every brand)
 
 [dependencies]
 tauri = { version = "2.12.7", features = ["tray-icon", "protocol-asset"] }
