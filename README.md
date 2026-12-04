@@ -8,8 +8,6 @@
 
 <p align="center"><b><a href="../../releases">⬇ Download for Windows</a></b> · <a href="docs/GUIDE.md">User guide</a> · <a href="https://discord.gg/Udg9sNTBHb">Discord</a></p>
 
-<p align="center"><img src="docs/screenshots/connect.png" width="820" alt="steamytoy – your toy on top, steamyvibe below"></p>
-
 > **18+ only.** steamytoy controls adult toys and is for adults of legal age where they live – in private, with the
 > consent of everyone involved. It's a free hobby project by **steamycorner**, in **alpha** (early, still changing),
 > provided as is, without warranty. Read **[Safety](#safety)** before the first use: start low – Stop is always one key away.
@@ -45,12 +43,6 @@
 - **Little helpers:** hover any button for what it does and its key · a gamepad works as a remote · the interface
   can be made bigger for large screens · a censored mode for safe-for-work screenshots covers
   videos, pictures and names – you choose how it looks, how strong it is and where.
-
-| steamyvibe – sound mode | steamylib – library |
-|---|---|
-| <img src="docs/screenshots/sound.png" alt="steamyvibe in sound mode"> | <img src="docs/screenshots/lib.png" alt="steamylib library (demo names)"> |
-| **Privacy & data** | **First start** |
-| <img src="docs/screenshots/privacy.png" alt="Settings – Privacy & data"> | <img src="docs/screenshots/welcome.png" alt="Welcome screen with the promise and safety note"> |
 
 Every tab in detail: **[user guide](docs/GUIDE.md)**.
 
