@@ -1,0 +1,301 @@
+/* 1.67.0: the look of lib only (taken out of app.css, in the same order; app.css is loaded first). */
+.libtools { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.libtools .s-select { width: auto; height: 32px; padding: 0 8px; }
+#v-fun[data-sub="player"] .libtools { display: none; }
+.libfoot { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--s-line-soft); font-size: 11.5px; color: var(--s-dim); display: flex; gap: 18px; flex-wrap: wrap; }
+/* library sections: favorites on top, then everything else */
+.libsec + .libsec { margin-top: 26px; }
+.libhead { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font: 700 11px var(--s-font); text-transform: uppercase; letter-spacing: 1.2px; color: var(--s-label); }
+.libhead .s-count { font-size: 11px; letter-spacing: 0; }
+.libsec.rest .libhead { padding-top: 18px; border-top: 1px solid var(--s-line-soft); } .queuebox .q-dragging, .queuebox .q-dragging * { cursor: grabbing !important; } .mark.auto.grind .sk-ic, .mark .also .sk-ic.g { color: var(--s-amber) !important; }
+.mark .ak svg { width: 12px !important; height: 12px !important; color: rgba(255,255,255,.22) !important; }
+.mark .ak svg.on { color: #fff !important; }
+
+/* ---- library sync: hard to miss (0.4.9) ---- */
+.libsync { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; margin: 0 0 14px; background: var(--s-surface); border: 1px solid var(--s-line); border-left: 2px solid var(--s-magenta); font-size: 12.5px; color: var(--s-fg-2); }
+.libsync .s-progress { height: 3px; }
+#v-lib .subbar .libtools { display: flex; }
+.intm { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; margin-left: auto; }
+.intm i:nth-child(1) { height: 4px; } .intm i:nth-child(2) { height: 6px; } .intm i:nth-child(3) { height: 8px; }
+.intm i:nth-child(4) { height: 10px; } .intm i:nth-child(5) { height: 11px; }
+#grid.list .c-script { grid-column: 3; } #grid.list .c-int { grid-column: 4; } #grid.list .c-len { grid-column: 5; }
+#grid.list .c-plays { grid-column: 6; } #grid.list .c-last { grid-column: 7; }
+#grid.list .intm { margin-left: 0; }
+#grid.list .libsec.rest .libhead { margin-bottom: 8px; }
+.viewseg { flex: none; }
+#lib-more .badge { background: var(--s-cyan, #39f3ff); color: #08080c; }
+/* row 2: what you are looking at */
+.libkinds { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--s-line); background: var(--s-surface); min-width: 0; flex-wrap: wrap; }
+.libkinds .lk:hover { color: #fff; border-color: var(--s-fg-2); }
+.libkinds .lk .ks { --z: 15px; }
+.libkinds .lk.on { color: #fff; border-color: var(--k, #fff); background: color-mix(in srgb, var(--k, #fff) 12%, transparent); }
+.libkinds .lk.on i { color: var(--s-fg-2); }
+.libkinds .lk.all.on { border-color: #fff; background: rgba(255,255,255,.06); }
+.libkinds .lk-div { width: 1px; height: 22px; background: var(--s-line); margin: 0 6px; } .libkinds .lf:hover .x { color: #fff; }
+/* the sort button and its menu */
+.sortbtn { gap: 6px; }
+.sortmenu { top: calc(100% + 6px); left: 0; width: 280px; padding: 6px 0; display: flex; flex-direction: column; }
+.sortmenu button span { margin-left: auto; color: var(--s-muted); font-size: 12px; }
+/* the menu behind ⋯ */
+.libdots { top: calc(100% + 6px); right: 0; width: 220px; padding: 6px 0; display: flex; flex-direction: column; }
+/* search: Ctrl F and the suggestions while typing */
+.libsearch { position: relative; min-width: 170px; } .libsearch .s-input { min-width: 0; }
+/* (1.90.0: in a small window the search lay under Filters and Sort) */
+@media (max-width: 1400px) { .sortbtn .sb-l, .libsearch .q-k { display: none; } .sortbtn b { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+.libsearch.has .q-k, .libsearch:focus-within .q-k { display: none; }
+.libsugg { top: calc(100% + 6px); left: 0; width: 340px; padding: 6px 0; display: flex; flex-direction: column; } .libsugg button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cz-folders .libkinds .cz-f, .cz-folders .libfil .cz-f, .cz-folders .libsugg .cz-f { filter: blur(4px); }
+/* 1.27.0 the quick look */
+.seen-bar { height: 3px; background: var(--s-line); }
+.qord { margin: 0; }
+#lq-watch-r { flex-wrap: wrap; } #lq-ord { flex: 1 0 100%; } #lq-ord:empty { display: none; }
+#lq-go:has(small) { height: auto; min-height: 34px; padding-top: 5px; padding-bottom: 5px; flex-direction: column; gap: 1px; line-height: 1.15; } #lq-go small { font: 500 10.5px var(--s-font); opacity: .8; }
+.sv-better { margin: 10px 0 12px; padding: 0 0 0 18px; display: grid; gap: 6px; }
+.qfoot { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+
+/* ---- steamylib folder tree (0.4.17) ---- */
+.libbody { display: grid; grid-template-columns: var(--tree, 230px) minmax(0, 1fr); min-height: 0; }
+/* (1.3.25) steamylib's queue: a column on the right, like steamy4k's */
+#v-lib.lq-open .libbody { grid-template-columns: var(--tree, 230px) minmax(0, 1fr) clamp(260px, 22cqw, 320px); }
+#v-lib.notree.lq-open .libbody { grid-template-columns: minmax(0, 1fr) clamp(260px, 22cqw, 320px); }
+#v-lib:not(.lq-open) .lq { display: none; }
+.lq-set { display: grid; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--s-line); flex: none; }
+.lq-drop { display: grid; gap: 8px; justify-items: center; }
+.lq-drop .s-btn:empty { display: none; }
+.lq-awake { font-size: 11px; color: var(--s-muted); }
+#v-lib.notree .libbody { grid-template-columns: minmax(0, 1fr); }
+.treebtn { width: 34px; height: 32px; flex: none; }
+.scheck-group { font: 700 11px var(--s-font); letter-spacing: .5px; text-transform: uppercase; color: var(--s-dim); padding: 12px 2px 6px; }
+.scheck-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 8px 2px; border-bottom: 1px solid var(--s-line); font-size: 12.5px; color: var(--s-fg-2); }
+#v-fun.lq-mine #au-ask { display: none; }
+
+/* ---- 1.5.0: steamylib like the Explorer – folders, selecting, dragging (lib.js) ---- */
+.libbody > .libside { grid-column: 1; grid-row: 1; } #v-lib .libbody > #f-lib, .lib-bars { grid-column: 2; grid-row: 1; } .libbody > .lq { grid-row: 1; grid-column: 3; }
+#v-lib.notree .libbody > #f-lib, #v-lib.notree .lib-bars { grid-column: 1; } #v-lib.notree .libbody > .lq { grid-column: 2; }
+.lib-bars { align-self: end; z-index: 5; pointer-events: none; display: grid; }
+.lib-bar { pointer-events: auto; position: relative; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 7px 10px 7px 16px; background: var(--s-surface-3); border-top: 1px solid var(--s-line-strong); font-size: 12.5px; color: var(--s-fg-2); min-width: 0; } .lib-bar #lf-t, .lib-bar #ls-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-upd { border-left: 2px solid var(--s-cyan); padding: 11px 12px 11px 16px; } .lib-upd #lu-t { line-height: 1.5; color: var(--s-fg-2); }
+.mark .vt { margin-left: 5px; font-size: 10.5px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; } .mark .vt.old { color: var(--s-fg-2); font-weight: 500; } .search .q-x:hover { color: #fff; } .search .q-x svg { position: static; width: 14px; height: 14px; }
+
+/* 1.28.0 – upscaled versions on one tile (Road No43) */
+/* 1.74.0 (T2 as drawn): a small white mark in the tile's top right corner – under the script's mark when the tile has one – and
+   above the tile's buttons (it sat bottom left, where its switch slid under the play button) */
+.tile .thumb .up4k { position: absolute; right: 6px; top: 6px; z-index: 4; padding: 1px 5px; font: 700 10px/1.5 system-ui, "Segoe UI", sans-serif; letter-spacing: .4px; color: #060507; background: #fff; }
+.tile .thumb:has(.mark) .up4k { top: 32px; } #grid.list .thumb .up4k { top: 4px; right: 4px; }
+/* 1.66.7 a steamyscript plays first, the video's own funscript is the small "+" after it, in the funscript's cyan (mint for a steamyfixscript) */
+.thumb .mark.auto .also-real { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; padding-left: 6px; border-left: 1px solid rgba(255,255,255,.18); color: var(--c-heat-fun, #39f3ff); }
+.thumb .mark.auto .also-real.fix { color: #5ee6a0; }
+/* steamylib's bar, redrawn with the pink rule: the Filters count white, "58 of 1110" pink */
+#lib-more .badge { background: #fff; color: #08080c; }
+.tile .thumb .up4k.off { background: transparent; color: #fff; outline: 1px solid rgba(255,255,255,.7); }   /* 1.70.0 T2: this clip opens as its original */
+/* 1.71.0 T2: the mouse over the tile makes the mark a two-part switch (original · 4k); while steamy4k works: an outlined mark + a thin bar */
+.tile .thumb .up4k .u-sw { display: none; } .tile:hover .thumb .up4k:not(.busy) .u-one { display: none; }
+.tile:hover .thumb .up4k:not(.busy) { padding: 0; background: rgba(8,7,12,.85); outline: 1px solid rgba(255,255,255,.6); color: #fff; }
+.tile:hover .thumb .up4k .u-sw { display: inline-flex; } .up4k .u-sw b { padding: 1px 6px; cursor: pointer; font-weight: 700; } .up4k .u-sw b.on { background: #fff; color: #060507; }
+.tile .thumb .up4k b { font-weight: inherit; }
+.tile .thumb .up4k.busy { background: transparent; color: #fff; outline: 1px solid rgba(255,255,255,.7); }
+.tile .thumb .k4bar { position: absolute; left: 0; bottom: 0; height: 2px; background: #fff; z-index: 2; pointer-events: none; }
+
+/* 1.81.0 – the mark is the door (the user's pick A, 2026-12-12): the mark and a small + beside it; a draft's mark below (vers.js) */
+.tile .thumb { container: tile / inline-size; }
+.mks { position: absolute; right: 6px; top: 6px; z-index: 3; max-width: calc(100% - 34px); display: flex; flex-direction: column; align-items: flex-end; gap: 4px; pointer-events: none; }
+.mkr { display: flex; gap: 4px; max-width: 100%; justify-content: flex-end; } .thumb .mks .mark { position: static; max-width: none; min-width: 0; }
+.thumb .mark.nv, #grid.list .c .mark.nv { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 7px; flex: none; box-sizing: border-box; background: rgba(5,4,7,.88); border: 1px solid var(--k); color: #fff; font: 600 11px var(--s-font); letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.mark.nv > i { width: 8px; height: 8px; background: var(--k); flex: none; } .mark.nv > u { text-decoration: none; }
+.thumb .mark.nv.add, #grid.list .c .mark.nv.add { border: 1px dashed rgba(255,255,255,.55); pointer-events: auto; cursor: pointer; gap: 0; } .mark.nv.add > i { display: none; }
+.thumb .mark.nv.add:hover, #grid.list .c .mark.nv.add:hover { background: #fff; color: #14061a; border-style: solid; }
+.thumb .mark.nv.mkg { border-style: dashed; } .thumb .mark.nv.drf, #grid.list .c .mark.nv.drf { background: color-mix(in srgb, var(--k) 30%, #050407); pointer-events: auto; cursor: pointer; } .mark.nv.drf:hover { background: color-mix(in srgb, var(--k) 55%, #050407) !important; }
+.tile .mks.two .mark:not(.nv) > :is(.also, .also-real, .ak), .tile:hover .thumb .mks .mark:not(.nv) > :is(.also, .also-real) { display: none; }
+.nvbar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--k); z-index: 3; transition: width .3s; }
+/* 1.206.1 (the user: "the plus is not down there, it's still up in the corner"): on every size the ＋ stands with Play and ⋯ at the bottom left, the marks
+   start at the top right. The 4K mark: right of the stars, never on a mark (TODO 201) */
+#grid:not(.list) .thumb .mks:is(.mks, :has(.mk-ics)) { left: 6px; bottom: 6px; max-width: none; }
+#grid:not(.list) .mks > .mkr:first-child { position: absolute; left: 60px; bottom: 0; } #grid.one:not(.list) .mks > .mkr:first-child { left: 30px; }
+#grid:not(.list) .mark.nv.add { height: 26px; min-width: 26px; justify-content: center; }
+#grid:not(.list) .thumb .up4k { top: 9px; right: auto; left: 38px; } #grid:not(.list) .thumb:has(.fav.on) .up4k { left: 94px; } #grid:not(.list) .thumb:has(.fav:hover) .up4k { visibility: hidden; }
+@container tile (max-width: 175px) { .mks .mark:not(.nv) { padding: 0 4px !important; } .mks .mark:not(.nv) > :not(:first-child), .mks .mark:not(.nv) .sk-n { display: none !important; } .mks .mark.real { font-size: 0 !important; gap: 0; } .mks .mark.add > u { display: none; } .mks .mark.nv { font-size: 10px !important; padding: 0 5px !important; } }
+#grid.list .thumb .mks, #grid.list .nvbar { display: none; } #grid.list .c .mks { position: static; flex-direction: row; max-width: 100%; pointer-events: auto; } #grid.list .c .mark.nv { height: 20px; }
+.newpop { position: fixed; z-index: 60; width: 316px; padding: 8px; display: flex; flex-direction: column; gap: 1px; background: #0d0a12; border: 1px solid rgba(255,255,255,.24); box-shadow: 0 18px 40px #000; } .newpop.hidden { display: none; }
+.newpop .vr-lab { padding: 6px 8px 5px; } .newpop hr { width: 100%; height: 1px; border: 0; background: rgba(255,255,255,.12); margin: 5px 0; }
+#grid.list .listhead, #grid.list .tile { grid-template-columns: 96px minmax(0, 1fr) 250px 120px 64px 80px 110px; }
+
+/* ---- 1.85.0: stars, watch later, not seen, saved searches (the user's picks A, A, A) */
+.thumb .fav { width: auto; min-width: 26px; padding: 0 6px; display: flex; align-items: center; gap: 1px; }
+.thumb .fav i { display: none; line-height: 0; color: rgba(255,255,255,.28); } .thumb .fav i svg { width: 13px; height: 13px; fill: currentColor; stroke: none; }
+.thumb .fav i:first-child, .thumb .fav.on i, .thumb .fav:hover i { display: block; }
+.thumb .fav:not(.on):not(:hover) i:first-child { color: var(--s-fg-2); } .thumb .fav:not(.on):not(:hover) i:first-child svg { width: 14px; height: 14px; fill: none; stroke: currentColor; }
+.thumb .fav i.y { color: var(--s-amber, #ffb547); }
+.thumb .fav:hover i { color: #fff; } .thumb .fav:hover i:hover ~ i { color: rgba(255,255,255,.28); }
+.thumb .later { position: absolute; left: 6px; top: 36px; width: 26px; height: 26px; display: grid; place-items: center; background: rgba(5,4,7,.78); color: var(--s-fg-2); z-index: 3; opacity: 0; transition: opacity .12s; }
+.thumb .later svg { width: 14px; height: 14px; } .tile:hover .thumb .later, .thumb .later.on { opacity: 1; } .thumb .later:hover { color: #fff; }
+.thumb .later.on { color: #fff; background: rgba(255,255,255,.24); }
+.tile.unseen .t::before { content: ""; display: inline-block; width: 6px; height: 6px; background: var(--acc, var(--s-magenta)); margin-right: 7px; vertical-align: 2px; }
+/* 1.91.0 (point 90: the tag lay over the stars) – five stars and a script's tag don't fit side by side on a normal tile: there it's one star
+   with its number, and while you point at it all five open and the tag steps aside. A tile that's wide enough, or without a script's tag, keeps five */
+@container tile (max-width: 309px) {
+    #grid:not(.list) .thumb:has(.mk-ics):has(.fav.on) .up4k { left: 48px; }
+    #grid:not(.list) .thumb:has(.mk-ics) .fav.on:not(:hover) i:not(:first-child) { display: none; }
+    #grid:not(.list) .thumb:has(.mk-ics) .fav.on:not(:hover)::after { content: attr(data-n); margin-left: 3px; font: 700 11px/1 var(--s-font); color: #fff; font-variant-numeric: tabular-nums; }
+    #grid:not(.list) .thumb:has(.mk-ics):has(.fav:hover) .mks { visibility: hidden; }
+}
+/* the smallest tiles: lower buttons, so stars, clock, Play and ⋯ all have their own place */
+@container tile (max-width: 194px) { #grid:not(.list) :is(.fav, .later, .go, .more) { height: 20px; } #grid:not(.list) .later { top: 30px; } #grid:not(.list) :is(.go, .more) { bottom: 4px; } }
+#grid.one:not(.list) .thumb .more { left: 6px; }
+#grid.list .thumb .fav { padding: 0; min-width: 0; justify-content: center; } #grid.list .thumb .fav i:not(:first-child), #grid.list .thumb .later { display: none; }
+.libtop { min-width: 0; }
+.libsaved { background: var(--s-bg, #050407); padding-top: 6px; padding-bottom: 6px; }
+.libsaved .ls-l { font-size: 11.5px; color: var(--s-dim); margin-right: 4px; }
+.libsaved .lk svg { width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; }
+.libsaved .lk.on { border-color: var(--acc, var(--s-magenta)); background: color-mix(in srgb, var(--acc, var(--s-magenta)) 14%, transparent); }
+.libsaved .ls-add { border-style: dashed; color: var(--s-dim); }
+.libsaved .ls-name { height: 26px; width: 220px; font-size: 12px; padding: 0 8px; }
+/* 1.91.0 – the filters beside the clips (point 86): the folder list's second tab */
+.nf-tabs { display: flex; flex: none; margin: 4px 10px 0; border-bottom: 1px solid var(--s-line); }
+.nf-tabs button { flex: 1; height: 34px; background: none; border: 0; color: var(--s-muted); font: 600 12.5px var(--s-font); cursor: pointer; }
+.nf-tabs button:hover { color: #fff; } .nf-tabs .on { color: #fff; box-shadow: inset 0 -2px 0 var(--s-magenta); } .nf-tabs b { margin-left: 5px; font-weight: 700; color: var(--s-magenta); }
+.libfil { flex: 1; min-height: 0; overflow: auto; padding: 6px 0 12px; }
+.libside[data-at="folders"] .libfil, .libside[data-at="filters"] .libtree { display: none; }
+.tree-drop .libside[data-at="filters"] .libtree { display: flex; } .tree-drop .libside[data-at="filters"] .libfil { display: none; }
+.nf-g { padding-bottom: 9px; } .nf-g > .s-label { display: flex; align-items: baseline; padding: 8px 12px 6px; font-size: 10.5px; }
+.nf-g > .s-label button { margin-left: auto; background: none; border: 0; padding: 0; color: var(--s-fg-2); font: 600 11px var(--s-font); letter-spacing: 0; text-transform: none; cursor: pointer; } .nf-g > .s-label button:hover { color: #fff; }
+.nf-l { display: grid; } .nf-l button { display: flex; align-items: center; gap: 9px; height: 25px; padding: 0 12px; background: none; border: 0; color: var(--s-fg-2); font: 500 12.5px var(--s-font); text-align: left; cursor: pointer; min-width: 0; }
+.nf-l button:hover { background: var(--s-card-hover); color: #fff; } .libside button:focus-visible { outline: 2px solid var(--s-magenta); outline-offset: -2px; }
+.nf-l button::before { content: ''; width: 11px; height: 11px; flex: none; border: 1px solid var(--s-line-hover, #4a4555); } .nf-l button.on { color: #fff; } .nf-l button.on::before { background: #fff; border-color: #fff; box-shadow: inset 0 0 0 2px var(--s-window); }
+.nf-l button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nf-l button i { margin-left: auto; font-style: normal; font-size: 11.5px; color: var(--s-muted); font-variant-numeric: tabular-nums; }
+.nf-l .nf-more { color: var(--s-muted); } .nf-l .nf-more::before { visibility: hidden; }
+.nf-none { padding: 4px 12px 2px; font-size: 11.5px; line-height: 1.4; color: var(--s-muted); overflow-wrap: anywhere; }
+.nf-ai { display: flex; align-items: center; gap: 8px; padding: 4px 12px 8px; font-size: 12px; color: var(--s-fg-2); } .nf-ai .grow { flex: 1; min-width: 0; }
+.nf-ai button { background: none; border: 0; padding: 0; color: var(--s-cyan, #39f3ff); font: 600 12px var(--s-font); text-align: left; cursor: pointer; } .nf-bar { margin: 0 12px 8px; }
+.nf-ask { display: grid; gap: 9px; padding: 2px 12px 10px; font-size: 12px; line-height: 1.45; color: var(--s-fg-2); } .nf-ask .s-btn { justify-self: start; height: 28px; padding: 0 12px; font-size: 12px; }
+
+.libtree .lt-c { display: contents; } .libtree .lt-c svg { color: var(--c); }   /* (1.118.0) a folder from a folder list file, in its own colour */
+
+/* 1.121.0 (feedback 005 points 09, 23): Resync and Check scripts beside the folder button; "synced …" right of the saved searches;
+   the syncing note lies over the tiles instead of pushing them down */
+.libsavedrow { display: flex; align-items: center; min-width: 0; }
+.libsavedrow .libsaved { flex: 1; min-width: 0; }
+.libsavedrow .libsaved.hidden + .synced { margin-left: auto; }
+.libsavedrow .synced { flex: none; padding: 4px 14px; margin-left: auto; }
+#f-lib { position: relative; }
+.libsavedrow .synced.on { color: #fff; }
+.libsaved .ls-del { display: inline-block; margin: 0 -4px 0 6px; padding: 0 4px; color: var(--s-dim); font-style: normal; opacity: 0; transition: opacity .12s; }
+.libsaved .ls-s:hover .ls-del, .libsaved .ls-s.on .ls-del { opacity: 1; }
+.libsaved .ls-del:hover { color: #fff; }
+/* 1.121.0 (feedback 005 point 11): the number of clips for Make steamyscripts stands out in every colour mode: white plate, dark number */
+#lib-batch .badge, #ls-lq .badge { min-width: 22px; height: 20px; padding: 0 6px; margin-left: 8px; background: #fff; color: #08080c; font: 800 12.5px var(--s-font); box-shadow: 0 0 0 2px rgba(0, 0, 0, .35); }
+
+/* ---- 1.122.0 – the script marks under the ＋ (TODO 149); since 1.206.0 pictures (TODO 316, the user's pick A): one tag per script = where it comes
+   from | the toy, in its kind's colour. Plays = filled with a small ▶, a draft = dashed and says so, done says nothing. Its name floats (#mk-name, vers.js) */
+#grid:not(.list) .thumb .mks .mkr > .mark:not(.nv) { display: none; }
+#grid.list .mk-ics { display: none; }
+.mk-ics { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; pointer-events: auto; }
+.mk-more { display: none; align-items: center; height: 22px; box-sizing: border-box; padding: 0 6px; background: rgba(5,4,7,.88); border: 1px solid rgba(255,255,255,.55); color: #fff; font: 700 11px/1 var(--s-font); white-space: nowrap; cursor: pointer; } .mk-more:hover { background: #fff; color: #14061a; }
+.mk-more.dr { border-style: dashed; } .mk-more > em { margin-left: 5px; font-style: normal; font-weight: 600; font-size: 10.5px; }
+.mk-li { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 10px; min-height: 38px; padding: 4px 8px; background: none; border: 0; color: #fff; font: 600 12.5px var(--s-font); text-align: left; cursor: pointer; } .mk-li:hover, .mk-li:focus-visible { background: rgba(255,255,255,.09); }
+.mk-li > .mk-ib { justify-self: end; } .mk-li small { display: block; margin-top: 1px; color: var(--s-fg-2); font: 500 11.5px var(--s-font); }
+#grid:not(.list) .thumb .mark.nv.drf.said { display: none; }
+.mk-ib { display: inline-flex; align-items: center; height: 22px; box-sizing: border-box; padding: 0; flex: none; white-space: nowrap; background: rgba(5,4,7,.88); border: 1px solid var(--k); color: var(--k); font-style: normal; }
+.mk-ib[role="button"] { cursor: pointer; } .mk-ib[role="button"]:hover { box-shadow: 0 0 0 1px var(--k); }
+.mk-ib > i { width: 20px; height: 20px; display: grid; place-items: center; flex: none; } .mk-ib > .mk-ty { color: #fff; border-left: 1px solid color-mix(in srgb, var(--k) 55%, transparent); }
+.mk-ib > em { padding: 0 2px 0 6px; font: 600 10.5px/1 var(--s-font); font-style: normal; color: #fff; }
+.mk-ib > .mk-p { width: 7px; height: 9px; margin-left: 6px; flex: none; fill: currentColor; }
+.mk-ib.dr { border-style: dashed; background: color-mix(in srgb, var(--k) 32%, #050407); }
+.mk-ib.on { background: var(--k); color: #060507; } .mk-ib.on > .mk-ty { color: #060507; border-left-color: rgba(6,5,7,.4); }
+.mk-ib.on.dr { border-color: #060507; } .mk-ib.on.dr > em { color: #060507; font-weight: 700; }   /* (the draft is what plays: filled, its edge still dashed) */
+/* the smallest tiles: everything a bit lower */
+@container tile (max-width: 194px) {
+    .mk-ib { height: 19px; } .mk-ib > i { width: 17px; height: 17px; } .mk-ib .mk-k { width: 12px; height: 12px; } .mk-ib > em { padding: 0 1px 0 4px; font-size: 9.5px; } .mk-ib > .mk-p { margin-left: 4px; }
+    #grid:not(.list) .thumb .mks:is(.mks, :has(.mk-ics)) { bottom: 4px; }
+    #grid:not(.list) .mark.nv.add { height: 20px; min-width: 22px; padding: 0 !important; } #grid:not(.list) .mark.nv.add > u { display: none; }
+    .mk-more { height: 19px; padding: 0 5px; font-size: 10px; } .mk-more > em { font-size: 9.5px; }
+    #grid:not(.list) .thumb .up4k { top: 8px; }
+}
+/* too many to stand under each other (rows of 25 px from the top to the length; small tiles: 22 px): the one that plays + ☰ */
+@container tile (max-width: 171px) { .mk-ics[data-n="3"] > .mk-ib:not(.on) { display: none; } .mk-ics[data-n="3"] > .mk-more { display: inline-flex; } }
+@container tile (max-width: 237px) { .mk-ics[data-n="4"] > .mk-ib:not(.on) { display: none; } .mk-ics[data-n="4"] > .mk-more { display: inline-flex; } }
+@container tile (max-width: 282px) { .mk-ics[data-n="5"] > .mk-ib:not(.on) { display: none; } .mk-ics[data-n="5"] > .mk-more { display: inline-flex; } }
+@container tile (max-width: 326px) { .mk-ics[data-n="6"] > .mk-ib:not(.on) { display: none; } .mk-ics[data-n="6"] > .mk-more { display: inline-flex; } }
+@container tile (max-width: 371px) { .mk-ics[data-n="7"] > .mk-ib:not(.on) { display: none; } .mk-ics[data-n="7"] > .mk-more { display: inline-flex; } }
+.mk-ics[data-n="8"] > .mk-ib:not(.on) { display: none; } .mk-ics[data-n="8"] > .mk-more { display: inline-flex; }
+/* … and while a new one is being made there, its plate needs the row: only ☰ */
+@container tile (max-width: 171px) { .mks.two .mk-ics:not([data-n="2"]) > .mk-ib { display: none; } }
+#mk-name { position: fixed; z-index: 70; display: none; align-items: center; box-sizing: border-box; padding: 0 9px; white-space: nowrap; pointer-events: none; background: rgba(5,4,7,.96); border: 1px solid var(--k); color: #fff; font: 600 11.5px var(--s-font); }
+#mk-name.on { display: flex; }
+.mk-leg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; margin-top: 12px; }
+.mk-leg > span { display: grid; grid-template-columns: 82px 1fr; gap: 0 12px; align-items: center; }
+.mk-leg > span > :first-child { grid-row: 1 / 3; justify-self: end; cursor: default; } .mk-leg .ks { --z: 20px; }
+.mk-leg b { color: #fff; font: 600 12.5px var(--s-font); } .mk-leg small { color: var(--s-fg-2); font-size: 12px; }
+
+/* ---- 1.122.0 – TODO 152: while a clip is dragged, Make steamyscripts slides in over the tiles (no tile moves), solid, never see-through;
+   a drop makes it the real open sidebar (lq-open). TODO 154: the three drop fields and the one choice on top */
+#v-lib.lq-over .libbody { position: relative; }
+#v-lib.lq-over .lq { display: flex; position: absolute; top: 0; right: 0; bottom: 0; width: clamp(260px, 22cqw, 320px); z-index: 30; border-left: 1px solid var(--s-line-strong); background: var(--s-bg, #08070b); box-shadow: -22px 0 44px rgba(0,0,0,.7); animation: lqIn .16s ease-out; }
+#v-lib.lq-over .lq.drop-on, #v-lib.lq-open .lq.drop-on { background: color-mix(in srgb, var(--acc) 6%, var(--s-bg, #08070b)); }
+@keyframes lqIn { from { transform: translateX(40px); opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { #v-lib.lq-over .lq { animation: none; } }
+.lq-zones { display: none; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--s-line); flex: none; }
+body.q-drag .lq-zones { display: grid; }
+/* (1.167.0) one row per kind, a drop field for each toy */
+.lq-zr { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px 8px; align-items: center; } .lq-zr b { color: #fff; font: 600 13px var(--s-font); } .lq-zr small { color: var(--s-fg-2); font-size: 11px; text-align: right; }
+.lq-zr > .ks { grid-area: 1 / 1; justify-self: start; } .lq-zr > b { grid-area: 1 / 1; margin-left: 30px; } .lq-zr > small { grid-area: 1 / 2 / 2 / 4; }
+.lq-zone { display: flex; align-items: center; justify-content: center; height: 40px; color: #fff; font: 600 12.5px var(--s-font); border: 1px dashed color-mix(in srgb, var(--k, #fff) 60%, transparent); background: var(--s-surface, #0d0a12); }
+.lq-zone.drop-on { border-style: solid; background: color-mix(in srgb, var(--k) 22%, var(--s-surface, #0d0a12)); box-shadow: 0 0 0 1px var(--k); }
+.lq-mk { display: grid; grid-template-columns: auto 1fr; align-items: center; justify-items: start; gap: 8px; } .lq-toys { --k: var(--acc); } #lq-list .lq-ty { color: var(--s-fg-2); } .lq-mk > span { font: 600 12px var(--s-font); color: var(--s-fg-2); }
+.lq-mk .seg { display: flex; border: 1px solid var(--s-line-strong); } .lq-mk .seg button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px; border: 0; border-right: 1px solid var(--s-line-strong); background: transparent; color: var(--s-fg-2); font: 600 12px var(--s-font); cursor: pointer; }
+.lq-mk .seg button:last-child { border-right: 0; } .lq-mk .seg button .mk-k { width: 12px; height: 12px; fill: none; stroke: var(--k); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .lq-mk .seg button .mk-k .f { fill: var(--k); stroke: none; }
+.lq-mk .seg button.on { background: color-mix(in srgb, var(--k) 22%, transparent); color: #fff; box-shadow: inset 0 -2px 0 var(--k); }
+.lq-need { display: grid; grid-template-columns: 14px 1fr; gap: 6px; margin-top: 8px; padding: 7px 8px; border: 1px solid color-mix(in srgb, #ff2d5e 55%, transparent); color: var(--s-fg-2); }
+.lq-need .mk-k { width: 14px; height: 14px; fill: none; stroke: #ff2d5e; stroke-width: 1.8; } .lq-need .mk-k .f { fill: #ff2d5e; stroke: none; } .lq-need b { color: #fff; }
+#lq-list .k4-r:has(> .lq-k) { grid-template-columns: 20px minmax(0, 1fr) auto; } #lq-list .k4-r > .lq-k { grid-row: 1 / 3; grid-column: 1; align-self: center; width: 20px; height: 20px; padding: 0; display: grid; place-items: center; background: none; border: 0; cursor: pointer; } #lq-list .lq-k:not(.off):hover { filter: brightness(1.3); }
+#lq-list .k4-r:has(> .lq-k) > :is(.nm, .mt) { grid-column: 2; } #lq-list .k4-r:has(> .lq-k) > .st { grid-column: 3; } #lq-list .k4-r:has(> .lq-k) > .bar { grid-column: 1 / -1; } #lq-list .lq-k.off { cursor: default; opacity: .7; }
+#lq-list .lq-dot { color: #ff2d5e; }
+
+/* 1.129.0 – while a clip is dragged, the sidebar that slides over also takes playlists (below the scripts' drop fields) */
+.pl-dz { display: none; padding: 0 12px 10px; border-bottom: 1px solid var(--s-line); flex: none; }
+body.q-drag .pl-dz { display: block; }
+.pl-dz > .sx-gl { margin: 10px 0 8px; }
+.pl-zs { display: flex; flex-direction: column; gap: 6px; }
+.pl-dzr { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px dashed rgba(255, 255, 255, .28); background: var(--s-surface, #0d0a12); color: var(--s-fg-2); }
+.pl-dzr .i { width: 16px; height: 16px; flex: none; } .pl-dzr .nm { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pl-dzr .ct { font-size: 12px; color: var(--s-muted); }
+.pl-dzr.new { color: var(--s-muted); } .pl-dzr.new b { width: 16px; text-align: center; font-weight: 400; }
+.pl-dzr.drop-here, .pl-dzr.drop-on { border: 1px solid var(--acc, var(--s-magenta)); background: color-mix(in srgb, var(--acc, var(--s-magenta)) 20%, #0d0a12); color: #fff; box-shadow: 0 0 0 1px var(--acc, var(--s-magenta)); }
+.pl-dz .pl-hint { margin: 8px 2px 0; font-size: 12px; color: var(--s-muted); }
+
+/* (1.138.0, research 3·2) run through a clip on its picture; the hottest moment on the heat line */
+.strip { position: relative; } .strip .hot { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: #fff; pointer-events: none; }
+.thumb .hs-pos { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; z-index: 4; pointer-events: none; }
+.thumb .hs-t { position: absolute; bottom: 38px; transform: translateX(-50%); z-index: 4; padding: 1px 6px; background: rgba(5,4,7,.88); color: #fff; font: 600 11px var(--s-font); font-variant-numeric: tabular-nums; pointer-events: none; }
+.thumb.hs-on .dur { opacity: 0; }
+/* (1.206.1) the time runs above Play, ⋯ and ＋, and line and time are gone while you point at a button */
+@container tile (max-width: 194px) { .thumb .hs-t { bottom: 28px; } }
+.thumb:has(:is(.go, .more, .mark, .mk-ib, .mk-more, .up4k, .fav, .later):hover) :is(.hs-pos, .hs-t) { visibility: hidden; }
+/* (1.138.0, research B8, the user's pick 1) a tile at rest: picture, name, length, script marks, where you stopped or the new dot, stars you gave; the rest when you point at it */
+#grid:not(.list) .tile:not(:hover):not(:focus-visible) :is(.m, .tg) { visibility: hidden; }
+/* (1.178.0, the user: "having the version always visible. I think we had it at some point, but it got lost") it went with the line above */
+#grid .tile .m-v b i { font-style: normal; font-weight: 400; font-size: 10.5px; color: #a29fac; margin-left: 4px; }
+#grid .tile .m-v { visibility: visible; flex: none; max-width: 100%; display: inline-flex; gap: 8px; overflow: hidden; font-size: 11.5px; white-space: nowrap; } .m-v b { color: color-mix(in srgb, var(--k) 78%, #fff); font-weight: 600; }
+.tile .m-r { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#grid:not(.list) .tile:not(:hover):not(:focus-visible) .thumb :is(.later.on, .mark.add, .nv-add) { opacity: 0; }
+/* (1.138.0, research B4, the user's pick 1) three looks: focus = a white outline · selected = the pink frame + a tick · playing = a white label + the name in bold */
+#grid .tile:focus-visible { outline: 2px solid #fff; outline-offset: 5px; }
+.tile .thumb > .sel-ck { position: absolute; left: 0; top: 0; z-index: 5; width: 22px; height: 22px; display: grid; place-items: center; background: var(--s-magenta); color: #fff; font: 700 12px var(--s-font); font-style: normal; }
+.tile.sel .thumb .fav { left: 28px; }
+.tile .thumb > .now-l { position: absolute; left: 0; bottom: 0; z-index: 5; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; background: #fff; color: #08070b; font: 700 11.5px var(--s-font); }
+.tile .thumb > .now-l .i { width: 10px; height: 10px; fill: currentColor; } .tile.now .t { color: #fff; font-weight: 700; } .tile.now .thumb .go { display: none; }
+#grid.list .tile .thumb > :is(.now-l, .sel-ck) { display: none; }
+
+/* (1.165.0, TODO 199, the user: "The library should def. not lag even with lower end hardware") tiles you can't see cost nothing: with 600 clips every tile
+   the mouse passed made the window work out all 600 again (50 ms, up to 260). The margin leaves room for the selection's frame and the hover glow */
+/* 1.187.0 (TODO 245): not each tile but a group of about two rows (.ltc, ltRows in lib-list.js), so the browser never places all clips at once */
+#grid .grid { display: flex; flex-direction: column; gap: 16px; }
+#grid .ltc { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile, 196px), 1fr)); gap: 16px 14px; content-visibility: auto; contain-intrinsic-height: auto calc(var(--r) * (var(--tile-h, 240px) + 16px) - 16px); overflow-clip-margin: 24px; }
+#grid.list .grid { gap: 0; } #grid.list .ltc { grid-template-columns: minmax(0, 1fr); gap: 0; contain-intrinsic-height: auto calc(var(--r) * var(--tile-h, 46px)); }
+.thumb img.th-bg.full { display: none; }
+/* 1.184.1: ⋯ at the end of the library's bar, only there when something has no room (ltFit in lib-list.js) */
+.libtools.lt-tight { gap: 6px; } .libtools.lt-tight .libsearch { min-width: 84px; flex: 1 1 84px; } .libtools.lt-tight .sortbtn b { max-width: 64px; } .libtools.lt-tight .s-btn { padding-left: 9px; padding-right: 9px; } .libtools.lt-tight > .grow { display: none; }
+#lib-dots { flex: none; } #lib-dotb { width: 34px; padding: 0; }
+.dotmenu { top: calc(100% + 6px); right: 0; width: 250px; padding: 6px 0; display: flex; flex-direction: column; } .dotmenu.hidden { display: none; }
+.dotmenu > div:empty { display: none; } .dotmenu > [data-in="look"] { display: flex; align-items: center; gap: 14px; padding: 6px 14px 10px; } .dotmenu > [data-in="look"]:empty { display: none; }
+.dotmenu #lib-view { order: 0; } .dotmenu #lib-size { order: 1; flex: 1; width: auto; min-width: 0; }
+.dotmenu > div > .s-btn { width: 100%; height: 36px; margin: 0; padding: 0 14px; gap: 10px; justify-content: flex-start; background: none; border: 0; box-shadow: none; color: #fff; font-weight: 500; } .dotmenu > div > .s-btn:hover { background: rgba(255, 255, 255, .06); }
+.dotmenu #lib-resync, .dotmenu #lib-check, .dotmenu #lib-random { width: 100%; padding: 0 14px; justify-content: flex-start; } .dotmenu #lib-resync span, .dotmenu #lib-check span, .dotmenu #lib-random span { display: inline; }

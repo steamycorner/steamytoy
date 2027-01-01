@@ -25,36 +25,30 @@ pub struct Det { pub part: &'static str, pub score: f32, pub top: bool, pub b: [
 
 /// one body part over time: from frame `from` on, per frame x0, y0, x1, y1 (0 … 10000 of the picture) and the score in %
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
-pub struct Track { pub part: String, pub from: usize, pub b: Vec<[u16; 5]>,
-    /// (1.15.0) a hand: its 21 points per frame, inside the box (see hands::tracks)
-    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub p: Vec<String> }
+pub struct Track { pub part: String, pub from: usize, pub b: Vec<[u16; 5]>, }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Boxes { pub fps: f64, pub frames: usize, pub done: bool, pub tracks: Vec<Track>,
     /// 2 (1.9.0) = with faces, feet, bellies and covered parts; 1 = only the uncovered parts
-    #[serde(default = "first")] pub v: u8,
-    /// (1.15.0) the hands are in it (they're kept in their own file)
-    #[serde(default)] pub hands: bool,
-    /// … or only so far (frames)
-    #[serde(default)] pub hands_at: usize }
+    #[serde(default = "first")] pub v: u8 }
 fn first() -> u8 { 1 }
 const V: u8 = 2;
 
 /// The model's label → the box's name. The uncovered parts are the ones Pro's scripts know (`pro::plain`); the others (1.9.0,
 /// Road No100) are only kept here, so nothing changes in a script.
 fn part_of(label: &str) -> Option<&'static str> {
-    crate::pro::plain(label).or(match label {
+    crate::nude::plain(label).or(match label {
         "FACE_FEMALE" | "FACE_MALE" => Some("face"),
         "FEET_EXPOSED" | "FEET_COVERED" => Some("feet"),
         "BELLY_EXPOSED" | "BELLY_COVERED" => Some("belly"),
-        "MALE_BREAST_EXPOSED" => Some(crate::pro::CHEST),
+        "MALE_BREAST_EXPOSED" => Some(crate::nude::CHEST),
         "FEMALE_BREAST_COVERED" => Some("c-breasts"),
         "BUTTOCKS_COVERED" => Some("c-ass"),
         "FEMALE_GENITALIA_COVERED" => Some("c-crotch"),
         _ => None,
     })
 }
-fn more(part: &str) -> bool { !crate::pro::LABEL_NAMES.contains(&part) }
+fn more(part: &str) -> bool { !crate::nude::LABEL_NAMES.contains(&part) }
 
 fn iou(a: &[f32; 4], b: &[f32; 4]) -> f32 {
     let i = (a[2].min(b[2]) - a[0].max(b[0])).max(0.0) * (a[3].min(b[3]) - a[1].max(b[1])).max(0.0);
@@ -64,9 +58,9 @@ fn iou(a: &[f32; 4], b: &[f32; 4]) -> f32 {
 
 /// The model's raw output ([4 + 18, anchors], in pixels of its square) → the parts in this frame
 pub(crate) fn dets(out: &[f32], anchors: usize, (ox, oy, w, h): (f32, f32, f32, f32)) -> Vec<Det> {
-    let n = crate::pro::LABELS.len();
+    let n = crate::nude::LABELS.len();
     if anchors == 0 || out.len() < (4 + n) * anchors { return vec![]; }
-    let parts: Vec<(usize, &'static str)> = (0..n).filter_map(|c| part_of(crate::pro::LABELS[c]).map(|p| (c, p))).collect();
+    let parts: Vec<(usize, &'static str)> = (0..n).filter_map(|c| part_of(crate::nude::LABELS[c]).map(|p| (c, p))).collect();
     let mut all: Vec<Det> = vec![];
     for a in 0..anchors {
         if parts.iter().all(|&(c, _)| out[(4 + c) * anchors + a] < KEEP) { continue; }
@@ -89,21 +83,6 @@ pub(crate) fn dets(out: &[f32], anchors: usize, (ox, oy, w, h): (f32, f32, f32, 
     a.truncate(24); b.truncate(24); a.append(&mut b);
     let keep = a;
     keep
-}
-
-/// A second model's box goes in when the first one has nothing of the same part there (its boxes are the finer ones)
-pub(crate) fn add(list: &mut Vec<Det>, d: Det) {
-    if d.b[2] - d.b[0] < 0.002 || d.b[3] - d.b[1] < 0.002 { return; }
-    let area = |b: &[f32; 4]| (b[2] - b[0]) * (b[3] - b[1]);
-    // (the small model's boxes are often bigger: lying in each other counts too)
-    let same = |a: &[f32; 4]| {
-        let i = (a[2].min(d.b[2]) - a[0].max(d.b[0])).max(0.0) * (a[3].min(d.b[3]) - a[1].max(d.b[1])).max(0.0);
-        i > 0.4 * area(a).min(area(&d.b))
-    };
-    match list.iter_mut().find(|k| k.part == d.part && same(&k.b)) {
-        Some(k) => { if d.score > k.score { k.score = d.score; k.top = true; } }   // it's surer: the box stays, the score counts
-        None => list.push(d),
-    }
 }
 
 /// how well a box goes on from the one before (0 = not the same thing)
@@ -178,7 +157,7 @@ pub fn link(frames: &[Vec<Det>], cuts: &[usize], fps: f64) -> Vec<Track> {
         let k = (fps / 30.0) as f32;
         let (x, y, w, h, s) = (smooth(&c[0], 0.8 * k), smooth(&c[1], 0.8 * k), smooth(&c[2], 2.5 * k), smooth(&c[3], 2.5 * k), smooth(&c[4], 4.0 * k));
         let q = |v: f32| (v.clamp(0.0, 1.0) * 10000.0).round() as u16;
-        Some(Track { part: t.part.into(), from, b: (0..x.len()).map(|i| [q(x[i] - w[i] / 2.0), q(y[i] - h[i] / 2.0), q(x[i] + w[i] / 2.0), q(y[i] + h[i] / 2.0), (s[i] * 100.0).round() as u16]).collect(), p: vec![] })
+        Some(Track { part: t.part.into(), from, b: (0..x.len()).map(|i| [q(x[i] - w[i] / 2.0), q(y[i] - h[i] / 2.0), q(x[i] + w[i] / 2.0), q(y[i] + h[i] / 2.0), (s[i] * 100.0).round() as u16]).collect() })
     }).collect();
     out.sort_by(|a, b| a.from.cmp(&b.from).then(a.part.cmp(&b.part)));
     out
@@ -187,10 +166,10 @@ pub fn link(frames: &[Vec<Det>], cuts: &[usize], fps: f64) -> Vec<Track> {
 /// Look at the whole video. `part` gets what's there so far (after about 1 s, then less and less often).
 pub fn find(video: &str, ff: &Path, mine: u64, kept: &Path, all: bool, mut part: impl FnMut(Boxes)) -> Result<Boxes, String> {
     let gone = || RUN.load(SeqCst) != mine;
-    let (vw, vh, _dur, vfps) = crate::watch::probe(ff, video).ok_or("ffmpeg couldn't read this video")?;
+    let (vw, vh, _dur, vfps) = crate::gpu::probe(ff, video).ok_or("ffmpeg couldn't read this video")?;
     let fps = vfps.clamp(5.0, 30.0);
     // one heavy job on the graphics card at a time: a script that's being made comes first
-    let _gpu = crate::watch::gpu_lock();
+    let _gpu = crate::gpu::gpu_lock();
     if gone() { return Err("stopped".into()); }
     if let Some(b) = read(kept, all) { return Ok(b); }   // (1.8.0) a script was made meanwhile: it found them
     let k = SIDE as f64 / vw.max(vh) as f64;
@@ -209,10 +188,10 @@ pub fn find(video: &str, ff: &Path, mine: u64, kept: &Path, all: bool, mut part:
         let rx = rx;   // dropped when this ends early, or the reader would wait forever for room (and the card stay locked)
         // reading and getting the frame ready, while the card works on the one before
         sc.spawn(move || {
-            let (mut buf, mut cw, mut i) = (vec![0u8; w * h * 3], crate::watch::CutWatch::new(fps), 0usize);
+            let (mut buf, mut cw, mut i) = (vec![0u8; w * h * 3], crate::gpu::CutWatch::new(fps), 0usize);
             while so.read_exact(&mut buf).is_ok() {
                 let cut = cw.push(i, &buf, w, h);
-                let (data, _, _, _) = crate::watch::to_planar(&buf, w, (0, 0, w, h), SIDE, false, false, true);
+                let (data, _, _, _) = crate::gpu::to_planar(&buf, w, (0, 0, w, h), SIDE, false, false, true);
                 if tx.send((data, cut)).is_err() { break; }
                 i += 1;
             }
@@ -221,14 +200,14 @@ pub fn find(video: &str, ff: &Path, mine: u64, kept: &Path, all: bool, mut part:
         while let Ok((data, cut)) = rx.recv() {
             if gone() { return Err("stopped".into()); }
             if let Some(c) = cut { cuts.push(c); }
-            frames.push(crate::watch::nude_raw(data, |out, anchors| dets(out, anchors, place))?);
-            if frames.len() % 600 == 0 { crate::watch::cool_down(); }
+            frames.push(crate::gpu::nude_raw(data, |out, anchors| dets(out, anchors, place))?);
+            if frames.len() % 600 == 0 { crate::gpu::cool_down(); }
             let t = t0.elapsed().as_secs_f64();
             if t >= next {
                 next = t * 1.4 + 0.8;
                 // (the last moments can still change with what comes next)
                 let safe = frames.len().saturating_sub((fps * 0.7) as usize);
-                if safe > 0 { part(Boxes { fps, frames: safe, done: false, tracks: link(&frames, &cuts, fps), v: V, hands: false, hands_at: 0 }); }
+                if safe > 0 { part(Boxes { fps, frames: safe, done: false, tracks: link(&frames, &cuts, fps), v: V }); }
             }
         }
         Ok(())
@@ -236,54 +215,7 @@ pub fn find(video: &str, ff: &Path, mine: u64, kept: &Path, all: bool, mut part:
     let _ = child.kill(); let _ = child.wait();
     r?;
     if frames.is_empty() { return Err("ffmpeg gave no frames".into()); }
-    Ok(Boxes { fps, frames: frames.len(), done: true, tracks: link(&frames, &cuts, fps), v: V, hands: false, hands_at: 0 })
-}
-
-/// The boxes as they were per frame (faces and feet tell what isn't a hand, the uncovered parts where one is at work)
-pub fn per_frame(tracks: &[Track], frames: usize) -> Vec<Vec<Det>> {
-    let mut v: Vec<Vec<Det>> = vec![vec![]; frames];
-    for t in tracks {
-        let Some(part) = (0..crate::pro::LABELS.len()).filter_map(|c| part_of(crate::pro::LABELS[c])).find(|p| *p == t.part) else { continue };
-        for (j, b) in t.b.iter().enumerate() { if let Some(f) = v.get_mut(t.from + j) { f.push(Det { part, score: b[4] as f32 / 100.0, top: true, b: [0, 1, 2, 3].map(|k| b[k] as f32 / 10000.0) }); } }
-    }
-    v
-}
-/// a video's boxes with everything in them, when they're kept
-pub fn kept(data: &Path, key: &str) -> Option<Boxes> { read(&file(data, key), true) }
-
-/// The same with the hands (1.15.0): they're looked for on the processor while the card finds the parts. Without their models
-/// it's as it was.
-pub fn find_with_hands(data: &Path, key: &str, video: &str, ff: &Path, all: bool, part: impl FnMut(Boxes) + Send) -> Result<Boxes, String> {
-    if let Some(h) = crate::hands::read(data, key) {
-        let mut b = find_kept(data, key, video, ff, all, part)?; b.hands = true; b.tracks.extend(h.tracks); return Ok(b);
-    }
-    if !crate::hands::available() { return find_kept(data, key, video, ff, all, part); }
-    // what both have so far: (the boxes, the hands). The video can start when the boxes are done; the hands come as they're found
-    let so_far: std::sync::Mutex<(Option<Boxes>, Option<crate::hands::Hands>)> = Default::default();
-    let part = std::sync::Mutex::new(part);
-    let say = || {
-        let (mut b, h) = { let g = so_far.lock().unwrap(); let Some(b) = &g.0 else { return }; (b.clone(), g.1.clone()) };
-        if let Some(mut h) = h {
-                let cuts = h.cuts.clone(); let d = per_frame(&b.tracks, h.frames); crate::hands::clean(&mut h, &d, &cuts);
-            b.hands_at = h.frames; b.tracks.extend(crate::hands::tracks(&h));
-        }
-        (part.lock().unwrap())(b);
-    };
-    let over = std::sync::atomic::AtomicBool::new(false);
-    let mine = RUN.load(SeqCst) + 1;   // (find_kept takes the next number)
-    let (b, h) = std::thread::scope(|sc| {
-        let t = sc.spawn(|| crate::hands::follow(ff, video, || over.load(SeqCst) || RUN.load(SeqCst) > mine, |h| { so_far.lock().unwrap().1 = Some(h.clone()); say(); }));
-        let b = find_kept(data, key, video, ff, all, |b| { so_far.lock().unwrap().0 = Some(b); say(); });
-        match &b { Ok(b) => { so_far.lock().unwrap().0 = Some(b.clone()); say(); } Err(_) => over.store(true, SeqCst) }
-        (b, t.join().unwrap_or_else(|_| Err("it broke off".into())))
-    });
-    let mut b = b?;
-    match h {
-        Ok(h) => { let k = crate::hands::keep(data, key, h, Some(&b)); log::info!("[hands] {} hands in {} frames", k.tracks.len(), k.frames); b.hands = true; b.tracks.extend(k.tracks); }
-        Err(e) if e == "stopped" => return Err(e),
-        Err(e) => log::warn!("[hands] {e}"),
-    }
-    Ok(b)
+    Ok(Boxes { fps, frames: frames.len(), done: true, tracks: link(&frames, &cuts, fps), v: V })
 }
 
 /// Find them, or take the kept result (one per video, beside the AI's look in "watch"). `all` = faces, feet, bellies and covered
@@ -291,11 +223,12 @@ pub fn find_with_hands(data: &Path, key: &str, video: &str, ff: &Path, all: bool
 pub fn find_kept(data: &Path, key: &str, video: &str, ff: &Path, all: bool, part: impl FnMut(Boxes)) -> Result<Boxes, String> {
     let mine = RUN.fetch_add(1, SeqCst) + 1;
     let kept = file(data, key);
-    if let Some(b) = read(&kept, all) { return Ok(b); }
+    crate::gpu::fresh(data, key, video);   // (bug hunt B20)
+    if !crate::keeper::notes_deleted(data, key) { if let Some(b) = read(&kept, all) { return Ok(b); } }
     let t = std::time::Instant::now();
     let b = find(video, ff, mine, &kept, all, part)?;
     log::info!("[boxes] {} frames, {} tracks in {:.1} s", b.frames, b.tracks.len(), t.elapsed().as_secs_f64());
-    write(&kept, &b);
+    if !crate::keeper::notes_deleted(data, key) { write(&kept, &b); }
     Ok(b)
 }
 
@@ -308,18 +241,6 @@ fn read(f: &Path, all: bool) -> Option<Boxes> { std::fs::read_to_string(f).ok().
 fn write(f: &Path, b: &Boxes) {
     if let Some(d) = f.parent() { let _ = std::fs::create_dir_all(d); }
     let _ = std::fs::write(f, serde_json::to_string(b).unwrap_or_default());
-}
-
-/// What steamygen Pro saw while it made a script → the same boxes (1.8.0). Not when it looked at fewer frames than the AI view
-/// does (videos over 10 minutes), when NudeNet gave up on the way, or when the video has its boxes already.
-pub fn keep(data: &Path, key: &str, w: &crate::watch::Watch, cuts: &[usize]) {
-    let f = file(data, key);
-    let last = w.looks.last().map(|l| l.t).unwrap_or(0.0);
-    if read(&f, true).is_some() || last > 600_000.0 || w.looks.iter().any(|l| !l.looked) { return; }
-    let frames: Vec<Vec<Det>> = w.looks.iter().map(|l| l.dets.clone()).collect();
-    let b = Boxes { fps: w.fps, frames: frames.len(), done: true, tracks: link(&frames, cuts, w.fps), v: V, hands: false, hands_at: 0 };
-    log::info!("[boxes] {} frames, {} tracks from making the script", b.frames, b.tracks.len());
-    write(&f, &b);
 }
 
 #[cfg(test)]
@@ -365,8 +286,8 @@ mod tests {
     #[test]
     fn faces_and_covered_parts_are_kept_and_dont_push_others_out() {
         // 30 faces in a row and one weaker breast: the raw output of the model, one column per box
-        let (n, at) = (31usize, |label: &str| crate::pro::LABELS.iter().position(|l| *l == label).unwrap());
-        let mut o = vec![0f32; (4 + crate::pro::LABELS.len()) * n];
+        let (n, at) = (31usize, |label: &str| crate::nude::LABELS.iter().position(|l| *l == label).unwrap());
+        let mut o = vec![0f32; (4 + crate::nude::LABELS.len()) * n];
         for a in 0..n {
             o[a] = 10.0 + 20.0 * a as f32; o[n + a] = 300.0; o[2 * n + a] = 18.0; o[3 * n + a] = 18.0;
             o[(4 + at(if a < 30 { "FACE_FEMALE" } else { "FEMALE_BREAST_EXPOSED" })) * n + a] = if a < 30 { 0.9 } else { 0.4 };
@@ -374,7 +295,7 @@ mod tests {
         let d = dets(&o, n, (0.0, 0.0, 640.0, 640.0));
         assert_eq!((d.iter().filter(|x| x.part == "face").count(), d.iter().filter(|x| x.part == "breasts").count()), (24, 1));
         // the scripts don't know them
-        assert!(crate::pro::best_parts(&o, n).1.iter().all(|x| x.0 == "breasts"));
+        assert!(crate::nude::best_parts(&o, n).1.iter().all(|x| x.0 == "breasts"));
         // boxes from before don't count when all of them are wanted
         let f = std::env::temp_dir().join(format!("steamytoy-b-{}.json", std::process::id()));
         std::fs::write(&f, r#"{"fps":30.0,"frames":3,"done":true,"tracks":[]}"#).unwrap();
@@ -382,56 +303,12 @@ mod tests {
         let _ = std::fs::remove_file(&f);
     }
 
-    #[test]
-    fn the_small_models_boxes_only_fill_gaps() {
-        let mut l = vec![d("breasts", 0.5, 0.2, 0.2)];
-        add(&mut l, Det { part: "breasts", score: 0.8, top: true, b: [0.15, 0.15, 0.5, 0.4] });   // the same one, bigger and surer
-        add(&mut l, d("breasts", 0.6, 0.7, 0.2)); add(&mut l, d("ass", 0.6, 0.2, 0.2));
-        assert_eq!(l.iter().map(|x| (x.part, x.score, x.b[0])).collect::<Vec<_>>(), vec![("breasts", 0.8, 0.2), ("breasts", 0.6, 0.7), ("ass", 0.6, 0.2)]);
-    }
-
-    /// dev check: the boxes from making a script against the AI view's own look – STEAMY_SOUND=<video> cargo test --lib boxes_same -- --ignored --nocapture
-    #[test]
-    #[ignore]
-    fn boxes_same() {
-        let Ok(v) = std::env::var("STEAMY_SOUND") else { return };
-        let ff = crate::goblin::find(&crate::store::data_dir()).1.expect("ffmpeg");
-        let dir = std::env::temp_dir().join(format!("steamytoy-boxes-{}", std::process::id()));
-        crate::watch::watch_kept(&dir, "k", &v, &ff, |_| {}).expect("watches");
-        let a = read(&file(&dir, "k"), true).expect("the boxes are there");
-        let b = find(&v, &ff, RUN.fetch_add(1, SeqCst) + 1, Path::new(""), true, |_| {}).expect("finds");
-        let _ = std::fs::remove_dir_all(&dir);
-        println!("script: {} frames at {:.2}, {} tracks · AI view: {} frames at {:.2}, {} tracks", a.frames, a.fps, a.tracks.len(), b.frames, b.fps, b.tracks.len());
-        // per frame and part: how many of the AI view's boxes have one from the script on them
-        let at = |x: &Boxes, f: usize| -> Vec<(String, [f32; 4])> { x.tracks.iter().filter(|t| f >= t.from && f < t.from + t.b.len()).map(|t| { let q = t.b[f - t.from]; (t.part.clone(), [q[0] as f32, q[1] as f32, q[2] as f32, q[3] as f32]) }).collect() };
-        let cover = |x: &Boxes, y: &Boxes| { let (mut n, mut hit) = (0, 0); for f in 0..x.frames.min(y.frames) { let o = at(y, f); for (p, q) in at(x, f) { n += 1; if o.iter().any(|(r, s)| *r == p && iou(&q, s) > 0.4) { hit += 1; } } } (n, hit) };
-        println!("AI view's boxes: {:?} (all, also in the script's) · the script's: {:?} (all, also in the AI view's)", cover(&b, &a), cover(&a, &b));
-    }
-
-    /// dev check: Pro's whole look and the boxes of every video in a folder, kept in STEAMY_OUT (names: the video's number in the folder)
-    /// STEAMY_DIR=<folder> STEAMY_OUT=<folder> cargo test --release --lib looks_dump -- --ignored --nocapture
-    #[test]
-    #[ignore]
-    fn looks_dump() {
-        let (Ok(d), Ok(out)) = (std::env::var("STEAMY_DIR"), std::env::var("STEAMY_OUT")) else { return };
-        let ff = crate::goblin::find(&crate::store::data_dir()).1.expect("ffmpeg");
-        let mut vs: Vec<_> = std::fs::read_dir(d).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "mp4" || x == "webm" || x == "mov")).collect();
-        vs.sort();
-        for (i, v) in vs.iter().enumerate() {
-            let (t, key) = (std::time::Instant::now(), format!("v{i}"));
-            let w = crate::watch::watch_kept(Path::new(&out), &key, &v.to_string_lossy(), &ff, |_| {}).expect("watches");
-            let b = read(&file(Path::new(&out), &key), true).expect("boxes");
-            std::fs::write(Path::new(&out).join(format!("{key}.json")), serde_json::json!({ "name": v.file_stem().unwrap().to_string_lossy(), "boxes": b, "looks": w }).to_string()).unwrap();
-            println!("{key} {} looks in {:.0} s", w.looks.len(), t.elapsed().as_secs_f64());
-        }
-    }
-
     /// dev check, with a real video: STEAMY_SOUND=<video> cargo test --lib boxes_real -- --ignored --nocapture
     #[test]
     #[ignore]
     fn boxes_real() {
         let Ok(v) = std::env::var("STEAMY_SOUND") else { return };
-        let ff = crate::goblin::find(&crate::store::data_dir()).1.expect("ffmpeg");
+        let ff = crate::ffmpeg::find(&crate::store::data_dir()).expect("ffmpeg");
         let t = std::time::Instant::now(); let mine = RUN.fetch_add(1, SeqCst) + 1;
         let b = find(&v, &ff, mine, Path::new(""), true, |p| println!("  so far {} frames, {} tracks ({:.1} s)", p.frames, p.tracks.len(), t.elapsed().as_secs_f64())).expect("finds");
         println!("{} frames at {:.2} fps in {:.1} s, {} kB", b.frames, b.fps, t.elapsed().as_secs_f64(), serde_json::to_string(&b).unwrap().len() / 1000);

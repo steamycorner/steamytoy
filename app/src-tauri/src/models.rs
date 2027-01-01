@@ -1,9 +1,10 @@
-//! steamygen Pro's AI models (1.0.1): what Pro needs, **from where** – every file from its maker's own page (user's
+//! The AI models (1.0.1): what Beat's eyes and ears need, **from where** – every file from its maker's own page (user's
 //! pick "A · from the makers": "It also needs to be very clear where the models are coming from … No shady thoughts
 //! should come over the user") – and the download: in the background, picking up where it stopped, every file checked
 //! against its SHA-256 fingerprint before it's used, zips unpacked. Everything goes to steamytoy's own models folder
 //! (%APPDATA%\steamytoy\models); nothing is ever uploaded.
 
+use std::time::Duration;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
@@ -18,14 +19,12 @@ pub enum Unpack {
     No,
     /// a zip: take the one file whose name ends like this (and check *it* – the zip's own fingerprint isn't published)
     Pick(&'static str, &'static str),
-    /// a zip: unpack everything into `dest` (a folder)
-    All,
 }
 
 #[derive(Clone, Copy)]
 pub struct Item {
     pub id: &'static str,
-    /// what it's for, in plain words – one row in Pro's window
+    /// what it's for, in plain words – one row in the list
     pub what: &'static str,
     pub sub: &'static str,
     /// who made it, which host it comes from, the page to look at, the license
@@ -38,81 +37,40 @@ pub struct Item {
     pub size: u64,
     /// SHA-256 of what's downloaded ("" = the file inside is checked instead, see Unpack::Pick)
     pub sha256: &'static str,
-    /// where it ends up (relative to the models folder); a folder for Unpack::All
+    /// where it ends up (relative to the models folder)
     pub dest: &'static str,
     pub unpack: Unpack,
-    /// "core" = Pro needs it · "extra" = a part Pro can do without (it says so)
+    /// "core" = Beat's AI needs it · "upscale" = only upscale does
     pub need: &'static str,
 }
 
-/// Every file, checked byte for byte against the ones steamygen Pro was built and tested with (2026-12-01).
+/// What Beat's AI needs: it watches the video and hears the beat. (Pro's thirteen other models went out in 1.109.0.)
 pub const ITEMS: &[Item] = &[
-    Item { id: "pose", what: "Body pose", sub: "where the people are and their hips",
-        maker: "OpenMMLab (RTMO-L, MMPose)", host: "download.openmmlab.com", page: "https://github.com/open-mmlab/mmpose/tree/main/projects/rtmo",
-        license: "Apache-2.0", license_url: "https://github.com/open-mmlab/mmpose/blob/main/LICENSE",
-        url: "https://download.openmmlab.com/mmpose/v1/projects/rtmo/onnx_sdk/rtmo-l_16xb16-600e_body7-640x640-b37118ce_20231211.zip",
-        size: 163_241_029, sha256: "", dest: "rtmo-l.onnx",
-        unpack: Unpack::Pick("end2end.onnx", "090096ca90f29163cc4f67137dcc0cd4b2ee95ea0af11764fbfda88dd2ae1140"), need: "core" },
-    Item { id: "nude", what: "What's shown", sub: "uncovered body parts",
+    Item { id: "nude", what: "Sees what's shown", sub: "for each picture",
         maker: "notAI-tech (NudeNet 640m)", host: "github.com", page: "https://github.com/notAI-tech/NudeNet",
         license: "AGPL-3.0", license_url: "https://github.com/notAI-tech/NudeNet/blob/v3/LICENSE",
         // (1.3.10) GitHub sends the plain release link to its login page now (a 45 KB web page came back) – the
         // API's asset link still gives the file without an account: 640m.onnx = asset 176832019
         url: "https://api.github.com/repos/notAI-tech/NudeNet/releases/assets/176832019",
         size: 103_538_690, sha256: "04fe3d77980780c1f8297dc6d7f942fd5b3abe6942a188f742a85241e4f634eb", dest: "nudenet-640m.onnx", unpack: Unpack::No, need: "core" },
-    Item { id: "nude-small", what: "What's shown (live view)", sub: "the AI view's boxes on the video",
+    Item { id: "nude-small", what: "Sees what's shown (the quick one)", sub: "twenty pictures a second",
         maker: "notAI-tech (NudeNet 320n)", host: "github.com", page: "https://github.com/notAI-tech/NudeNet",
         license: "AGPL-3.0", license_url: "https://github.com/notAI-tech/NudeNet/blob/v3/LICENSE",
         url: "https://api.github.com/repos/notAI-tech/NudeNet/releases/assets/176831997",   // 320n.onnx (see above)
         size: 12_150_158, sha256: "c15d8273adad2d0a92f014cc69ab2d6c311a06777a55545f2c4eb46f51911f0f", dest: "nudenet-320n.onnx", unpack: Unpack::No, need: "core" },
-    Item { id: "palm", what: "Hands", sub: "finds the hands",
-        maker: "Google (MediaPipe) – ONNX by OpenCV", host: "huggingface.co", page: "https://huggingface.co/opencv/palm_detection_mediapipe",
-        license: "Apache-2.0", license_url: "https://huggingface.co/opencv/palm_detection_mediapipe/blob/main/LICENSE",
-        url: "https://huggingface.co/opencv/palm_detection_mediapipe/resolve/main/palm_detection_mediapipe_2023feb.onnx",
-        size: 3_905_734, sha256: "78ff51c38496b7fc8b8ebdb6cc8c1abb02fa6c38427c6848254cdaba57fcce7c", dest: "hands/palm_detection_mediapipe_2023feb.onnx", unpack: Unpack::No, need: "extra" },
-    Item { id: "handpose", what: "Fingers", sub: "follows 21 points on each hand",
-        maker: "Google (MediaPipe) – ONNX by OpenCV", host: "huggingface.co", page: "https://huggingface.co/opencv/handpose_estimation_mediapipe",
-        license: "Apache-2.0", license_url: "https://huggingface.co/opencv/handpose_estimation_mediapipe/blob/main/LICENSE",
-        url: "https://huggingface.co/opencv/handpose_estimation_mediapipe/resolve/main/handpose_estimation_mediapipe_2023feb.onnx",
-        size: 4_099_621, sha256: "db0898ae717b76b075d9bf563af315b29562e11f8df5027a1ef07b02bef6d81c", dest: "hands/handpose_estimation_mediapipe_2023feb.onnx", unpack: Unpack::No, need: "extra" },
-    Item { id: "cotracker", what: "Bodies' movement", sub: "follows 64 points on the bodies",
-        maker: "Meta AI (CoTracker3) – exported for steamytoy by steamycorner", host: "github.com/steamycorner", page: "https://github.com/facebookresearch/co-tracker",
-        license: "CC-BY-NC 4.0", license_url: "https://github.com/facebookresearch/co-tracker/blob/main/LICENSE.md",
-        url: "https://github.com/steamycorner/steamytoy/releases/download/ai-models-1/cotracker3_w16_p64_o17.onnx",
-        size: 109_181_645, sha256: "f178362faac5ec53c4e088cdcdda6f77bffdb2eb439db895ac32bed9e3abeda9", dest: "cotracker/cotracker3_w16_p64_o17.onnx", unpack: Unpack::No, need: "extra" },
-    Item { id: "beat", what: "The beat", sub: "beats and bars in the music",
+    Item { id: "beat", what: "Hears the beat", sub: "beats and bars in the music",
         maker: "JKU Linz (Beat This!) – ONNX by musetric", host: "huggingface.co", page: "https://huggingface.co/musetric/beat-this-onnx",
         license: "MIT", license_url: "https://github.com/CPJKU/beat_this/blob/main/LICENSE",
         url: "https://huggingface.co/musetric/beat-this-onnx/resolve/main/beat_this.onnx",
-        size: 190_649_026, sha256: "1337dc6c21257ed6b803418efc320df42b5d8eb296ef16648ef60457cd4b9e55", dest: "beat-this/beat_this.onnx", unpack: Unpack::No, need: "extra" },
-    Item { id: "beat-mel", what: "The beat (its sound filter)", sub: "",
+        size: 190_649_026, sha256: "1337dc6c21257ed6b803418efc320df42b5d8eb296ef16648ef60457cd4b9e55", dest: "beat-this/beat_this.onnx", unpack: Unpack::No, need: "core" },
+    Item { id: "beat-mel", what: "Hears the beat (its sound filter)", sub: "",
         maker: "JKU Linz (Beat This!) – ONNX by musetric", host: "huggingface.co", page: "https://huggingface.co/musetric/beat-this-onnx",
         license: "MIT", license_url: "https://github.com/CPJKU/beat_this/blob/main/LICENSE",
         url: "https://huggingface.co/musetric/beat-this-onnx/resolve/main/mel-filterbank.bin",
-        size: 262_656, sha256: "1ee975d96f44ccf2c3bfe37825c1c1f0b089f5703c7a12a84b1f0a3bce004533", dest: "beat-this/mel-filterbank.bin", unpack: Unpack::No, need: "extra" },
-    Item { id: "depth", what: "Distance (POV)", sub: "how near the bodies come",
-        maker: "Depth Anything V2 Small – ONNX by onnx-community", host: "huggingface.co", page: "https://huggingface.co/onnx-community/depth-anything-v2-small",
-        license: "Apache-2.0", license_url: "https://huggingface.co/depth-anything/Depth-Anything-V2-Small",
-        url: "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model.onnx",
-        size: 99_060_839, sha256: "afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c", dest: "depth/depth-anything-v2-small.onnx", unpack: Unpack::No, need: "extra" },
-    Item { id: "caption", what: "Scene words", sub: "oral, sex, dancing, what she wears",
-        maker: "fancyfeast (JoyCaption Beta One, Llama 3.1 based) – GGUF by mradermacher", host: "huggingface.co", page: "https://huggingface.co/fancyfeast/llama-joycaption-beta-one-hf-llava",
-        license: "Llama 3.1 Community License", license_url: "https://www.llama.com/llama3_1/license/",
-        url: "https://huggingface.co/mradermacher/llama-joycaption-beta-one-hf-llava-GGUF/resolve/main/llama-joycaption-beta-one-hf-llava.Q8_0.gguf",
-        size: 8_540_773_024, sha256: "7dde03037091224d9765692663734b54016d00790434816dc6d151eb08443ed5", dest: "joycaption/joycaption-q8.gguf", unpack: Unpack::No, need: "extra" },
-    Item { id: "caption-eye", what: "Scene words (its image part)", sub: "",
-        maker: "fancyfeast (JoyCaption Beta One) – GGUF by concedo", host: "huggingface.co", page: "https://huggingface.co/concedo/llama-joycaption-beta-one-hf-llava-mmproj-gguf",
-        license: "Llama 3.1 Community License", license_url: "https://www.llama.com/llama3_1/license/",
-        url: "https://huggingface.co/concedo/llama-joycaption-beta-one-hf-llava-mmproj-gguf/resolve/main/llama-joycaption-beta-one-llava-mmproj-model-f16.gguf",
-        size: 877_771_808, sha256: "94002cb5c354c7c9e538e64f37d593db9eceeca2e94573bae6cd3b2bd8bb1952", dest: "joycaption/mmproj-f16.gguf", unpack: Unpack::No, need: "extra" },
-    Item { id: "llama", what: "Runs the scene model", sub: "llama.cpp, on your graphics card (Vulkan)",
-        maker: "ggml.org (llama.cpp b12859)", host: "github.com", page: "https://github.com/ggml-org/llama.cpp",
-        license: "MIT", license_url: "https://github.com/ggml-org/llama.cpp/blob/master/LICENSE",
-        url: "https://github.com/ggml-org/llama.cpp/releases/download/b12859/llama-b12859-bin-win-vulkan-x64.zip",
-        size: 39_436_629, sha256: "e62e0150c1ff7120edc891e47b496b1df34d10fc351d81b811ef7ef02c82d3a0", dest: "joycaption/llama", unpack: Unpack::All, need: "extra" },
+        size: 262_656, sha256: "1ee975d96f44ccf2c3bfe37825c1c1f0b089f5703c7a12a84b1f0a3bce004533", dest: "beat-this/mel-filterbank.bin", unpack: Unpack::No, need: "core" },
 ];
 
-/// 1.3.19 – the Upscale ×2 model: its own download (not part of Pro's), shown with its maker and license first
+/// 1.3.19 – the Upscale ×2 model: its own download (not part of Beat's), shown with its maker and license first
 pub const UPSCALE: Item = Item { id: "upscale", what: "Upscale ×2", sub: "makes a video twice as big and sharper",
     maker: "Real-ESRGAN x2plus (Xintao Wang) – half precision ONNX for steamytoy by steamycorner", host: "github.com/steamycorner", page: "https://github.com/xinntao/Real-ESRGAN",
     license: "BSD-3-Clause", license_url: "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE",
@@ -129,29 +87,49 @@ pub const UPSCALE_CLEAN: Item = Item { id: "upscale-clean", what: "steamy4k · C
     license: "BSD-3-Clause", license_url: "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE",
     url: "https://github.com/steamycorner/steamytoy/releases/download/ai-models-1/realesr-general-x4v3-fp16.onnx",
     size: 2_444_910, sha256: "c5d36c0555c1a23d5879694e519eec3e393675b909d55fd48edf066be846f45c", dest: "upscale/realesr-general-x4v3-fp16.onnx", unpack: Unpack::No, need: "upscale" };
+/// 1.85.0 – steamy4k's fourth look, Quick: a small model of 2024, straight from its maker's GitHub
+pub const UPSCALE_QUICK: Item = Item { id: "upscale-quick", what: "steamy4k · Quick", sub: "half as fast again, a touch softer",
+    maker: "2xNomosUni SPAN multijpg (Philip Hofmann, Helaman)", host: "github.com/Phhofm", page: "https://github.com/Phhofm/models/releases/tag/2xNomosUni_span_multijpg",
+    license: "CC-BY-4.0", license_url: "https://creativecommons.org/licenses/by/4.0/",
+    url: "https://github.com/Phhofm/models/releases/download/2xNomosUni_span_multijpg/2xNomosUni_span_multijpg_fp32_opset17.onnx",
+    size: 1_655_053, sha256: "4c088922fcb40584a95a1b98009e3042a61ada46f237a9e72e8a2ed127832004", dest: "upscale/2xNomosUni_span_multijpg_fp32_opset17.onnx", unpack: Unpack::No, need: "upscale" };
+/// 1.85.0 – steamy4k's Smoother: makes the picture between two
+pub const SMOOTH: Item = Item { id: "smooth", what: "steamy4k · Smoother", sub: "twice the pictures a second",
+    maker: "RIFE 4.25 (Zhewei Huang, hzwer) – the ONNX file from AmusementClub's vs-mlrt, passed on by steamycorner", host: "github.com/steamycorner", page: "https://github.com/hzwer/Practical-RIFE",
+    license: "MIT", license_url: "https://github.com/hzwer/Practical-RIFE/blob/main/LICENSE",
+    url: "https://github.com/steamycorner/steamytoy/releases/download/ai-models-1/rife_v4.25.onnx",
+    size: 22_748_049, sha256: "65c57a5e4abb17ad67faf35054291ac53affab0506d509d2e66698f6ecd75584", dest: "rife/rife_v4.25.onnx", unpack: Unpack::No, need: "upscale" };
 /// the model for a steamy4k look
-pub fn upscale_item(look: &str) -> Item { match look { "sharp" => UPSCALE_SHARP, "clean" => UPSCALE_CLEAN, _ => UPSCALE } }
+pub fn upscale_item(look: &str) -> Item { match look { "sharp" => UPSCALE_SHARP, "clean" => UPSCALE_CLEAN, "quick" => UPSCALE_QUICK, _ => UPSCALE } }
 
-/// FFmpeg reads the video's frames. Its builds change every day, so it's looked up at download time: the newest
-/// release of BtbN's FFmpeg builds on GitHub, its LGPL build, checked against the fingerprint GitHub publishes for it.
+/// FFmpeg reads the video's frames: BtbN's LGPL build from GitHub. Until 1.158 the newest one was looked up at download time and
+/// checked against the fingerprint GitHub published beside it; since D10 it is one pinned build (below).
+#[allow(dead_code)]   // (read by the desk's models.ps1 and by the pin's test)
 pub const FFMPEG_TESTED_MAJOR: u32 = 8;   // (1.4.6) the FFmpeg major version steamytoy is tested with
+#[allow(dead_code)]   // (the same)
 pub const FFMPEG_REPO: &str = "FFmpeg-Builds/FFmpeg-Builds";   // (1.4.6: BtbN/FFmpeg-Builds was renamed – the old name only redirected)
+// (bug hunt D10, the user's yes 2026-12-22) the one build steamytoy downloads: BtbN's LGPL win64 month-end build of 2026-11-30
+// (n8.1.3-1018-g945159fc5b; month-end builds stay up, daily ones are taken down). Both fingerprints were read from a real download
+// on 2026-12-22 (the zip's is also GitHub's record). A new FFmpeg build needs these four lines and a new steamytoy version (the desk's
+// step 7 looks for newer builds: it reads FFMPEG_TESTED_MAJOR and FFMPEG_REPO above, so both stay).
+pub const FFMPEG_URL: &str = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-win64-lgpl-8.1.zip";
+pub const FFMPEG_SIZE: u64 = 171_076_505;
+pub const FFMPEG_ZIP_SHA256: &str = "a38f0e8a61686838186ac51e7b81afe3e23a5950b5e9346b38114689da8e02bc";
+pub const FFMPEG_EXE_SHA256: &str = "41053d0001dd78ea4858dfe90e8458bdefda1eab0a7a57797b8079b30b5cbdbf";
 
 fn dir() -> PathBuf { crate::store::data_dir().join("models") }
 
 /// Is the model there (in any of the models folders, at its size)? Unpacked ones: the file / folder exists.
 fn present(it: &Item) -> bool {
-    let p = crate::watch::model_path(it.dest);
+    let p = crate::gpu::model_path(it.dest);
     match it.unpack {
         Unpack::No => std::fs::metadata(&p).map(|m| m.len() == it.size).unwrap_or(false),
         Unpack::Pick(..) => p.is_file(),
-        Unpack::All => p.join("llama-server.exe").is_file(),
     }
 }
-/// 1.4.11 – everything Pro needs is on this PC (the core models and FFmpeg) – then Pro counts as set up, whatever the
-/// window remembers (its memory was emptied: Pro's window asked again although everything was here)
+/// 1.4.11 – everything Beat's AI needs is on this PC (the core models and FFmpeg)
 pub fn ready() -> bool { ITEMS.iter().filter(|it| it.need == "core").all(present) && ffmpeg_present() }
-fn ffmpeg_present() -> bool { crate::goblin::find(&crate::store::data_dir()).1.is_some() }
+fn ffmpeg_present() -> bool { crate::ffmpeg::find(&crate::store::data_dir()).is_some() }
 
 #[derive(Serialize)]
 pub struct Row {
@@ -161,9 +139,12 @@ pub struct Row {
 #[derive(Serialize)]
 pub struct List { rows: Vec<Row>, ffmpeg_here: bool, dir: String, free_bytes: u64, missing_bytes: u64 }
 
+fn rows(items: &[Item]) -> Vec<Row> {
+    items.iter().map(|it| Row { id: it.id, what: it.what, sub: it.sub, maker: it.maker, host: it.host, page: it.page,
+        license: it.license, license_url: it.license_url, url: it.url, size: it.size, need: it.need, here: present(it) }).collect()
+}
 pub fn list() -> List {
-    let rows: Vec<Row> = ITEMS.iter().map(|it| Row { id: it.id, what: it.what, sub: it.sub, maker: it.maker, host: it.host, page: it.page,
-        license: it.license, license_url: it.license_url, url: it.url, size: it.size, need: it.need, here: present(it) }).collect();
+    let rows = rows(ITEMS);
     let ffmpeg_here = ffmpeg_present();
     let missing_bytes = rows.iter().filter(|r| !r.here).map(|r| r.size).sum::<u64>() + if ffmpeg_here { 0 } else { 180_000_000 };
     let d = dir(); let _ = std::fs::create_dir_all(&d);
@@ -195,6 +176,10 @@ pub struct Progress {
     all_got: u64, all_size: u64,
     /// bytes per second (over the last few seconds)
     speed: f64,
+    /// (1.24.0) how many seconds are left, at the pace of the last minute (0 = not known yet)
+    left: f64,
+    #[serde(skip)]
+    seen: std::collections::VecDeque<(std::time::Instant, u64)>,
     /// "running" · "done" · "stopped" · "error"
     state: String,
     /// ids finished and checked
@@ -203,13 +188,41 @@ pub struct Progress {
     errors: Vec<(String, String)>,
 }
 
+impl Progress {
+    fn pace(&mut self, now: std::time::Instant) {
+        if self.seen.back().is_some_and(|b| b.1 > self.all_got) { self.seen.clear(); }   // (a file that began again)
+        self.seen.push_back((now, self.all_got));
+        while self.seen.len() > 2 && now.duration_since(self.seen[1].0).as_secs() >= 60 { self.seen.pop_front(); }
+        let over = |s: f64| { let a = self.seen.iter().rev().find(|x| now.duration_since(x.0).as_secs_f64() >= s).or(self.seen.front()); a.map_or(0.0, |a| (self.all_got - a.1) as f64 / now.duration_since(a.0).as_secs_f64().max(0.25)) };
+        self.speed = over(4.0);
+        let minute = over(60.0);
+        let known = self.seen.front().is_some_and(|a| now.duration_since(a.0).as_secs_f64() >= 3.0);
+        self.left = if known && minute > 1.0 { self.all_size.saturating_sub(self.all_got) as f64 / minute } else { 0.0 };
+    }
+}
+
 pub fn stop() { STOP.store(true, Relaxed); }
 pub fn running() -> bool { RUNNING.load(Relaxed) }
 
-/// Fetch everything that's missing, one file after the other. Progress goes out as "pro-models" events.
-pub async fn download(app: AppHandle) -> Result<(), String> { download_items(app, ITEMS, "pro-models").await }
+/// Fetch everything that's missing, one file after the other. Progress goes out as "ai-models" events.
+pub async fn download(app: AppHandle) -> Result<(), String> { download_items(app, ITEMS, "ai-models").await }
 /// 1.3.19 – the Upscale ×2 model (and FFmpeg, if it isn't there): progress as "upscale-models" events
-pub async fn download_upscale(app: AppHandle, look: &str) -> Result<(), String> { download_items(app, &[upscale_item(look)], "upscale-models").await }
+pub async fn download_upscale(app: AppHandle, look: &str, smooth: bool) -> Result<(), String> {
+    let mut items = vec![upscale_item(look)];
+    if smooth { items.push(SMOOTH); }
+    download_items(app, &items, "upscale-models").await
+}
+/// 1.89.0 – one look (or Smoother) by its own button, without starting the queue and without FFmpeg; progress as "upscale-look" events
+pub async fn download_look(app: AppHandle, what: &str) -> Result<(), String> {
+    let it = if what == SMOOTH.id { SMOOTH } else { upscale_item(what) };
+    download_items(app, &[it], LOOK_EV).await
+}
+const LOOK_EV: &str = "upscale-look";
+/// where a file comes from: its maker's link. Only a test profile may point it at a folder on this PC instead
+fn source(it: &Item) -> String {
+    if crate::store::profile().is_some() && let Ok(b) = std::env::var("STEAMYTOY_MODELS_URL") && b.starts_with("http://localhost:") { return format!("{b}/{}", it.dest); }
+    it.url.to_string()
+}
 async fn download_items(app: AppHandle, items: &[Item], ev: &str) -> Result<(), String> {
     if RUNNING.swap(true, Relaxed) { return Err("already downloading".into()); }
     STOP.store(false, Relaxed);
@@ -219,22 +232,22 @@ async fn download_items(app: AppHandle, items: &[Item], ev: &str) -> Result<(), 
 }
 
 async fn run(app: &AppHandle, items: &[Item], ev: &str) -> Result<(), String> {
-    let client = reqwest::Client::builder().user_agent("steamytoy (model download)").build().map_err(|e| e.to_string())?;
+    let client = new_client()?;
     let d = dir(); std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     let mut todo: Vec<Item> = items.iter().filter(|it| !present(it)).copied().collect();
-    // FFmpeg: the newest LGPL build (looked up now)
+    // FFmpeg: the pinned LGPL build (D10)
     let mut p = Progress { state: "running".into(), ..Default::default() };
     // (1.4.6) a lookup that fails is said – it ended as "done" without FFmpeg and without a word
-    let ff = if ffmpeg_present() { None } else {
-        match ffmpeg_item(&client).await { Ok(f) => Some(f), Err(e) => { p.errors.push(("ffmpeg".into(), format!("couldn't look up FFmpeg on GitHub: {e}"))); None } }
+    let ff = if ev == LOOK_EV || ffmpeg_present() { None } else {
+        Some(ffmpeg_item())
     };
     p.all_size = todo.iter().map(|i| i.size).sum::<u64>() + ff.as_ref().map(|f| f.1).unwrap_or(0);
     let _ = app.emit(ev, &p);
     if let Some((url, size, sha)) = ff.clone() {
         // (FFmpeg after the models – the same steps, a dynamic address)
         todo.push(Item { id: "ffmpeg", what: "Reads the video", sub: "", maker: "FFmpeg – build by BtbN", host: "github.com", page: "https://github.com/FFmpeg-Builds/FFmpeg-Builds",
-            license: "LGPL-2.1", license_url: "https://ffmpeg.org/legal.html", url: Box::leak(url.into_boxed_str()), size, sha256: Box::leak(sha.into_boxed_str()),
-            dest: "ffmpeg/ffmpeg.exe", unpack: Unpack::Pick("bin/ffmpeg.exe", ""), need: "core" });
+            license: "LGPL-3.0", license_url: "https://ffmpeg.org/legal.html", url: Box::leak(url.into_boxed_str()), size, sha256: Box::leak(sha.into_boxed_str()),
+            dest: "ffmpeg/ffmpeg.exe", unpack: Unpack::Pick("bin/ffmpeg.exe", FFMPEG_EXE_SHA256), need: "core" });
     }
     let mut before = 0u64;
     for it in todo {
@@ -253,24 +266,91 @@ async fn run(app: &AppHandle, items: &[Item], ev: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The newest LGPL win64 build of BtbN's FFmpeg-Builds: (url, size, sha256) from GitHub's own record of the file
-async fn ffmpeg_item(client: &reqwest::Client) -> Result<(String, u64, String), String> {
-    // (1.4.6, from the download check) GitHub's answer is checked (a 403 for too many requests was read as "no build"),
-    // and of the LGPL win64 release builds the newest of the tested major version is taken
-    let j: serde_json::Value = client.get(format!("https://api.github.com/repos/{FFMPEG_REPO}/releases/latest")).send().await.map_err(|e| e.to_string())?
-        .error_for_status().map_err(|e| e.to_string())?
-        .json().await.map_err(|e| e.to_string())?;
-    let ver = |n: &str| -> (u32, u32) {
-        let v = n.trim_start_matches("ffmpeg-n"); let v = v.split('-').next().unwrap_or("");
-        let mut it = v.split('.').map(|x| x.parse::<u32>().unwrap_or(0)); (it.next().unwrap_or(0), it.next().unwrap_or(0))
-    };
-    let best = j["assets"].as_array().cloned().unwrap_or_default().into_iter()
-        .filter(|a| { let n = a["name"].as_str().unwrap_or(""); n.starts_with("ffmpeg-n") && n.contains("-win64-lgpl-") && n.ends_with(".zip") && !n.contains("shared") })
-        // the newest of the major version steamytoy is tested with (8) – a newer major one only when there's none
-        .max_by_key(|a| { let (ma, mi) = ver(a["name"].as_str().unwrap_or("")); (ma <= FFMPEG_TESTED_MAJOR, ma, mi) });
-    let Some(a) = best else { return Err("no FFmpeg build found".into()) };
-    let sha = a["digest"].as_str().unwrap_or("").trim_start_matches("sha256:").to_string();
-    Ok((a["browser_download_url"].as_str().unwrap_or("").to_string(), a["size"].as_u64().unwrap_or(0), sha))
+/// (bug hunt D10, the user's yes 2026-12-22) FFmpeg is one pinned build now, like every AI model: (url, size, the zip's
+/// fingerprint). Before, the fingerprint came from the same GitHub answer as the file, so it only caught a broken download,
+/// not a swapped one. `ffmpeg.exe` inside has its own fingerprint too (`FFMPEG_EXE_SHA256`).
+fn ffmpeg_item() -> (String, u64, String) { (FFMPEG_URL.into(), FFMPEG_SIZE, FFMPEG_ZIP_SHA256.into()) }
+
+/// When a connection is too slow or has gone quiet (1.24.0, a new user's download: 1 MB/s, "about 2941 min left", while a new
+/// connection to the same place gave 50 MB/s)
+struct Pace { slow: f64, look: Duration, quiet: Duration, rest: Duration }
+impl Default for Pace { fn default() -> Self { Pace { slow: 4e6, look: Duration::from_secs(10), quiet: Duration::from_secs(15), rest: Duration::from_secs(240) } } }
+
+fn new_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder().user_agent("steamytoy (model download)").connect_timeout(Duration::from_secs(20)).build().map_err(|e| e.to_string())
+}
+
+/// The bytes of one file into `part`, from `have` on. A connection that stays slow is swapped for a new one that goes on where it was
+/// (three times; when none of them is faster, the internet is slow and it's left alone for a while). One that breaks off or goes quiet
+/// as well. → how many bytes the file has now, None = stopped
+async fn pull(first: &reqwest::Client, it: &Item, part: &Path, have: u64, pace: &Pace, each: &mut (dyn FnMut(u64) + Send)) -> Result<Option<u64>, String> {
+    let (mut got, mut client) = (have, first.clone());
+    let (mut bad, mut no_better, mut best) = (0u32, 0u32, 0f64);   // failures in a row · new connections that weren't faster · the fastest so far
+    let mut leave_till: Option<std::time::Instant> = None;
+    loop {
+        if STOP.load(Relaxed) { return Ok(None); }
+        let mut req = client.get(source(it));
+        // GitHub's API asset links give the file only when asked for it as a file
+        if it.url.starts_with("https://api.github.com/") { req = req.header(reqwest::header::ACCEPT, "application/octet-stream"); }
+        if got > 0 { req = req.header(reqwest::header::RANGE, format!("bytes={got}-")); }
+        let from = got;
+        // → why this connection ended (Ok(true) = the file is whole, Ok(false) = too slow)
+        let end: Result<bool, String> = async {
+            let mut resp = tokio::time::timeout(pace.quiet * 2, req.send()).await.map_err(|_| format!("{} doesn't answer", it.host))?.map_err(|e| format!("couldn't reach {}: {e}", it.host))?;
+            if !resp.status().is_success() { return Err(format!("{} answered {}", it.host, resp.status())); }
+            // a web page instead of the file (a login or error page) – say so, and keep nothing of it
+            if resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|t| t.starts_with("text/html")) {
+                let _ = std::fs::remove_file(part); got = 0;
+                return Err(format!("{} sent a web page instead of the file (moved, or a login is needed)", it.host));
+            }
+            if got > 0 && resp.status() != reqwest::StatusCode::PARTIAL_CONTENT { got = 0; }   // no resume there: from the start
+            let resumes = got > 0 || resp.headers().get(reqwest::header::ACCEPT_RANGES).is_some_and(|v| v == "bytes");
+            let mut f = std::fs::OpenOptions::new().create(true).write(true).append(got > 0).truncate(got == 0).open(part).map_err(|e| e.to_string())?;
+            let (mut t0, mut since, mut heard) = (std::time::Instant::now(), got, std::time::Instant::now());
+            loop {
+                if STOP.load(Relaxed) { f.flush().map_err(|e| e.to_string())?; return Ok(true); }
+                match tokio::time::timeout(Duration::from_millis(400).min(pace.quiet), resp.chunk()).await {
+                    Err(_) if heard.elapsed() >= pace.quiet => return Err("the download went quiet".into()),
+                    Err(_) => {}
+                    Ok(Err(e)) => return Err(format!("the download broke off: {e}")),
+                    Ok(Ok(None)) => {
+                        f.flush().map_err(|e| e.to_string())?;
+                        return if it.size > 0 && got < it.size { Err("the download broke off".into()) } else { Ok(true) };
+                    }
+                    Ok(Ok(Some(chunk))) => {
+                        std::io::Write::write_all(&mut f, &chunk).map_err(|e| format!("DISK {e}"))?;
+                        got += chunk.len() as u64; heard = std::time::Instant::now();
+                        each(got);
+                    }
+                }
+                if t0.elapsed() < pace.look { continue; }
+                let speed = (got - since) as f64 / t0.elapsed().as_secs_f64();
+                (t0, since) = (std::time::Instant::now(), got);
+                if speed > 1.3 * best { best = speed; no_better = 0; }
+                // (what's left would be through soon anyway: not worth it)
+                let long = it.size > got && (it.size - got) as f64 / speed.max(1.0) > 2.0 * pace.look.as_secs_f64();
+                if speed < pace.slow && resumes && long && leave_till.is_none_or(|t| std::time::Instant::now() >= t) {
+                    if no_better >= 3 { no_better = 0; leave_till = Some(std::time::Instant::now() + pace.rest); log::info!("[models] {}: new connections aren't faster either", it.id); continue; }
+                    no_better += 1;
+                    log::info!("[models] {}: {:.1} MB/s, going on with a new connection", it.id, speed / 1e6);
+                    return Ok(false);
+                }
+            }
+        }.await;
+        match end {
+            Ok(true) => return Ok((!STOP.load(Relaxed) || (it.size > 0 && got == it.size)).then_some(got)),
+            Ok(false) => {}
+            Err(e) if e.starts_with("DISK ") => return Err(e[5..].into()),
+            Err(e) => {
+                bad = if got > from + 1_000_000 { 1 } else { bad + 1 };
+                // an answer that says no doesn't get better by asking again; the rest does, a few times
+                if bad > 4 || got == 0 && from == 0 && bad > 1 || e.contains("web page") || e.contains("answered 4") { return Err(e); }
+                log::info!("[models] {}: {e}, trying again", it.id);
+                for _ in 0..bad * 4 { if STOP.load(Relaxed) { return Ok(None); } tokio::time::sleep(pace.look / 20).await; }
+            }
+        }
+        client = new_client()?;   // (a new one: the old one would go on using the same connection)
+    }
 }
 
 /// One file: download (continuing a `.part` from before), check, unpack. Ok(false) = stopped.
@@ -288,35 +368,15 @@ async fn fetch(client: &reqwest::Client, app: &AppHandle, it: &Item, p: &mut Pro
     let mut have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     if it.size > 0 && have > it.size { let _ = std::fs::remove_file(&part); have = 0; }
     if have < it.size || it.size == 0 {
-        let mut req = client.get(it.url);
-        // GitHub's API asset links give the file only when asked for it as a file
-        if it.url.starts_with("https://api.github.com/") { req = req.header(reqwest::header::ACCEPT, "application/octet-stream"); }
-        if have > 0 { req = req.header(reqwest::header::RANGE, format!("bytes={have}-")); }
-        let mut resp = req.send().await.map_err(|e| format!("couldn't reach {}: {e}", it.host))?;
-        if !resp.status().is_success() { return Err(format!("{} answered {}", it.host, resp.status())); }
-        // a web page instead of the file (a login or error page) – say so, and keep nothing of it
-        if resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|t| t.starts_with("text/html")) {
-            let _ = std::fs::remove_file(&part);
-            return Err(format!("{} sent a web page instead of the file (moved, or a login is needed)", it.host));
-        }
-        if have > 0 && resp.status() != reqwest::StatusCode::PARTIAL_CONTENT { have = 0; }   // no resume there: from the start
-        let mut f = std::fs::OpenOptions::new().create(true).write(true).append(have > 0).truncate(have == 0).open(&part).map_err(|e| e.to_string())?;
-        let (mut got, t0) = (have, std::time::Instant::now());
-        let (mut last_emit, mut since) = (std::time::Instant::now(), have);
-        while let Some(chunk) = resp.chunk().await.map_err(|e| format!("the download broke off: {e}"))? {
-            if STOP.load(Relaxed) { return Ok(false); }
-            f.write_all(&chunk).map_err(|e| e.to_string())?;
-            got += chunk.len() as u64;
-            if last_emit.elapsed().as_millis() >= 250 {
-                let dt = last_emit.elapsed().as_secs_f64();
-                p.speed = 0.7 * p.speed + 0.3 * ((got - since) as f64 / dt.max(1e-3));
-                p.got = got; p.all_got = before + got;
-                let _ = app.emit(ev, &*p);
-                last_emit = std::time::Instant::now(); since = got;
-            }
-        }
-        f.flush().map_err(|e| e.to_string())?;
-        let _ = t0;
+        let mut last_emit = std::time::Instant::now();
+        let got = pull(client, it, &part, have, &Pace::default(), &mut |got| {
+            if last_emit.elapsed().as_millis() < 250 { return; }
+            last_emit = std::time::Instant::now();
+            p.got = got; p.all_got = before + got;
+            p.pace(std::time::Instant::now());
+            let _ = app.emit(ev, &*p);
+        }).await?;
+        let Some(got) = got else { return Ok(false) };
         if it.size > 0 && got != it.size {
             if got > it.size { let _ = std::fs::remove_file(&part); }   // too big can't be resumed – start over next time
             return Err(format!("the file came out {got} bytes instead of {}", it.size));
@@ -353,43 +413,9 @@ async fn fetch(client: &reqwest::Client, app: &AppHandle, it: &Item, p: &mut Pro
             std::fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
             let _ = std::fs::remove_file(&part);
         }
-        Unpack::All => {
-            unpack_all(&part, &dest).map_err(|(e, broken)| if broken { bad(e) } else { e })?;
-            let _ = std::fs::remove_file(&part);
-        }
     }
     log::info!("[models] {} – from {} – checked and in place", it.id, it.host);
     Ok(true)
-}
-
-/// A whole zip into the folder `dest`. (1.17.0: into a folder next to it first, which gets the name only when everything is out –
-/// stopped halfway, e.g. by a full disk, it counted as there.) The error says whether the zip itself is broken.
-fn unpack_all(zip: &Path, dest: &Path) -> Result<(), (String, bool)> {
-    let (disk, broken) = (|e: std::io::Error| (e.to_string(), false), |e: zip::result::ZipError| (e.to_string(), true));
-    let tmp = dest.with_extension("unpacking");
-    let _ = std::fs::remove_dir_all(&tmp);
-    let r = (|| {
-        std::fs::create_dir_all(&tmp).map_err(disk)?;
-        let mut z = zip::ZipArchive::new(std::fs::File::open(zip).map_err(disk)?).map_err(broken)?;
-        for i in 0..z.len() {
-            let mut e = z.by_index(i).map_err(broken)?;
-            let Some(rel) = e.enclosed_name() else { continue };   // (never outside the folder)
-            let out = tmp.join(rel);
-            if e.is_dir() { std::fs::create_dir_all(&out).map_err(disk)?; continue; }
-            if let Some(op) = out.parent() { std::fs::create_dir_all(op).map_err(disk)?; }
-            let mut f = std::fs::File::create(&out).map_err(disk)?;
-            let mut buf = vec![0u8; 1 << 16];
-            loop {
-                let n = e.read(&mut buf).map_err(|e| (e.to_string(), true))?;
-                if n == 0 { break; }
-                f.write_all(&buf[..n]).map_err(disk)?;
-            }
-        }
-        if dest.exists() { std::fs::remove_dir_all(dest).map_err(disk)?; }
-        std::fs::rename(&tmp, dest).map_err(disk)
-    })();
-    if r.is_err() { let _ = std::fs::remove_dir_all(&tmp); }
-    r
 }
 
 fn sha256_file(p: &Path) -> Result<String, String> {
@@ -424,25 +450,60 @@ pub fn gpu_dxgi() -> Option<(String, u64)> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    /// A small server on this PC: connection k sends `how(k)` = (bytes at once, ms between, how many bytes before it breaks off)
+    fn server(file: Vec<u8>, how: impl Fn(usize) -> (usize, u64, usize) + Send + Sync + 'static) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/f", l.local_addr().unwrap());
+        let n = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (n2, file, how) = (n.clone(), std::sync::Arc::new(file), std::sync::Arc::new(how));
+        std::thread::spawn(move || for s in l.incoming() {
+            let (Ok(mut s), k, file, how) = (s, n2.fetch_add(1, Relaxed), file.clone(), how.clone()) else { return };
+            std::thread::spawn(move || {
+                let mut b = [0u8; 4096]; let m = s.read(&mut b).unwrap_or(0);
+                let from = String::from_utf8_lossy(&b[..m]).to_lowercase().split("range: bytes=").nth(1).and_then(|x| x.split('-').next()?.parse::<usize>().ok()).unwrap_or(0);
+                let _ = write!(s, "HTTP/1.1 {}\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\nContent-Range: bytes {from}-{}/{}\r\n\r\n", if from > 0 { "206 Partial Content" } else { "200 OK" }, file.len() - from, file.len() - 1, file.len());
+                let (at_once, wait, end) = how(k);
+                for c in file[from..].chunks(at_once).take(end / at_once.max(1)) { if s.write_all(c).is_err() { return; } std::thread::sleep(Duration::from_millis(wait)); }
+            });
+        });
+        (url, n)
+    }
+    async fn get(file: &[u8], name: &str, how: impl Fn(usize) -> (usize, u64, usize) + Send + Sync + 'static) -> (Result<Option<u64>, String>, Vec<u8>, usize) {
+        let (url, n) = server(file.to_vec(), how);
+        let it = Item { id: "t", what: "", sub: "", maker: "", host: "here", page: "", license: "", license_url: "", url: Box::leak(url.into_boxed_str()), size: file.len() as u64, sha256: "", dest: "", unpack: Unpack::No, need: "" };
+        let part = std::env::temp_dir().join(format!("steamytoy-pull-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_file(&part);
+        let pace = Pace { slow: 3e6, look: Duration::from_millis(200), quiet: Duration::from_millis(500), rest: Duration::from_secs(30) };
+        let r = tokio::time::timeout(Duration::from_secs(60), pull(&new_client().unwrap(), &it, &part, 0, &pace, &mut |_| {})).await.expect("it ends");
+        let b = std::fs::read(&part).unwrap_or_default(); let _ = std::fs::remove_file(&part);
+        (r, b, n.load(Relaxed))
+    }
+    #[tokio::test]
+    async fn a_slow_connection_is_swapped_for_a_new_one() {
+        let file: Vec<u8> = (0..6_000_000u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
+        // the first three are slow (about 0.1 to 0.6 MB/s), the next one isn't
+        let (r, b, n) = get(&file, "slow", |k| if k < 2 { (2000, 10, usize::MAX) } else { (1 << 20, 1, usize::MAX) }).await;
+        assert_eq!(r, Ok(Some(file.len() as u64))); assert!(b == file, "every byte, in its place"); assert_eq!(n, 3);
+        // it breaks off twice and goes quiet once: it goes on from there
+        let (r, b, n) = get(&file, "breaks", |k| match k { 0 | 1 => (1 << 20, 1, 2 << 20), 2 => (1 << 19, 3000, usize::MAX), _ => (1 << 20, 1, usize::MAX) }).await;
+        assert_eq!(r, Ok(Some(file.len() as u64))); assert!(b == file, "every byte, in its place"); assert!((3..=4).contains(&n), "{n}");
+        // slow internet: a few tries, then it's left alone
+        let small = &file[..700_000];
+        let (r, b, n) = get(small, "always", |_| (4000, 10, usize::MAX)).await;
+        assert_eq!(r, Ok(Some(small.len() as u64))); assert!(b == small); assert!((2..=5).contains(&n), "{n} connections");
+        // nothing there
+        let (r, _, n) = get(small, "dead", |_| (4000, 1, 0)).await;
+        assert!(r.is_err() && n <= 5, "{r:?} {n}");
+    }
     #[test]
-    fn a_zip_is_there_whole_or_not_at_all() {
-        use std::io::Write;
-        let d = std::env::temp_dir().join(format!("steamytoy-zip-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        let (zip, dest) = (d.join("a.zip"), d.join("llama"));
-        let mut w = zip::ZipWriter::new(std::fs::File::create(&zip).unwrap());
-        let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-        w.start_file("llama-server.exe", o).unwrap(); w.write_all(b"first").unwrap();
-        w.start_file("lib/ggml.dll", o).unwrap(); w.write_all(b"0123456789abcdef").unwrap();
-        w.finish().unwrap();
-        super::unpack_all(&zip, &dest).unwrap();
-        assert_eq!(std::fs::read(dest.join("lib/ggml.dll")).unwrap(), b"0123456789abcdef");
-        // the second file is broken: nothing counts as there, and nothing is left over
-        std::fs::remove_dir_all(&dest).unwrap();
-        let mut b = std::fs::read(&zip).unwrap(); let at = b.windows(4).position(|w| w == b"0123").unwrap(); b[at] = b'x'; std::fs::write(&zip, b).unwrap();
-        assert!(super::unpack_all(&zip, &dest).unwrap_err().1);
-        assert!(!dest.exists() && !dest.with_extension("unpacking").exists());
-        let _ = std::fs::remove_dir_all(&d);
+    fn the_time_left_is_the_last_minutes() {
+        let mut p = Progress { all_size: 10_000_000_000, ..Default::default() };
+        let t = std::time::Instant::now();
+        for s in 0..120u64 { p.all_got = if s < 60 { s * 1_000_000 } else { 60_000_000 + (s - 60) * 20_000_000 }; p.pace(t + Duration::from_secs(s)); }
+        assert!((p.speed / 20e6 - 1.0).abs() < 0.05, "{}", p.speed);
+        assert!((p.left / (8_760_000_000.0 / 20e6) - 1.0).abs() < 0.1, "{}", p.left);
     }
     /// dev check: what Windows says about the graphics card, and what's missing – cargo test --lib show_pc -- --ignored --nocapture
     #[test]
@@ -455,10 +516,33 @@ mod tests {
     }
     #[test]
     fn every_model_names_its_maker_host_and_license() {
-        for it in super::ITEMS {
+        for it in super::ITEMS.iter() {
             assert!(!it.maker.is_empty() && !it.host.is_empty() && !it.license.is_empty() && it.page.starts_with("https://"), "{}", it.id);
             assert!(it.url.starts_with("https://") && it.size > 0, "{}", it.id);
             assert!(!it.sha256.is_empty() || matches!(it.unpack, super::Unpack::Pick(_, s) if !s.is_empty()), "{} has no fingerprint", it.id);
         }
+    }
+}
+
+#[cfg(test)]
+mod ffmpeg_pin_tests {
+    use super::*;
+    /// bug hunt D10: FFmpeg is one pinned build with two fingerprints, not "whatever GitHub names today"
+    #[test]
+    fn ffmpeg_is_one_pinned_build() {
+        let (url, size, sha) = ffmpeg_item();
+        assert!(url.starts_with(&format!("https://github.com/{FFMPEG_REPO}/releases/download/autobuild-")) && url.ends_with(".zip"), "a fixed build's own address");
+        assert!(!url.contains("/latest/") && url.contains("-win64-lgpl-") && !url.contains("shared"));
+        assert!(url.contains(&format!("/ffmpeg-n{FFMPEG_TESTED_MAJOR}.")), "the major version steamytoy is tested with");
+        assert!(size > 50_000_000);
+        for h in [sha.as_str(), FFMPEG_EXE_SHA256] { assert!(h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()), "{h}"); }
+        assert_ne!(sha, FFMPEG_EXE_SHA256);
+    }
+    /// the file on this PC against the pin: `STEAMY_FFMPEG_EXE=<…\ffmpeg.exe> cargo test --release --lib ffmpeg_on_this_pc -- --ignored`
+    #[test]
+    #[ignore]
+    fn ffmpeg_on_this_pc_is_the_pinned_one() {
+        let p = std::env::var("STEAMY_FFMPEG_EXE").expect("STEAMY_FFMPEG_EXE");
+        assert_eq!(sha256_file(Path::new(&p)).unwrap(), FFMPEG_EXE_SHA256);
     }
 }

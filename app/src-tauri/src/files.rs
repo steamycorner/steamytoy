@@ -3,7 +3,7 @@
 //! bring files in, make / rename / remove a folder, undo, and drag files out to another program.
 //!
 //! The rules:
-//! - Only inside the folders of steamylib. An Eagle library is never touched (its files belong to Eagle).
+//! - Only inside the folders of steamylib. Another program's library is never touched (library::is_foreign_library).
 //! - Nothing is ever written over. A name that's taken is left out and said.
 //! - A video takes its scripts and subtitles along. If one of them can't move, all of it goes back.
 //! - What steamytoy knows about a video is kept under its path (its key): stars, tags, hidden, play history, its settings, the
@@ -11,7 +11,7 @@
 //! - Moves and renames can be undone (`Ops`), in this session.
 //! - A sync and a move never run at the same time (`LOCK`): the sync would forget a video that just left its folder.
 
-use crate::library::{is_eagle_library, VIDEO_EXTS};
+use crate::library::{is_foreign_library, VIDEO_EXTS};
 use crate::store::{Db, SettingsStore};
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -64,21 +64,21 @@ pub fn rest_of(p: &Path, dir: &Path) -> Option<PathBuf> {
 }
 fn same(a: &Path, b: &Path) -> bool { rest_of(a, b).is_some_and(|r| r.as_os_str().is_empty()) }
 
-/// A folder of steamylib: inside one of its folders, there, and not part of an Eagle library. Written the way a sync writes it,
+/// A folder of steamylib: inside one of its folders, there, and not part of another program's library. Written the way a sync writes it,
 /// or a moved video would get another key than the next sync gives it.
 pub fn lib_dir(dir: &str, roots: &[String]) -> R<PathBuf> {
     let p = Path::new(dir);
-    if p.components().any(|c| matches!(c, Component::ParentDir | Component::CurDir)) { return Err("That isn't a folder of steamylib".into()); }
+    if p.components().any(|c| matches!(c, Component::ParentDir | Component::CurDir)) { return Err("That isn't a folder of the library".into()); }
     for r in roots {
         let root = Path::new(r);
         if let Some(rest) = rest_of(p, root) {
             let out = if rest.as_os_str().is_empty() { root.to_path_buf() } else { root.join(rest) };
-            if out.ancestors().any(is_eagle_library) { return Err("Eagle's folders are changed in Eagle".into()); }
+            if out.ancestors().any(is_foreign_library) { return Err("That folder belongs to another program's library".into()); }
             if !out.is_dir() { return Err("This folder isn't there any more".into()); }
             return Ok(out);
         }
     }
-    Err("That isn't a folder of steamylib".into())
+    Err("That isn't a folder of the library".into())
 }
 
 /// A name for a new folder: what Windows allows
@@ -123,7 +123,7 @@ fn put(from: &Path, to: &Path, copy: bool, progress: Progress) -> R<()> {
     unsafe extern "system" fn tell(total: i64, done: i64, _: i64, _: i64, _: u32, _: u32, _: windows_sys::Win32::Foundation::HANDLE, _: windows_sys::Win32::Foundation::HANDLE, data: *const core::ffi::c_void) -> u32 {
         let f = unsafe { *(data as *const Progress) };
         f(done.max(0) as u64, total.max(0) as u64);
-        if STOP.load(Relaxed) { 1 } else { 0 }   // PROGRESS_CANCEL: Windows removes the half copy
+        if STOP.load(Relaxed) && !BACK.load(Relaxed) { 1 } else { 0 }   // PROGRESS_CANCEL: Windows removes the half copy
     }
     let (a, b) = (w(from), w(to));
     let data = &progress as *const Progress as *const core::ffi::c_void;
@@ -166,6 +166,8 @@ pub fn companions(video: &Path, known: &[String]) -> Vec<PathBuf> {
     let mut add = |p: PathBuf| if p.is_file() && !same(&p, video) && !out.iter().any(|x| same(x, &p)) { out.push(p) };
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let n = e.file_name().to_string_lossy().to_lowercase();
+        // (1.127.0) a steamyscript beside it: Clip - Beat v41 - vibrator.steamyscript, and from before 1.213.0 Clip.steamyscript, Clip (2).steamyscript
+        if crate::sfile::is_steamy_name(&n) && crate::sfile::plain_base(crate::sfile::strip_ext(&n)) == stem { add(e.path()); continue; }
         let Some(tail) = n.strip_prefix(&stem).and_then(|t| t.strip_prefix('.')) else { continue };
         let parts: Vec<&str> = tail.split('.').collect();
         let mine = match parts.as_slice() {
@@ -177,6 +179,7 @@ pub fn companions(video: &Path, known: &[String]) -> Vec<PathBuf> {
         };
         if mine { add(e.path()); }
     }
+    for to in ["stroke", "vibrate"] { for p in crate::fix::beside(video, to) { add(p); } }   // (1.99.2: "Clip (2).funscript", an exported Fix)
     for (_, p) in crate::library::autos_for_file(video) { add(PathBuf::from(p)); }
     for p in known { add(PathBuf::from(p)); }
     // one in "One folder" or steamytoy's own folder stays where it is: it's found by its name
@@ -192,7 +195,7 @@ fn twin(video: &Path, going: &[PathBuf]) -> Option<String> {
 // ------------------------------------------------------------------ what steamytoy knows goes along
 
 /// The AI's results and the beats are kept under a number made from the key
-fn hashed(key: &str) -> String {
+pub fn hashed(key: &str) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new(); key.hash(&mut h);
     format!("{:016x}", h.finish())
@@ -201,9 +204,15 @@ fn hashed(key: &str) -> String {
 fn carry(db: &Db, data: &Path, old: &Path, new: &Path, map: &dyn Fn(&str) -> Option<String>, snd: Option<PathBuf>) -> Changed {
     let (a, b) = (key_of(old), key_of(new));
     if let Err(e) = db.rekey(&a, &b, &new.to_string_lossy(), map) { log::error!("[files] {} → {}: {e}", old.display(), new.display()); }
+    // (1.82.0) the scripts' own names come along, also those in steamytoy's folder of fixed scripts
+    let own = format!("{}\\", data.join(crate::fix::FOLDER).to_string_lossy()).replace('/', "\\").to_lowercase();
+    crate::called::moved(data, &|p| map(p).or_else(|| p.strip_prefix(&own)?.strip_prefix(&hashed(&a)).map(|r| format!("{own}{}{r}", hashed(&b)))));
+    crate::looks::moved(data, map);
     if a != b {
         let (ha, hb) = (hashed(&a), hashed(&b));
-        for d in ["watch", "beats", "goblin"] {
+        for d in ["watch", "beats", "goblin", "seen", crate::fix::FOLDER] {
+            // (1.19.0: what an earlier video at that place left behind goes first)
+            for e in std::fs::read_dir(data.join(d)).into_iter().flatten().flatten() { if e.file_name().to_string_lossy().starts_with(&hb) { let _ = std::fs::remove_file(e.path()); } }
             for e in std::fs::read_dir(data.join(d)).into_iter().flatten().flatten() {
                 let n = e.file_name().to_string_lossy().into_owned();
                 if let Some(t) = n.strip_prefix(&ha) { let _ = std::fs::rename(e.path(), data.join(d).join(format!("{hb}{t}"))); }
@@ -214,26 +223,45 @@ fn carry(db: &Db, data: &Path, old: &Path, new: &Path, map: &dyn Fn(&str) -> Opt
     Changed { old_key: a, key: b, old_path: old.to_string_lossy().into_owned(), path: new.to_string_lossy().into_owned() }
 }
 
+/// files are being put back: Stop doesn't count (1.19.0 – it left a video and its scripts in two folders)
+static BACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// One video with its files. All of them, or none.
 fn put_group(g: &Group, copy: bool, progress: Progress) -> R<()> {
     if let Some((_, t)) = g.iter().find(|(f, t)| t.exists() && !same(f, t)) { return Err(format!("There's “{}” already", name_of(t))); }
     for (i, (f, t)) in g.iter().enumerate() {
         if let Err(e) = put(f, t, copy, progress) {
+            BACK.store(true, Relaxed);
+            let mut stuck = vec![];   // (bug hunt B10: what couldn't go back was only in the log)
             for (f2, t2) in g[..i].iter().rev() {
                 let back = if copy { std::fs::remove_file(t2).map_err(|e| e.to_string()) } else { put(t2, f2, false, &|_, _| {}) };
-                if let Err(e2) = back { log::error!("[files] couldn't go back: {} → {}: {e2}", t2.display(), f2.display()); }
+                if let Err(e2) = back { log::error!("[files] couldn't go back: {} → {}: {e2}", t2.display(), f2.display()); stuck.push(t2); }
             }
-            return Err(if i == 0 { e } else { format!("“{}”: {e}", name_of(f)) });
+            BACK.store(false, Relaxed);
+            let e = if i == 0 { e } else { format!("“{}”: {e}", name_of(f)) };
+            let Some(at) = stuck.first().and_then(|t| t.parent()) else { return Err(e) };
+            let names = stuck.iter().map(|t| format!("“{}”", name_of(t))).collect::<Vec<_>>().join(", ");
+            return Err(format!("{e}. {names} couldn't go back and {} now in “{}”", if stuck.len() == 1 { "is" } else { "are" }, at.display()));
         }
     }
     Ok(())
 }
 fn move_group(db: &Db, data: &Path, g: &Group, progress: Progress) -> R<Option<Changed>> {
     let snd = g.first().filter(|x| is_video(&x.0)).and_then(|x| crate::autoscript::cache_path(&x.0));
-    put_group(g, false, progress)?;
+    if let Err(e) = put_group(g, false, progress) {
+        // (bug hunt B10) the video itself couldn't go back: the library knows its new place, so its stars, tags and plays stay with it
+        if let Some((f, t)) = g.first().filter(|x| is_video(&x.0) && !same(&x.0, &x.1) && matches!(x.0.try_exists(), Ok(false)) && x.1.is_file()) {
+            let went: HashMap<String, String> = g.iter().filter(|x| x.1.is_file() && !x.0.exists()).map(|(f, t)| (f.to_string_lossy().to_lowercase(), t.to_string_lossy().into_owned())).collect();
+            carry(db, data, f, t, &|p| went.get(&p.to_lowercase()).cloned(), snd);
+        }
+        return Err(e);
+    }
     let Some((f, t)) = g.first().filter(|x| is_video(&x.0)) else { return Ok(None) };
     let names: HashMap<String, String> = g.iter().map(|(f, t)| (f.to_string_lossy().to_lowercase(), t.to_string_lossy().into_owned())).collect();
-    Ok(Some(carry(db, data, f, t, &|p| names.get(&p.to_lowercase()).cloned(), snd)))
+    let ch = carry(db, data, f, t, &|p| names.get(&p.to_lowercase()).cloned(), snd);
+    let pairs: Vec<(String, String)> = g[1..].iter().map(|(f, t)| (f.to_string_lossy().into_owned(), t.to_string_lossy().into_owned())).collect();
+    crate::keeper::followed(data, &pairs);   // (1.213.0: a renamed clip's draft forgot that it was exported)
+    Ok(Some(ch))
 }
 
 // ------------------------------------------------------------------ the commands' work
@@ -252,7 +280,7 @@ pub fn move_videos(c: &Ctx, keys: &[String], dest: &str, tell: Tell) -> R<Done> 
     let mut d = Done::default();
     for r in &picked {
         let v = Path::new(&r.video_path);
-        if r.source != "folder" { d.left.push((r.name.clone(), "It belongs to Eagle and stays there".into())); continue; }
+        if r.source != "folder" { d.left.push((r.name.clone(), "It isn't in one of the library's folders".into())); continue; }
         if v.parent().is_some_and(|p| same(p, &to)) { d.left.push((r.name.clone(), "It's in this folder already".into())); continue; }
         if let Some(t) = twin(v, &going) { d.left.push((r.name.clone(), format!("“{t}” uses the same scripts. Select both and move them together"))); continue; }
         let mut known: Vec<String> = c.db.autos(&r.key).into_iter().map(|x| x.1).collect();
@@ -261,6 +289,89 @@ pub fn move_videos(c: &Ctx, keys: &[String], dest: &str, tell: Tell) -> R<Done> 
     }
     run(c, groups, &to, false, &mut d, tell);
     Ok(d)
+}
+
+/// (1.74.0, steamyexport's name notice: "Rename clip + script…") One video gets a new name: its scripts and subtitles beside it
+/// and its drafts in steamytoy's own folder take the new name too, everything steamytoy knows about it follows (`carry`), and
+/// Undo takes it back. Nothing is written over.
+pub fn rename_video(c: &Ctx, key: &str, name: &str) -> R<Done> {
+    let rows = c.db.list().map_err(|e| e.to_string())?;
+    let r = rows.iter().find(|r| r.key == key).ok_or("This video isn't in the library any more")?;
+    let others = c.db.twins_of(&rows, r);
+    let Some((g, ch)) = rename_one(c, r, name)? else { return Ok(Done::default()) };
+    let mut d = Done { moved: 1, ..Default::default() };
+    d.changed.extend(ch);
+    let mut gs = vec![g];
+    // (1.90.0) the same video in another folder is the same clip: it takes the name too, and one Undo takes both back
+    for o in others {
+        match rename_one(c, o, name) {
+            Ok(Some((g, ch))) => { gs.push(g); d.changed.extend(ch); }
+            Ok(None) => {}
+            Err(e) => d.left.push((o.name.clone(), e)),
+        }
+    }
+    remember(Op::Files(gs));
+    Ok(d)
+}
+/// One file of it. None = it's called that already
+fn rename_one(c: &Ctx, r: &crate::store::VideoRow, name: &str) -> R<Option<(Group, Option<Changed>)>> {
+    if r.source != "folder" { return Err("It isn't in one of the library's folders".into()); }
+    let v = PathBuf::from(&r.video_path);
+    if !v.is_file() { return Err("The video isn't there any more".into()); }
+    lib_dir(&v.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(), &c.settings.get().library.folders)?;   // only inside steamylib's folders
+    let stem = good_name(name).map_err(|e| e.replace("folder", "video"))?;
+    let old = v.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    if stem == old { return Ok(None); }
+    if let Some(t) = twin(&v, &[]) { return Err(format!("“{t}” uses the same scripts, so this one keeps its name")); }
+    let ext = v.extension().map(|x| format!(".{}", x.to_string_lossy())).unwrap_or_default();
+    let mut known: Vec<String> = c.db.autos(&r.key).into_iter().map(|x| x.1).collect();
+    known.push(r.script_path.clone());
+    // a file that carries the video's name gets the new one in front; one with a name of its own stays as it is
+    let renamed = |p: &Path| -> Option<PathBuf> {
+        let n = name_of(p);
+        // (1.213.0) what the script is stays in its name, however long the clip's new name is
+        if crate::sfile::is_steamy(p) {
+            let s = crate::sfile::strip_ext(&n); let base = crate::sfile::plain_base(s);
+            let cut = base.strip_suffix('…').is_some_and(|b| old.to_lowercase().starts_with(&b.to_lowercase()));
+            if cut || base.eq_ignore_ascii_case(&old) || base.to_lowercase() == old.to_lowercase() { return Some(crate::sfile::with_tail(p.parent()?, &stem, &s[base.len()..])); }
+        }
+        let rest = n.get(old.len()..).filter(|_| n.len() >= old.len() && n.is_char_boundary(old.len()) && n[..old.len()].eq_ignore_ascii_case(&old))?;
+        Some(p.with_file_name(format!("{stem}{rest}")))
+    };
+    let mut g: Group = vec![(v.clone(), v.with_file_name(format!("{stem}{ext}")))];
+    for p in companions(&v, &known) { if let Some(t) = renamed(&p) { g.push((p, t)); } }
+    let drafts = crate::autoscript::drafts_dir();
+    // (1.213.0: all of its drafts, not only the one of each kind the library plays)
+    let size = std::fs::metadata(&v).map(|m| m.len()).unwrap_or(0);
+    let all = crate::library::by_print(std::slice::from_ref(&drafts)).into_iter().filter(|x| size > 0 && x.1 == size).map(|x| x.0);
+    for p in known.iter().map(PathBuf::from).chain(all) {
+        if p.is_file() && p.parent().is_some_and(|d| same(d, &drafts)) && !g.iter().any(|x| same(&x.0, &p)) { if let Some(t) = renamed(&p) { g.push((p, t)); } }
+    }
+    let ch = move_group(c.db, c.data, &g, &|_, _| {})?;
+    if let Some(ch) = &ch { let _ = c.db.set_name(&ch.key, &stem); }
+    Ok(Some((g, ch)))
+}
+
+/// a group that gives a video a new name where it is (not a move)
+fn is_rename(g: &Group) -> bool { g.first().is_some_and(|(f, t)| is_video(f) && f.parent().zip(t.parent()).is_some_and(|(a, b)| same(a, b))) }
+/// (1.74.0) Undo of a rename: a script that was written beside the video since then (exported under the new name) goes back
+/// with it, or it would stay behind under a name no video has. Only where the old name is free.
+fn with_later(c: &Ctx, mut g: Group) -> Group {
+    // (a script that's gone since – a draft that was exported – doesn't hold the video back)
+    let mut i = 0; g.retain(|(_, t)| { i += 1; i == 1 || t.exists() });
+    if !is_rename(&g) { return g; }
+    let Some((f, t)) = g.first().cloned() else { return g };
+    let stem = |p: &Path| p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let (old, new) = (stem(&f), stem(&t));
+    let known: Vec<String> = c.db.autos(&key_of(&t)).into_iter().map(|x| x.1).collect();
+    for p in companions(&t, &known) {
+        if g.iter().any(|x| same(&x.1, &p)) { continue; }
+        let n = name_of(&p);
+        let Some(rest) = n.get(new.len()..).filter(|_| n[..new.len()].eq_ignore_ascii_case(&new)) else { continue };
+        let was = p.with_file_name(format!("{old}{rest}"));
+        if !was.exists() { g.push((was, p)); }
+    }
+    g
 }
 
 /// Files from outside into a folder of steamylib: moved on the same drive, copied from another one (like Explorer)
@@ -274,8 +385,8 @@ pub fn bring(c: &Ctx, paths: &[String], dest: &str, tell: Tell) -> R<Done> {
         let n = name_of(p);
         if taken.iter().any(|t| same(t, p)) { continue; }   // went along with its video
         let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
-        let why = if !p.is_file() { "It isn't there" } else if p.ancestors().any(is_eagle_library) { "It belongs to Eagle and stays there" }
-            else if !is_video(p) && ext != "funscript" && !SUBS.contains(&ext.as_str()) { "steamylib takes mp4, m4v, webm and mov videos, funscripts and subtitles" }
+        let why = if !p.is_file() { "It isn't there" } else if p.ancestors().any(is_foreign_library) { "It belongs to another program's library and stays there" }
+            else if !is_video(p) && ext != "funscript" && ext != crate::sfile::EXT && !SUBS.contains(&ext.as_str()) { "The library takes mp4, m4v, webm and mov videos, funscripts, steamyscripts and subtitles" }
             else if p.parent().is_some_and(|x| same(x, &to)) { "It's in this folder already" } else { "" };
         if !why.is_empty() { d.left.push((n, why.into())); continue; }
         let stay = same_drive(p, &to);
@@ -331,7 +442,7 @@ fn dir_to(c: &Ctx, from: &Path, to: &Path) -> R<Done> {
     Ok(d)
 }
 fn not_a_root(p: &Path, roots: &[String]) -> R<()> {
-    if roots.iter().any(|r| rest_of(Path::new(r), p).is_some()) { return Err("This is one of steamylib's own folders. Change it in Explorer, then add it again".into()); }
+    if roots.iter().any(|r| rest_of(Path::new(r), p).is_some()) { return Err("This is one of the library's own folders. Change it in Explorer, then add it again".into()); }
     Ok(())
 }
 
@@ -377,11 +488,12 @@ pub fn undo(c: &Ctx, tell: Tell) -> R<Done> {
             let mut d = Done { what: "moved back".into(), ..Default::default() };
             let n = gs.len();
             for (i, g) in gs.into_iter().enumerate() {
-                let back: Group = g.into_iter().map(|(f, t)| (t, f)).collect();
+                let back: Group = with_later(c, g).into_iter().map(|(f, t)| (t, f)).collect();
+                let renamed = is_rename(&back).then(|| back[0].1.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
                 let name = back.first().map(|x| name_of(&x.0)).unwrap_or_default();
                 if !back.iter().all(|(_, f)| f.parent().is_some_and(|p| p.is_dir())) { d.left.push((name, "Its old folder isn't there any more".into())); continue; }
                 match move_group(c.db, c.data, &back, &|a, b| tell(i, n, &name, a, b)) {
-                    Ok(ch) => { d.moved += 1; d.changed.extend(ch); }
+                    Ok(ch) => { if let (Some(ch), Some(n)) = (&ch, &renamed) { let _ = c.db.set_name(&ch.key, n); } d.moved += 1; d.changed.extend(ch); }
                     Err(e) => d.left.push((name.clone(), e)),
                 }
             }
@@ -398,15 +510,40 @@ pub fn undo(c: &Ctx, tell: Tell) -> R<Done> {
 // ------------------------------------------------------------------ the folder list
 
 #[derive(Serialize)]
-pub struct RootDirs { pub root: String, pub there: bool, pub eagle: bool, pub dirs: Vec<String>, pub more: bool }
+pub struct RootDirs { pub root: String, pub there: bool,
+    /// another program's library, not a video folder: its folders aren't listed
+    pub other: bool, pub dirs: Vec<String>, pub more: bool,
+    /// (1.118.0, TODO 135) a folder list file `.folders.json` in the folder: folders that exist only in that list (a flat folder of
+    /// videos sorted somewhere else). Read only, never written; None = no such file, the folder works as always
+    pub list: Option<FolderList> }
+/// `.folders.json`, format "folders", version 1: `folders` [{id, name, color, parent}] in tree order, `clips` {"Clip.mp4": {folders, tags, stars}}
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
+pub struct FolderList {
+    #[serde(default)] pub folders: Vec<ListFolder>,
+    #[serde(default)] pub clips: std::collections::HashMap<String, ListClip>,
+}
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
+pub struct ListFolder { #[serde(default)] pub id: String, #[serde(default)] pub name: String, #[serde(default)] pub color: String, #[serde(default)] pub parent: String }
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
+pub struct ListClip { #[serde(default)] pub folders: Vec<String>, #[serde(default)] pub tags: Vec<String>, #[serde(default)] pub stars: u8 }
+/// the folder list file of a folder, if it has one that steamytoy can read (another format or a newer version than 1: as if it weren't there)
+pub fn folder_list(root: &Path) -> Option<FolderList> {
+    let t = std::fs::read_to_string(root.join(".folders.json")).ok()?;
+    let v: serde_json::Value = serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()?;
+    if v["format"].as_str() != Some("folders") || v["version"].as_u64().unwrap_or(0) != 1 { return None; }
+    let mut l: FolderList = serde_json::from_value(v).ok()?;
+    l.folders.retain(|f| !f.id.is_empty() && !f.name.trim().is_empty());
+    Some(l)
+}
 const MAX_DIRS: usize = 3000;
 /// Every folder below steamylib's folders, also the ones without a video – or there'd be nothing to drag one into
 pub fn dirs_of(roots: &[String]) -> Vec<RootDirs> {
     roots.iter().map(|r| {
         let root = Path::new(r);
-        let eagle = is_eagle_library(root);
-        let mut out = RootDirs { root: r.clone(), there: root.is_dir(), eagle, dirs: vec![], more: false };
-        if eagle || !out.there { return out; }
+        let other = is_foreign_library(root);
+        let mut out = RootDirs { root: r.clone(), there: root.is_dir(), other, dirs: vec![], more: false, list: None };
+        if other || !out.there { return out; }
+        out.list = folder_list(root);
         let shown = |e: &walkdir::DirEntry| {
             if !e.file_type().is_dir() { return false; }
             if e.depth() == 0 { return true; }
@@ -506,7 +643,7 @@ mod tests {
         t.sync().await;
         let (old, new) = (t.key("Lib/Beach/Clip.mp4"), t.key("Lib/Music/Slow/Clip.mp4"));
         let id = t.db.find_by_video_path(&t.s("Lib/Beach/Clip.mp4")).unwrap().unwrap().id;
-        t.db.set_fav(&old, true).unwrap(); t.db.set_tags(&old, &["slow".into()]).unwrap(); t.db.mark_played(id).unwrap(); t.db.set_last_pos(id, 42.0).unwrap();
+        t.db.set_fav(&old, true).unwrap(); t.db.set_tags(&old, &["slow".into()]).unwrap(); t.db.mark_played(id).unwrap(); t.db.set_last_pos(id, None, 42.0).unwrap();
         t.db.set_script_choice(&old, "steamy").unwrap();
         t.db.set_stats(&t.s("Lib/Beach/Clip.funscript"), 7, 120.0, "0f", "{}").unwrap();
         let w = t.p("data/watch").join(format!("{}-v7.json", hashed(&old))); std::fs::write(&w, "{}").unwrap();
@@ -530,6 +667,36 @@ mod tests {
         assert_eq!((d.moved, d.left.len()), (1, 0));
         assert_eq!(look(&t.db, &old), want);
         assert!(t.p("Lib/Beach/Clip.funscript").is_file() && w.is_file() && std::fs::read_dir(t.p("Lib/Music/Slow")).unwrap().count() == 0);
+    }
+
+    #[tokio::test]
+    async fn a_video_gets_a_new_name_with_its_scripts_and_back() {
+        let _t = TURN.lock().await; let _s = crate::autoscript::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        crate::autoscript::set_suffixes(crate::autoscript::DEFAULT_SUFFIX, &[]);
+        let t = T::new("rename");
+        for f in ["Lib/Beach/Café #2.mp4", "Lib/Beach/Café #2.en.srt", "Lib/Beach/Café #2 b.mp4", "Lib/Beach/Café #2 b.funscript", "Lib/Beach/Taken.mp4"] { t.file(f); }
+        std::fs::write(t.p("Lib/Beach/Café #2.funscript"), r#"{"actions":[{"at":0,"pos":0},{"at":500,"pos":90}]}"#).unwrap();
+        std::fs::write(t.p("Lib/Beach/Café #2 steamyscript vibe.funscript"), r#"{"actions":[{"at":0,"pos":0},{"at":500,"pos":90}]}"#).unwrap();
+        t.sync().await;
+        let (old, new) = (t.key("Lib/Beach/Café #2.mp4"), t.key("Lib/Beach/Cafe 2.mp4"));
+        t.db.set_fav(&old, true).unwrap();
+        assert!(rename_video(&t.c(), &old, "Taken").is_err(), "a name that's taken: nothing is written over");
+        assert!(rename_video(&t.c(), &old, "a/b").is_err() && t.p("Lib/Beach/Café #2.mp4").is_file());
+        let d = rename_video(&t.c(), &old, "Cafe 2").unwrap();
+        assert_eq!((d.moved, d.changed.len()), (1, 1), "{d:?}");
+        for f in ["Cafe 2.mp4", "Cafe 2.funscript", "Cafe 2.en.srt", "Cafe 2 steamyscript vibe.funscript"] { assert!(t.p("Lib/Beach").join(f).is_file(), "{f}"); }
+        for f in ["Café #2.mp4", "Café #2.funscript", "Café #2.en.srt", "Café #2 steamyscript vibe.funscript"] { assert!(!t.p("Lib/Beach").join(f).exists(), "{f} is gone"); }
+        for f in ["Café #2 b.mp4", "Café #2 b.funscript"] { assert!(t.p("Lib/Beach").join(f).is_file(), "{f} is another video's"); }
+        let row = |key: &str| t.db.list().unwrap().into_iter().find(|r| r.key == key);
+        let r = row(&new).expect("the video is known under its new name");
+        assert!(r.fav && r.autos == "vibrate" && r.script_path.ends_with("Cafe 2.funscript") && r.name == "Cafe 2", "{} {} {}", r.autos, r.script_path, r.name);
+        t.sync().await;
+        assert!(row(&new).unwrap().fav && row(&old).is_none(), "the next sync sees the same video");
+        t.file("Lib/Beach/Cafe 2.vib.funscript");   // (exported under the new name since)
+        std::fs::remove_file(t.p("Lib/Beach/Cafe 2.en.srt")).unwrap();   // (and one of its files is gone since)
+        assert_eq!(undo(&t.c(), QUIET).unwrap().moved, 1);
+        assert!(row(&old).unwrap().fav && row(&old).unwrap().name == "Café #2" && t.p("Lib/Beach/Café #2 steamyscript vibe.funscript").is_file() && !t.p("Lib/Beach/Cafe 2.mp4").exists());
+        assert!(t.p("Lib/Beach/Café #2.vib.funscript").is_file() && !t.p("Lib/Beach/Cafe 2.vib.funscript").exists(), "a script written since goes back with its video");
     }
 
     #[tokio::test]
@@ -605,7 +772,7 @@ mod tests {
         assert!(t.p("Other/D.mp4").is_file() && t.p("Other/E.funscript").is_file());
         assert!(bring(&t.c(), &[t.s("Other/D.mp4")], &t.s("Other"), QUIET).is_err(), "only into steamylib");
         assert!(bring(&t.c(), &[t.s("Other/D.mp4")], &format!("{}\\..\\Other", t.s("Lib")), QUIET).is_err());
-        // an Eagle library: never
+        // another program's library: never
         std::fs::create_dir_all(t.p("Lib/My.library/images/K.info")).unwrap(); t.file("Lib/My.library/metadata.json");
         assert!(bring(&t.c(), &[t.s("Other/D.mp4")], &t.s("Lib/My.library/images/K.info"), QUIET).is_err());
     }

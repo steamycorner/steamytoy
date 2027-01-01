@@ -1,0 +1,173 @@
+<!-- ===== SETTINGS =====
+     1.86.0, Road No163 (the user: "3, see it. But one thing to add, if there is no example video to play, it should be just something
+     else, maybe something cool, idk"): eight short pages, a search over all of them, and the right side shows what the row under the
+     mouse does. A row is .sx-row: its name, one short line, its control.
+       data-pic="…"   the moving picture on the right (settings/see.js); none: steamytoy's steam with the page's sign
+       data-say="…"   one more line on the right
+       data-find="…"  older or other words the search should find it by -->
+<div class="modal" id="modal">
+    <div class="settings s-window setbox">
+        <header><b class="sx-title">Settings</b>
+            <label class="sx-srch"><svg class="i"><use href="#i-search"/></svg><input id="set-q" type="text" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off" spellcheck="false"></label>
+            <button class="s-btn s-btn-ghost s-btn-icon" id="closeset" aria-label="Close settings"><svg class="i"><use href="#i-x"/></svg></button></header>
+        <nav class="snav" id="snav">
+            <button data-p="toys" class="on"><svg class="i"><use href="#i-vib"/></svg><span>Toys</span><i></i></button>
+            <button data-p="watch"><svg class="i"><use href="#i-play"/></svg><span>Watching</span><i></i></button>
+            <button data-p="lib"><svg class="i"><use href="#i-folder"/></svg><span>Library</span><i></i></button>
+            <button data-p="scripts"><svg class="i"><use href="#i-zap"/></svg><span>Scripts</span><i></i></button>
+            <button data-p="look"><svg class="i"><use href="#i-eye"/></svg><span>Look</span><i></i></button>
+            <button data-p="keys"><svg class="i"><use href="#i-key"/></svg><span>Keys</span><i></i></button>
+            <button data-p="priv"><svg class="i"><use href="#i-lock"/></svg><span>Privacy &amp; backup</span><i></i></button>
+            <button data-p="about"><svg class="i"><use href="#i-heart"/></svg><span>About</span><i></i></button>
+        </nav>
+        <div class="sx-main" id="set-main">
+        <p class="sx-none hidden" id="set-none"></p>
+
+        <section class="spage on" data-p="toys"><div class="sx-ph"><h2>Toys</h2><p>Limits and timing, per toy</p></div>
+            <div id="set-toys"></div>
+            <div class="sx-gr"><p class="sx-gl">Connecting</p><div class="sx-box">
+                <div class="sx-row"><div class="t"><b>Connect again by itself</b><span>Looks for your toy when steamytoy starts.</span></div><div class="c"><label class="s-switch" data-set="connection.auto_reconnect"><i></i></label></div></div>
+                <div class="sx-row"><div class="t"><b>Say hello when it connects</b><span>A short buzz, or a short move with a stroker.</span></div><div class="c"><label class="s-switch" data-set="connection.buzz_on_connect"><i></i></label></div></div>
+            </div></div>
+        </section>
+
+        <section class="spage" data-p="watch"><div class="sx-ph"><h2>Watching</h2><p>What happens while a video plays</p></div>
+            <div class="sx-gr"><p class="sx-gl">Start and end</p><div class="sx-box">
+                <div class="sx-row" data-pic="ramp" data-say="The line is what your toy feels."><div class="t"><b>Soft start</b><span>After Play the toy fades in. A stroker always takes at least 3 s.</span></div><div class="c"><input type="range" class="rng" data-setn="playback.soft_start" min="0" max="10" aria-label="Soft start"><b class="v" data-setn-v="playback.soft_start" data-unit=" s" data-zero="off"></b></div></div>
+                <div class="sx-row" data-pic="fade" data-say="At the end it fades out, it doesn’t just stop." data-find="timer"><div class="t"><b>Stop after</b><span>Then the toy fades out and the video pauses.</span></div><div class="c"><input type="range" class="rng" data-setn="playback.timer_min" min="0" max="120" step="5" aria-label="Stop after"><b class="v" data-setn-v="playback.timer_min" data-unit=" min" data-zero="off"></b></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">Live controls</p><div class="sx-box">
+                <div class="sx-row" data-pic="rest" data-say="Down, a rest, then softly back."><div class="t"><b>Rest after “I'm close”</b><kbd>E</kbd><span>A little shorter or longer each time.</span></div><div class="c"><input type="range" class="rng" data-setn="playback.calm_secs" min="5" max="60" aria-label="Rest after I'm close"><b class="v" data-setn-v="playback.calm_secs" data-unit=" s"></b></div></div>
+                <div class="sx-row" data-pic="rest" data-say="After Rest (Z) and Finish (X) it takes half this time."><div class="t"><b>Coming back in</b><kbd>Z</kbd><span>How softly it starts again after a rest.</span></div><div class="c"><input type="range" class="rng" data-setn="playback.calm_ramp" min="2" max="20" aria-label="Coming back in"><b class="v" data-setn-v="playback.calm_ramp" data-unit=" s"></b></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">Quiet parts of a script</p><div class="sx-box">
+                <div class="sx-row" data-pic="skip" data-say="The empty part is jumped over." data-find="gap parts without action"><div class="t"><b>Skip them</b><span>Jumps on, with a countdown.</span></div><div class="c"><label class="s-switch" data-set="playback.skip_gaps"><i></i></label></div></div>
+                <div class="sx-row" data-pic="fill" data-say="The dim part comes from the music." data-find="gap silent parts without action"><div class="t"><b>Fill them with the music</b><span>In a funscript: a bit softer, until the script goes on.</span></div><div class="c"><label class="s-switch" data-set="playback.fill_gaps"><i></i></label></div></div>
+                <div class="sx-row" data-find="counts as long from"><div class="t"><b>Quiet means longer than</b></div><div class="c"><input type="range" class="rng" data-setn="playback.gap_secs" min="5" max="60" aria-label="Quiet means longer than"><b class="v" data-setn-v="playback.gap_secs" data-unit=" s"></b></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">The player</p><div class="sx-box">
+                <div class="sx-row"><div class="t"><b>Double-click for fullscreen</b></div><div class="c"><label class="s-switch" data-set="playback.dblclick_fullscreen"><i></i></label></div></div>
+                <div class="sx-row" data-pic="line" data-say="The line under the video: what’s coming." data-find="script view heatmap"><div class="t"><b>Show the script line in gen</b><kbd>H</kbd><span>vibe remembers its own.</span></div><div class="c"><label class="s-switch" data-set="playback.show_script"><i></i></label></div></div>
+                <div class="sx-row" data-find="key hints"><div class="t"><b>Show the keys under the player</b></div><div class="c"><label class="s-switch" data-set="playback.show_keys"><i></i></label></div></div>
+            </div></div>
+        </section>
+
+        <section class="spage" data-p="lib"><div class="sx-ph"><h2>Library</h2><p>Your folders and how the library works</p></div>
+            <div class="sx-gr"><p class="sx-gl">Your video folders</p><div class="sx-box">
+                <div id="set-folders"></div>
+                <div class="sx-row" data-find="resync add folder"><div class="t"><b>Where your videos are</b><span>Subfolders are included. Scripts lie beside their video, with the same name.</span></div><div class="c"><button class="s-btn" id="set-addf"><svg class="i"><use href="#i-plus"/></svg>Add folder</button><button class="s-btn" id="set-resync">Look again</button></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">The library tab</p><div class="sx-box">
+                <div class="sx-row"><div class="t"><b>Open a video with one click</b><span>Off: one click picks it, a double click opens it.</span></div><div class="c"><label class="s-switch" data-set="library.one_click"><i></i></label></div></div>
+                <div class="sx-row"><div class="t"><b>Show “Continue watching”</b><span>A row with videos you stopped halfway.</span></div><div class="c"><label class="s-switch" data-set="library.continue_watching" id="set-cw"><i></i></label></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">Scripts without a video</p><div class="sx-box">
+                <div class="sx-row" data-find="orphans"><div class="t"><b id="set-orph-t">Scripts without a video</b><span id="set-orph-d">Usually the video was renamed or moved.</span></div><div class="c"><button class="s-btn hidden" id="set-orph-b">Show them</button></div></div>
+                <div class="orphans hidden" id="set-orph"></div>
+            </div></div>
+        </section>
+
+        <section class="spage" data-p="scripts"><div class="sx-ph"><h2>Scripts</h2><p>How new scripts are made</p></div>
+            <div class="sx-gr"><p class="sx-gl">Making</p><div class="sx-box">
+                <div class="sx-row" data-find="default feel reset"><div class="t"><b>Every new video starts fresh</b><span>Off: your last sliders stay for the next video.</span></div><div class="c"><label class="s-switch" data-set="playback.reset_feel"><i></i></label></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">The marks on your videos</p><div class="sx-box">
+                <div class="sx-row" data-find="marks icons logos tiles library kinds"><div class="t"><b>What each mark means</b><span>The first picture says where the script comes from, the second one which toy it was made for. A click plays the video with that one.</span><div class="mk-legbox"></div></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">The small AIs</p><div class="sx-box">
+                <div class="sx-row" data-find="steamygen pro ai"><div class="t"><b>Use AI</b><span>They hear the beat and watch the video for Beat, on your PC. Off: no AI anywhere. Nothing is deleted.</span></div><div class="c"><label class="s-switch s-on" id="set-ai-show"><i></i></label></div></div>
+                <div class="sx-row" id="set-ai-models" data-find="download pro"><div class="t"><b>What they are</b><span>Who made them, and the download.</span></div><div class="c"><button class="s-btn" id="set-ai-models-b">Open</button></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">edit and upscale</p><div class="sx-box">
+                <div class="sx-row" data-find="steamyedit folder"><div class="t"><b>Save as… in edit starts</b><span class="ed-dir-path"></span></div><div class="c"><div class="seg ed-dir-seg" data-edir><button data-d="video">Beside the video</button><button data-d="pick">In my folder…</button></div></div></div>
+                <div class="sx-row" data-find="steamy4k add the open video"><div class="t"><b>upscale takes the open video by itself</b><span>Off: it asks. Nothing starts until you press Start.</span></div><div class="c"><label class="s-switch" data-set="playback.k4_add_now"><i></i></label></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">Tidy up</p><div class="sx-box">
+                <div class="sx-row hidden" id="ss-old" data-find="older names rename"></div>
+                <div class="sx-row" id="ss-wipe" data-find="delete all steamyscripts"><div class="t"><b>Delete every script steamytoy made</b><span>Funscripts and scripts you changed by hand stay.</span></div><div class="c"><button class="s-btn s-btn-danger" id="ss-wipe-btn">Delete…</button></div></div>
+            </div></div>
+        </section>
+
+        <section class="spage" data-p="look"><div class="sx-ph"><h2>Look</h2><p>The window, its size and its colours</p></div>
+            <div class="sx-gr"><p class="sx-gl">The window</p><div class="sx-box">
+                <div class="sx-row" data-pic="size" data-say="Everything grows, nothing moves around." data-find="interface size zoom bigger"><div class="t"><b>Size of everything</b><span>For a big or a 4K screen.</span></div><div class="c"><div class="seg" id="set-zoom"><button data-v="1">100 %</button><button data-v="1.25">125 %</button><button data-v="1.5">150 %</button><button data-v="1.75">175 %</button><button data-v="2">200 %</button></div></div></div>
+                <div class="sx-row" data-find="start tab"><div class="t"><b>steamytoy opens on</b></div><div class="c"><div class="seg" id="set-start"></div></div></div>
+                <div class="sx-row" data-find="close next to the clock tray"><div class="t"><b>The × button</b></div><div class="c"><div class="seg" id="set-close"></div></div></div>
+                <div class="sx-row" data-pic="tip" data-say="A short line where the mouse rests." data-find="tooltips"><div class="t"><b>Help when the mouse rests</b><span>On buttons without words and on dotted names.</span></div><div class="c"><label class="s-switch" data-set="playback.tooltips"><i></i></label></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">Colours</p><div class="sx-box">
+                <div class="sx-row" data-pic="neon" data-say="A thin, calm line around the video."><div class="t"><b>Neon frame around the video</b></div><div class="c"><label class="s-switch" data-set="playback.neon_frame"><i></i></label></div></div>
+                <div class="sx-row" data-pic="cols" data-say="Buttons and lines take the script’s colour." data-find="keep steamytoy's own colours"><div class="t"><b>Colour follows the script</b><span>Beat violet, Fix mint. Off: always steamytoy’s own.</span></div><div class="c"><label class="s-switch" data-set="playback.own_colors" data-not><i></i></label></div></div>
+                <div class="sx-row" data-pic="soft" data-say="Less loud, the same colours."><div class="t"><b>Soften the colours</b></div><div class="c"><input type="range" class="rng" data-setn="playback.color_mute" min="0" max="80" step="5" aria-label="Soften the colours"><b class="v" data-setn-v="playback.color_mute" data-unit=" %" data-zero="off"></b></div></div>
+            </div></div>
+            <div class="sx-gr fb-only hidden"><p class="sx-gl">Feedback desk</p><div class="sx-box">
+                <div class="sx-row"><div class="t"><b>Feedback pictures uncovered</b><span>Off: the video and its pictures are covered, the words stay readable.</span></div><div class="c"><label class="s-switch" id="set-fb-row"><i></i></label></div></div>
+            </div></div>
+        </section>
+
+        <section class="spage" data-p="keys"><div class="sx-ph"><h2>Keys</h2><p>Stop, the player and screenshots</p></div>
+            <div class="sx-gr"><p class="sx-gl">Stop the toy, from anywhere</p><div class="sx-box">
+                <div class="sx-row"><div class="t"><b>Pause key</b><kbd>Pause</kbd><span>Also while steamytoy is minimised.</span></div><div class="c"><label class="s-switch" id="hk-pause"><i></i></label></div></div>
+                <div class="sx-row"><div class="t"><b>Esc twice</b><kbd>Esc</kbd><kbd>Esc</kbd><span>For laptops without a Pause key.</span></div><div class="c"><label class="s-switch" id="hk-esc"><i></i></label></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">In the player</p><div class="sx-box" id="set-keys"></div></div>
+            <div class="sx-gr"><p class="sx-gl">Screenshots · click a key to change it</p><div class="sx-box">
+                <div class="sx-row" data-say="Click the key, then press the new one. Del: none."><div class="t"><b>Censored mode on or off</b></div><div class="c"><button class="s-btn cz-key" data-w="toggle_key"></button></div></div>
+                <div class="sx-row" data-say="Click the key, then press the new one. Del: none."><div class="t"><b>Copy a covered picture</b><span>The whole window, everything covered. Also when censored mode is off.</span></div><div class="c"><button class="s-btn cz-key" data-w="key"></button></div></div>
+                <div class="sx-row fb-only hidden" data-say="Ctrl + Shift + F works too while no other key of yours is it."><div class="t"><b>Feedback picture</b><span>To the feedback desk on this PC.</span></div><div class="c"><button class="s-btn cz-key" data-w="fb_key"></button></div></div>
+                <div class="sx-row fb-only hidden" data-say="Draw first: an arrow, a box or a line on the picture. Enter sends it, Esc doesn't." data-find="arrow screenshot draw pen"><div class="t"><b>When you press it</b><span>Draw first lets you mark what you mean.</span></div><div class="c"><div class="seg fb-how"><button data-v="">Send at once</button><button data-v="1">Draw first</button></div></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">Keys that start a pattern</p><div class="sx-box">
+                <div class="sx-row" data-find="triggers hotkeys"><div class="t"><b>Your own keys and mouse buttons</b><span>They live on home, under Keys.</span></div><div class="c"><button class="s-btn" id="set-gokeys">Take me there</button></div></div>
+            </div></div>
+        </section>
+
+        <section class="spage" data-p="priv"><div class="sx-ph"><h2>Privacy &amp; backup</h2><p>Everything stays on this PC</p></div>
+            <div class="pv-hero"><svg class="i"><use href="#i-lock"/></svg><div><b>No tracking, no account, no server.</b> steamytoy goes online only for the update check if you switch it on, <span id="pv-pro">the AI models you download, </span>4k’s models, and links you click.</div></div>
+            <div class="sx-gr"><p class="sx-gl">Censored mode</p><div class="sx-box">
+                <div class="sx-row" data-find="sfw blur cover"><div class="t"><b>Cover porn pictures and videos</b><span>For screenshots. The eye at the top does the same.</span></div><div class="c"><button class="s-btn" id="cz-open">How it looks…</button><label class="s-switch" data-set="censor.on"><i></i></label></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">App lock</p><div class="sx-box">
+                <div class="sx-row" data-find="lock password privacy hide"><div class="t"><b>Lock steamytoy with a password</b><span>Nobody sees or does anything in it without the password. The lock screen says nothing about what app it is, and the toy stops.</span></div><div class="c"><label class="s-switch" id="lk-sw"><i></i></label></div></div>
+                <div class="sx-row lk-only hidden" data-find="lock when restart windows"><div class="t"><b>It locks by itself</b><span>Or only with the lock button beside the gear, or Ctrl + L. “After a Windows Restart” means a real Restart: after Shut down and switching on again, Windows usually carries on where it was, and steamytoy opens without the lock.</span></div><div class="c"><div class="seg" id="lk-when"><button data-v="start">Every start</button><button data-v="boot">After a Windows Restart</button><button data-v="self">Only when I lock it</button></div></div></div>
+                <div class="sx-row lk-only hidden" data-find="lock password change recovery code"><div class="t"><b>A new password</b><span>You get a new recovery code with it.</span></div><div class="c"><button class="s-btn" id="lk-change">Change…</button><button class="s-btn" id="lk-now">Lock now</button></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">Backup</p><div class="sx-box">
+                <div class="sx-row" data-find="export settings"><div class="t"><b>Save my settings as a file</b><span id="exp-note">Toys, limits, patterns, keys, folders, every switch.</span></div><div class="c"><button class="s-btn" id="exp">Save…</button></div></div>
+                <div class="sx-row" data-find="per-video favourites stars tags"><div class="t"><b>With what belongs to each video</b><span>Its settings, stars, favourites, tags and marks.</span></div><div class="c"><label class="s-switch s-on" id="exp-video"><i></i></label></div></div>
+                <div class="sx-row" data-find="import settings"><div class="t"><b>Load a file</b><span id="imp-note">It replaces the settings you have now.</span></div><div class="c"><button class="s-btn" id="imp">Load…</button></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">Stored on this PC<span id="pv-total"></span></p><div class="sx-box">
+                <div id="pv-list"></div>
+                <div class="sx-row" data-find="remove uninstall delete all data"><div class="t"><b>Delete all of it</b><span>Your videos and the scripts beside them stay. Censored mode is off again afterwards. To remove steamytoy completely, delete the app after it.</span></div><div class="c"><button class="s-btn" id="pv-folder">Open the folder</button><button class="s-btn s-btn-danger" id="pv-all">Delete all…</button></div></div>
+            </div></div>
+        </section>
+
+        <section class="spage" data-p="about"><div class="sx-ph"><h2>About</h2><p>Version, help and licenses</p></div>
+            <div class="ab-head"><img src="logo-light.svg" alt=""><div><b>steamytoy</b><span id="about-ver">Version</span><span>Made by steamycorner, a designer. The code is written with AI (Claude).</span></div></div>
+            <div class="row wrap sx-links" id="ab-links">
+                <button class="s-btn" data-link="discord">Join the Discord</button>
+                <button class="s-btn hidden" data-link="github">Source code</button>
+                <button class="s-btn" data-link="steamy34">steamy34, the rule34.xxx userscript</button>
+            </div>
+            <p class="ab-support">steamytoy stays free. If you love it and want to help: <a data-link="support">steamycorner on Fansly</a>.</p>
+            <div class="sx-gr"><p class="sx-gl">Updates</p><div class="sx-box">
+                <div class="sx-row" data-find="new version"><div class="t"><b>Look for new versions</b><span>Asks GitHub at the start and once a day. Check now asks right away, also while this is off. Nothing about you is sent.</span><span id="upd-status"></span></div><div class="c"><button class="s-btn s-btn-primary hidden" id="upd-get">Get it</button><button class="s-btn" id="upd-now">Check now</button><label class="s-switch" data-set="updates.check"><i></i></label></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">Help</p><div class="sx-box">
+                <div class="sx-row"><div class="t"><b>What’s new</b></div><div class="c"><button class="s-btn" id="ab-new">Show</button></div></div>
+                <div class="sx-row" data-say="Your version, PC, toy and the last log lines as text, to show someone who helps you." data-find="bug log"><div class="t"><b>Problem report</b><span>You read it first, nothing is sent.</span></div><div class="c"><button class="s-btn" id="ab-report">Write one…</button></div></div>
+                <div class="sx-row" data-find="welcome"><div class="t"><b>The first-start screen</b></div><div class="c"><button class="s-btn" id="ab-welcome">Show again</button></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">Safety</p><div class="sx-box">
+                <div class="sx-row"><div class="t"><b>18+, in private, with people who agreed</b><span>Start low. Stop and your stop keys (the Pause key and Esc twice, unless you switched them off) stop everything. If the connection drops, switch the toy off on the toy itself.</span></div></div>
+            </div></div>
+            <div class="sx-gr"><p class="sx-gl">Open source</p><div class="sx-box">
+                <div class="sx-row"><div class="t"><b>Apache License 2.0, as is, without warranty</b><span>Built with Buttplug (BSD-3-Clause, Nonpolynomial), Tauri, cpal and about 400 more. Not made by, endorsed by or connected to Lovense, The Handy, Buttplug / Intiface or any toy maker.</span></div><div class="c"><button class="s-btn" id="ab-lic">Licenses and credits</button></div></div>
+                <div class="sx-row" data-find="simulated developer test"><div class="t"><b>A made-up toy</b><span>To try steamytoy without one. Only until you close it.</span></div><div class="c"><div class="seg" id="dev-sim"><button data-v="">Off</button><button data-v="vibrate">Vibrator</button><button data-v="stroke">Stroker</button></div></div></div>
+            </div></div>
+        </section>
+        </div>
+        <aside class="sx-side" id="set-side" aria-hidden="true"><div class="pic"><canvas id="see-cv" width="520" height="380"></canvas><div class="sym" id="see-sym"></div></div><b id="see-n"></b><p id="see-d"></p><u id="see-s"></u></aside>
+    </div>
+</div>

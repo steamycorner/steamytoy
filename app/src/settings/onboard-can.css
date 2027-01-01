@@ -1,0 +1,73 @@
+/* "What you can do" in the first-start tour (1.205.0, TODO 314): only where things sit. The script strip (.hm-strip), the level cells
+   (.hm-cells), the tiles (.hm-tile) and all colours are steamytoy's own. */
+/* eleven steps in the rail: a low window gets slimmer rows, so the last one stays in view */
+@container obw (max-height: 700px) { .ob-a .wl { padding-top: 92px; gap: 12px; } .ob-rail button { height: 31px; } }
+@container obw (max-height: 600px) { .ob-a .wl { padding-top: 22px; gap: 8px; } .ob-rail button { height: 26px; } }
+@container obw (max-height: 520px) and (min-width: 821px) { .ob-a .wl { padding-top: 14px; padding-bottom: 8px; gap: 4px; } .ob-rail button { height: 23px; } }
+
+#ob-body.obc-on { overflow: auto; padding-bottom: 14px; container: obcb / size; }
+/* (1.205.1) a row is never lower than its words: a third line made it taller, the picture keeps at least 38 px */
+.obc { min-height: max(100%, 420px); display: grid; grid-template: repeat(3, minmax(min-content, 1fr)) / repeat(4, minmax(0, 1fr)); gap: 10px; }
+.obc .obp { contain: size; }
+.obc-t { position: relative; display: grid; grid-template-rows: auto auto auto; align-content: center; padding: 10px 12px; background: var(--s-card); border: 1px solid var(--s-line); min-width: 0; min-height: 0; overflow: hidden; transition: border-color .25s; }
+.obc-t:hover { border-color: var(--acc); background: var(--s-card-hover); }
+/* the words grow a little with the room the popup has (a big window), never under 12.5px */
+.obc-t > b { font: 600 clamp(14px, 2.5cqh, 15px)/1.3 var(--s-font); color: #fff; margin-top: clamp(8px, 2cqh, 14px); }
+.obc-t > p { margin: 3px 0 0; font-size: clamp(12.5px, 2.2cqh, 13.5px); line-height: 1.4; color: var(--s-fg-2); }
+/* its place in the bar, as small as it gets: the bar's own word. At the right of the title's first line */
+.obc-at { display: flex; }
+.obc-at i { font: 600 11.5px/18px var(--s-font); font-style: normal; padding: 0 6px; color: var(--s-muted); white-space: nowrap; }
+.obc .obc-at { float: right; gap: 3px; margin: 1px 0 0 8px; }
+.obc .obc-at i { line-height: 15px; padding: 0 5px; border: 1px solid var(--s-line-strong); }
+.obc-t:hover .obc-at i { color: #fff; }
+.bar .obc-lit { color: #fff !important; box-shadow: inset 0 -2px 0 var(--acc), 0 0 14px color-mix(in srgb, var(--acc) 55%, transparent); opacity: 1 !important; }
+.bar .tab.obc-lit, .bar .xb.obc-lit { background: var(--s-accent-soft); }
+
+.obc .obc-t { padding: 0 0 8px; grid-template-rows: minmax(38px, 1fr) auto auto; align-content: stretch; }
+.obc .obc-t > b { margin: 7px 10px 0 12px; } .obc .obc-t > p { margin: 2px 12px 0; }
+.obc .obc-t.on { border-color: color-mix(in srgb, var(--acc) 60%, var(--s-line-strong)); }
+.obp { --acc: var(--k, var(--s-magenta)); position: relative; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--s-bg); border-bottom: 1px solid var(--s-line); overflow: hidden; }
+.obp .hm-strip { flex: 1; min-height: 0; border: 0; background: none; }
+.obp .hm-ed { stroke: var(--acc); }
+.obp .hm-ph { left: 50%; }
+.obp-row { flex: 1; min-height: 0; display: grid; grid-template-columns: 30% minmax(0, 1fr); gap: 6px; }
+.obp-vid { aspect-ratio: auto; display: grid; place-items: center; }
+.obp-vid svg { position: relative; width: 14px; height: 14px; color: #fff; }
+.obp .hm-cells { height: 9px; grid-template-columns: repeat(18, 1fr); flex: 1; min-height: 6px; max-height: 14px; }
+.obp-rest { justify-content: center; gap: 6px; }
+.obp-live { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; margin: 0; }
+.obp-live .reveal-btn { height: 22px; min-width: 0; justify-content: center; padding: 0; font-size: 11.5px; margin: 0 !important; cursor: default; white-space: nowrap; }
+.obp-chips { gap: 4px; font-size: 11.5px; white-space: nowrap; }
+.obp-chips span { line-height: 16px; padding: 0 5px !important; }
+.obp-sl { height: 4px; margin: 3px 4px 2px; }
+.obp-sl i { display: block; height: 4px; background: var(--s-surface-3); position: relative; }
+.obp-sl u { position: absolute; left: 0; top: 0; bottom: 0; background: var(--acc); }
+.obp-sl u::after { content: ''; position: absolute; right: -4px; top: -4px; width: 7px; height: 12px; background: #fff; }
+.obp-style { left: 4px; top: 2px; opacity: 0; transition: opacity .3s; font-size: 11.5px; padding: 1px 6px; color: var(--acc); border-color: var(--acc); }
+.obp-style.on { opacity: 1; }
+.obp-tiles { flex: 1; min-height: 0; grid-template: minmax(0, 1fr) / repeat(6, minmax(0, 1fr)); gap: 3px; }
+.obp-tiles .hm-tile { aspect-ratio: auto; }
+.obp-tiles .hm-tile.now { border-color: #fff; }
+.obp-tiles u { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--c-heat-classic); }
+.obp-tiles u.fun { width: 100%; background: var(--c-heat-fun); }
+.obp-help, .obp-sharp, .obp-out { padding: 0; }
+.obp-sc { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.obp-sc > i:first-child { position: absolute; inset: -20%; filter: blur(12px); }
+.obp-help { box-shadow: inset 0 0 calc(4px + var(--hit, 0) * 20px) color-mix(in srgb, var(--acc) calc(30% + var(--hit, 0) * 70%), transparent); }
+.obp-help .bar { position: absolute; left: 0; right: 0; bottom: 5px; height: 16px; width: 100%; background: color-mix(in srgb, var(--s-bg) 70%, transparent); }
+.obp-help > svg.i { position: absolute; width: 13px; height: 13px; color: var(--acc); fill: var(--acc); filter: drop-shadow(0 0 4px var(--acc)); }
+.obp-up.hm-tp { height: auto; border: 0; }
+.obp-up.hm-tp > b { font-size: 21px; filter: blur(2.5px); }
+.obp-up.hm-tp > b.a { filter: none; }
+.obp-up.hm-tp > i { inset: auto; top: 0; bottom: 0; left: var(--x, 50%); filter: none; }
+.obp-ex { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; }
+.obp-ex .hm-chip { position: relative; font-size: 11.5px; padding: 2px 6px; display: inline-flex; align-items: center; gap: 4px; }
+.obp-ex .obp-file { border-color: var(--acc); opacity: calc(.25 + var(--f, 0) * .75); }
+.obp-ex .obp-file svg { width: 11px; height: 11px; }
+.obp-ex u { flex: 1; height: 1px; margin: 0 5px; background: linear-gradient(90deg, var(--acc) calc(var(--f, 0) * 100%), var(--s-line-strong) 0); position: relative; }
+.obp-ex u::after { content: ''; position: absolute; left: calc(var(--f, 0) * 100%); top: -3px; width: 7px; height: 7px; margin-left: -4px; background: #fff; }
+
+@media (prefers-reduced-motion: reduce) { .obp-style, .obc-t { transition: none; } }
+/* a very narrow window: three, then two beside each other, and the page scrolls */
+@container obcb (max-width: 620px) { .obc { min-height: 0; grid-template: none / repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(178px, auto); } }
+@container obcb (max-width: 460px) { .obc { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

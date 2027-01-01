@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "steamytoy",
-  "version": "1.17.0",
+  "version": "2.0.0",
   "identifier": "com.steamycorner.steamytoy",
   "build": {
     "frontendDist": "../src"
@@ -23,7 +23,7 @@
         "visible": false,
         "dragDropEnabled": true,
         "generalAutofillEnabled": false,
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,HardwareMediaKeyHandling,MediaSessionService,GlobalMediaControls,Translate,msEdgeTranslate",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,HardwareMediaKeyHandling,MediaSessionService,GlobalMediaControls,Translate,msEdgeTranslate,msEdgeVisualSearch,msImageHoverToolbar,msEdgeShopping,msEdgeSidebarV2,msHubApps,AutofillServerCommunication,msPictureInPictureOverlay",
         "backgroundColor": "#050407"
       }
     ],
@@ -48,13 +48,14 @@
       "nsis"
     ],
     "publisher": "steamycorner",
-    "copyright": "© 2026 steamycorner – MIT License",
+    "copyright": "© 2026 steamycorner – Apache License 2.0",
     "category": "Utility",
     "shortDescription": "Toy control, vibes and funscript player",
     "licenseFile": "../../LICENSE",
     "resources": {
       "../../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt",
-      "../../LICENSE": "LICENSE.txt"
+      "../../LICENSE": "LICENSE.txt",
+      "../../NOTICE": "NOTICE.txt"
     },
     "windows": {
       "nsis": {

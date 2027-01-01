@@ -1,0 +1,13 @@
+/* 1.211.0 – hidebar.js (Hide the beat bar) and peek.js (the small picture over the time line) */
+#hb-bar { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; } #hb-bar > i { position: absolute; display: block; backdrop-filter: blur(var(--hb, 40px)); -webkit-backdrop-filter: blur(var(--hb, 40px)); }
+#hb-bar > i.black { background: #000; backdrop-filter: none; -webkit-backdrop-filter: none; } #hb-bar > i.hidden { display: none; } #hb-bar > i > b { display: none; }
+.hb-on #tm-glitch, .hb-edit .bigpause { visibility: hidden; }
+.hb-edit #hb-bar { z-index: 12; pointer-events: auto; cursor: crosshair; touch-action: none; } .hb-edit #hb-bar.empty { background: rgba(0, 0, 0, .35); }
+.hb-edit #hb-bar > i { outline: 1px solid var(--s-magenta); outline-offset: -1px; cursor: move; } .hb-edit #hb-bar > i > b { display: block; position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; background: var(--s-magenta); cursor: nwse-resize; }
+.hb-row { display: flex; align-items: center; gap: 10px; } .hb-row .seg { flex: none; } .hb-row .s-btn { flex: 1; white-space: nowrap; }
+#hb-ask { gap: 10px; } #hb-ask .seg { flex: none; }
+.tl-tip { text-align: center; } .tl-tip:has(.tl-pic.on) { padding: 4px 4px 3px; }
+.tl-pic { display: none; position: relative; overflow: hidden; margin: 0 auto 3px; background: #000; } .tl-pic.on { display: block; } .tl-pic video { display: block; width: 100%; height: 100%; }
+.tl-pic > i { position: absolute; display: block; backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px); } .tl-pic > i.black { background: #000; }
+.censor .tl-pic video { filter: var(--czf-s, blur(24px)); }
+.tl-tip em { font-style: normal; }

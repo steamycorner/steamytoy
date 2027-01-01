@@ -1,5 +1,5 @@
-//! steamygen Pro (the optional local AI): Beat This! (JKU Linz, ISMIR 2024, MIT) – a neural beat and downbeat tracker. It
-//! gives steamygen's music parts their beat grid (switch "Beats from the AI"); steamybeat's own analysis keeps the
+//! Beat's ears: Beat This! (JKU Linz, ISMIR 2024, MIT) – a neural beat and downbeat tracker. It
+//! gives the script its beat grid (switch *Beat from AI*); steamytoy's own analysis keeps the
 //! song's parts, drops and kicks. Local, on the graphics card (DirectML), nothing uploaded.
 //! The ONNX export takes a log-mel spectrogram; the contract (from its config.json) is exact: 22050 Hz mono (the
 //! MEAN of the channels – ffmpeg's -ac 1 is √2 louder and moves beats), STFT n_fft 1024 / hop 441 / periodic Hann /
@@ -8,11 +8,9 @@
 
 use ort::session::Session;
 use ort::value::Tensor;
-use parking_lot::Mutex;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
 
 const SR: usize = 22050;
 const NFFT: usize = 1024;
@@ -21,24 +19,22 @@ const MELS: usize = 128;
 const CHUNK: usize = 1500;
 const BORDER: usize = 6;
 
-fn dir() -> PathBuf { crate::watch::model_path("beat-this") }
+fn dir() -> PathBuf { crate::gpu::model_path("beat-this") }
 pub fn available() -> bool { dir().join("beat_this.onnx").is_file() && dir().join("mel-filterbank.bin").is_file() }
 
-static SESSION: OnceLock<Result<Mutex<Session>, String>> = OnceLock::new();
-fn session() -> Result<&'static Mutex<Session>, String> {
-    SESSION.get_or_init(|| {
-        let env = crate::pro::env()?;
-        let mk = |gpu: bool| -> Result<Session, String> {
-            let b = Session::builder(env).map_err(|e| e.to_string())?;
-            let mut b = if gpu {
-                let b = b.with_parallel_execution(false).map_err(|e| e.to_string())?;
-                let b = b.with_memory_pattern(false).map_err(|e| e.to_string())?;
-                b.with_execution_providers([ort::ep::DirectML::default().build()]).map_err(|e| e.to_string())?
-            } else { b.with_intra_threads(4).map_err(|e| e.to_string())? };
-            b.commit_from_file(dir().join("beat_this.onnx")).map_err(|e| e.to_string())
-        };
-        mk(true).or_else(|e| { log::warn!("[beat-this] graphics card not used ({e}) – on the CPU"); mk(false) }).map(Mutex::new)
-    }).as_ref().map_err(|e| e.clone())
+pub(crate) static SESSION: crate::keep::Keep = crate::keep::Keep::new("Beat's ears");
+pub(crate) fn session() -> Result<Session, String> {
+    let env = crate::nude::env()?;
+    let mk = |gpu: bool| -> Result<Session, String> {
+        let b = Session::builder(env).map_err(|e| e.to_string())?;
+        let mut b = if gpu {
+            let b = b.with_parallel_execution(false).map_err(|e| e.to_string())?;
+            let b = b.with_memory_pattern(false).map_err(|e| e.to_string())?;
+            b.with_execution_providers([ort::ep::DirectML::default().build()]).map_err(|e| e.to_string())?
+        } else { b.with_intra_threads(4).map_err(|e| e.to_string())? };
+        b.commit_from_file(dir().join("beat_this.onnx")).map_err(|e| e.to_string())
+    };
+    mk(true).or_else(|e| { log::warn!("[beat-this] graphics card not used ({e}) – on the CPU"); mk(false) })
 }
 
 /// the sound as 22050 Hz mono (the mean of left and right), from ffmpeg
@@ -98,8 +94,7 @@ fn logits(spec: &[[f32; MELS]]) -> Result<(Vec<f32>, Vec<f32>), String> {
     let mut starts: Vec<isize> = (0..).map(|k| -(BORDER as isize) + (k * step) as isize).take_while(|&s| s < n as isize - BORDER as isize).collect();
     if starts.is_empty() { starts.push(-(BORDER as isize)); }
     if n > step { if let Some(l) = starts.last_mut() { *l = n as isize - (CHUNK - BORDER) as isize; } }
-    let mut s = session()?.lock();
-    for &st in &starts {
+    SESSION.with(session, |s| -> Result<(), String> { for &st in &starts {
         let mut data = vec![0f32; CHUNK * MELS];
         for i in 0..CHUNK {
             let f = st + i as isize;
@@ -115,7 +110,7 @@ fn logits(spec: &[[f32; MELS]]) -> Result<(Vec<f32>, Vec<f32>), String> {
             let f = f as usize;
             if beat[f].is_nan() { beat[f] = b[i]; down[f] = d[i]; }
         }
-    }
+    } Ok(()) })??;
     for v in beat.iter_mut().chain(down.iter_mut()) { if v.is_nan() { *v = -10.0; } }
     Ok((beat, down))
 }
@@ -139,7 +134,7 @@ pub fn beats(video: &str, ff: &Path) -> Result<(Vec<f64>, Vec<f64>), String> {
     let x = pcm(video, ff)?;
     if x.len() < SR { return Err("too little sound for a beat".into()); }
     let spec = spectrogram(&x)?;
-    let _gpu = crate::watch::gpu_lock();
+    let _gpu = crate::gpu::gpu_lock();
     let (b, d) = logits(&spec)?;
     let beats = peaks(&b);
     // a downbeat is a beat (snapped to the nearest one)
@@ -152,6 +147,7 @@ pub fn beats_kept(data: &Path, key: &str, video: &str, ff: &Path) -> Result<(Vec
     let mut hs = std::collections::hash_map::DefaultHasher::new(); key.hash(&mut hs);
     let d = data.join("beats");
     let kept = d.join(format!("{:016x}-v1.json", hs.finish()));
+    crate::gpu::fresh(data, key, video);   // (bug hunt B20)
     if let Ok(s) = std::fs::read_to_string(&kept) { if let Ok(v) = serde_json::from_str::<(Vec<f64>, Vec<f64>)>(&s) { return Ok(v); } }
     let r = beats(video, ff)?;
     let _ = std::fs::create_dir_all(&d);
@@ -166,7 +162,7 @@ mod tests {
     #[ignore]
     fn beatthis_real() {
         let Ok(v) = std::env::var("STEAMY_SOUND") else { return };
-        let ff = crate::goblin::find(&crate::store::data_dir()).1.expect("ffmpeg");
+        let ff = crate::ffmpeg::find(&crate::store::data_dir()).expect("ffmpeg");
         let t = std::time::Instant::now();
         let (b, d) = super::beats(&v, &ff).expect("beats");
         let bpm = if b.len() > 2 { let mut iv: Vec<f64> = b.windows(2).map(|w| w[1] - w[0]).collect(); iv.sort_by(|x, y| x.total_cmp(y)); 60000.0 / iv[iv.len() / 2] } else { 0.0 };

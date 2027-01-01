@@ -1,0 +1,104 @@
+/* 1.161.0 – the Style section in gen's sidebar (stylemenu.js): only where things sit; colours, buttons and switches are steamytoy's own */
+.sty { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sty .grow, .sty-float .grow { flex: 1; min-width: 0; }
+.sty-i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sty .s-btn, .sty-float .s-btn { height: 30px; padding: 0 10px; font-size: 12.5px; gap: 6px; white-space: nowrap; flex: none; }
+.sty .s-btn-ghost, .sty-float .s-btn-ghost { padding: 0 8px; }
+.sty .s-btn:disabled { opacity: .4; cursor: default; }
+
+/* one row that keeps its height whatever it says */
+.sty-bar { display: flex; align-items: center; gap: 6px; height: 30px; min-width: 0; }
+.sty-say { font-size: 12.5px; color: var(--s-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sty-name { flex: 1; min-width: 0; height: 30px; }
+.sty-x { width: 30px; padding: 0 !important; justify-content: center; }
+.sty-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--acc); flex: none; }
+.sty-dot.ch { background: none; box-shadow: inset 0 0 0 2px var(--acc); }
+.sty-lab { display: flex; align-items: center; gap: 6px; margin-top: 2px; font: 600 11px var(--s-font); letter-spacing: .08em; text-transform: uppercase; color: var(--s-dim); }
+.sty-lab em { font-style: normal; letter-spacing: 0; color: var(--s-fg-2); }
+.sty-link { all: unset; cursor: pointer; font: 600 12px var(--s-font); letter-spacing: 0; text-transform: none; color: var(--s-fg-2); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--s-line-strong); }
+.sty-link:hover, .sty-link.on { color: #fff; text-decoration-color: var(--acc); } .sty-link:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.sty-none { margin: 0; padding: 6px 0; font-size: 12.5px; line-height: 1.45; color: var(--s-dim); } .sty-none b { color: var(--s-fg-2); }
+.sty-start { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--s-dim); min-width: 0; white-space: nowrap; }
+.sty-start .sty-i { fill: var(--acc); stroke: var(--acc); width: 12px; height: 12px; } .sty-start b { color: var(--s-fg-2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+
+/* a style as a row */
+.sty-row { display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 4px 0 8px; border-left: 2px solid transparent; cursor: pointer; min-width: 0; }
+.sty-row:hover { background: rgba(255,255,255,.05); } .sty-row.on { border-left-color: var(--acc); background: color-mix(in srgb, var(--acc) 12%, transparent); }
+.sty-row > b, .sty-nm > b { font: 600 13px var(--s-font); color: var(--s-fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sty-row.on b, .sty-row:hover b { color: #fff; }
+.sty-row > small, .sty-nm > small { font-size: 11.5px; color: var(--s-dim); white-space: nowrap; flex: none; margin-left: auto; padding-left: 8px; }
+.sty-nm { display: flex; align-items: center; flex: 1; min-width: 0; align-self: stretch; } .sty-nm:focus-visible, .sty-row:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.sty-row.own { padding-left: 2px; } .sty-row.drag { opacity: .45; }
+.sty-grab { display: grid; place-items: center; width: 16px; align-self: stretch; cursor: grab; flex: none; touch-action: none; } .sty-grip { width: 8px; height: 13px; fill: var(--s-dim); } .sty-grab:hover .sty-grip { fill: #fff; }
+html.sty-drag, html.sty-drag * { cursor: grabbing !important; }
+.sty-star, .sty-more { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; width: 26px; height: 26px; flex: none; cursor: pointer; color: var(--s-dim); }
+.sty-star:hover, .sty-more:hover, .sty-more.on { color: #fff; } .sty-star:focus-visible, .sty-more:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.sty-star.on { color: var(--acc); } .sty-star.on .sty-i { fill: currentColor; } .sty-more:disabled { opacity: .3; cursor: default; } .sty-more.danger:hover { color: var(--s-error); }
+.sty-more .sty-i { width: 15px; height: 15px; }
+.sty-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 2px 4px 6px 18px; background: color-mix(in srgb, var(--acc) 6%, transparent); }
+.sty-acts button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 7px; font: 600 12px var(--s-font); color: var(--s-fg-2); cursor: pointer; white-space: nowrap; }
+.sty-acts button:hover { color: #fff; background: rgba(255,255,255,.07); } .sty-acts button:disabled { opacity: .3; cursor: default; background: none; } .sty-acts .danger:hover { color: var(--s-error); }
+.sty-acts button:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.sty-row .sty-name { height: 26px; margin: 0 4px 0 6px; } .sty-row .s-btn { height: 26px; }
+
+/* things that float over the sidebar (appended to the page, so nothing in the sidebar moves) */
+#sty-layer { position: fixed; left: 0; top: 0; z-index: 60; }
+.sty-float { position: fixed; display: flex; flex-direction: column; box-sizing: border-box; background: var(--s-surface-2, #14121a); border: 1px solid var(--acc); box-shadow: 0 16px 44px rgba(0,0,0,.75); overflow: hidden; }
+.sty-scroll { overflow-y: auto; min-height: 60px; padding: 4px 0 6px; } .sty-menu .sty-lab { padding: 8px 10px 4px; } .sty-menu .sty-none { padding: 4px 10px 8px; }
+.sty-find { position: relative; padding: 8px 8px 0; flex: none; } .sty-find .sty-i { position: absolute; left: 17px; top: 17px; color: var(--s-dim); } .sty-find input { width: 100%; height: 30px; padding-left: 30px; box-sizing: border-box; }
+.sty-mfoot { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--s-line); flex: none; } .sty-mfoot .s-btn:first-child { flex: 1; justify-content: center; min-width: 0; }
+.sty-mfoot2 { display: grid; gap: 8px; padding: 2px 10px 10px; flex: none; }
+.sty-pop { padding: 10px 12px 12px; gap: 9px; } .sty-pop .s-switch { font-size: 12.5px; gap: 8px; } .sty-pop-h { font: 700 12.5px var(--s-font); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sty-diff { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--s-fg-2); } .sty-diff small { margin-left: auto; color: var(--s-dim); font-size: 12px; white-space: nowrap; } .sty-diff small b { color: #fff; font-weight: 600; }
+
+/* the name is the menu */
+.sty-top { position: relative; min-width: 0; }
+.sty-now { all: unset; box-sizing: border-box; display: flex; width: 100%; align-items: center; gap: 9px; height: 38px; padding: 0 10px 0 12px; border: 1px solid var(--s-line-strong); cursor: pointer; min-width: 0; }
+.sty-now:hover, .sty-now.open { border-color: var(--acc); } .sty-now:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+.sty-now b { font: 700 14px var(--s-font); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sty-def { display: grid; color: var(--acc); flex: none; } .sty-def .sty-i { fill: currentColor; width: 13px; height: 13px; }
+.sty-chev { margin-left: auto; display: grid; color: var(--s-fg-2); flex: none; } .sty-now.open .sty-chev { transform: rotate(180deg); }
+
+/* the narrow sidebar (a window under about 1300 px): shorter words, the same rows */
+@media (max-width: 1300px) {
+    .sty-menu .sty-row > small { display: none; } .sty-chip { padding: 0 5px; gap: 4px; }
+    .sty .s-btn { padding: 0 8px; } .sty-acts { padding-left: 6px; } .sty-acts button { padding: 0 5px; }
+}
+
+.sty-pop .sty-scroll { padding: 0; margin: 0 -4px 0 0; } .sty-pop .sty-diff { min-height: 30px; } .sty-diff > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 1.162.0 – What Beat adds: one line that opens a list (addsmenu.js). Its switches wait here unseen, a pinned one shows on the short list */
+#fun-studio #au-adds > * { display: none !important; }
+.ba-now b { flex: none; } .ba-sum { font-size: 12px; color: var(--s-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ba-bar { display: flex; align-items: center; gap: 12px; padding: 10px 12px 2px; flex: none; } .ba-menu .sty-scroll { padding: 2px 0 8px; }
+.ba-row { display: flex; align-items: center; gap: 4px; min-height: 38px; padding: 0 10px 0 12px; cursor: pointer; min-width: 0; }
+.ba-row:hover { background: rgba(255,255,255,.05); } .ba-row:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.ba-t { display: grid; flex: 1; min-width: 0; } .ba-t b { font: 600 13px var(--s-font); color: var(--s-fg-2); } .ba-t small { font-size: 11.5px; color: var(--s-dim); } .ba-t > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ba-row[aria-pressed="true"] b, .ba-row:hover b { color: #fff; } .ba-row.off b { color: var(--s-dim); } .ba-row.off small { color: var(--s-orange); } .ba-row.off .s-switch { opacity: .4; }
+.ba-row .s-switch { flex: none; pointer-events: none; } .ba-row .pin-b { margin: 0 4px 0 0; } .ba-row:hover .pin-b { opacity: .6; } .ba-row .pin-b:hover, .ba-row .pin-b.on { opacity: 1; }
+.ba-why { display: flex; align-items: center; gap: 10px; margin: 2px 10px 4px 12px; padding: 6px 8px 6px 10px; border-left: 2px solid var(--s-orange); background: color-mix(in srgb, var(--s-orange) 9%, transparent); font-size: 12px; color: var(--s-fg-2); }
+.ba-why span { flex: 1; min-width: 0; } .ba-why b { color: #fff; font-weight: 600; } .ba-why .s-btn { height: 26px; padding: 0 9px; font-size: 12px; }
+#fun-studio #au-adds { height: 0; min-height: 0; margin: 0; padding: 0; border: 0; }
+#ba-layer { position: fixed; left: 0; top: 0; z-index: 60; }
+@media (max-width: 1300px) { .ba-sum { display: none; } }
+
+/* 1.190.0 – one style, up to two parts: feel · helper */
+.sty-chips { display: flex; gap: 5px; }
+.sty-chip { all: unset; box-sizing: border-box; flex: 1 1 auto; display: flex; align-items: center; gap: 5px; height: 30px; padding: 0 7px; border: 1px solid var(--s-line-strong); font: 600 12.5px var(--s-font); color: var(--s-dim); cursor: pointer; min-width: 0; white-space: nowrap; }
+.sty-chip .sty-i { width: 13px; height: 13px; } .sty-chip.in { color: var(--s-fg); } .sty-chip.in .sty-i { color: var(--acc); }
+.sty-chip:hover, .sty-chip.open { border-color: var(--acc); color: #fff; } .sty-chip:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+.sty-chip em { margin-left: auto; font: 700 11px var(--s-font); font-style: normal; color: #14060b; background: var(--s-orange); padding: 1px 5px; }
+.sty-chip.tick.in { color: #fff; border-color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, transparent); }
+.sty-chip u { text-decoration: none; margin-left: auto; font: 600 11px var(--s-font); color: var(--s-dim); } .sty-chip.tick.in u { color: var(--acc); }
+.sty-pms { display: inline-flex; align-items: center; gap: 2px; flex: none; margin-left: auto; padding-left: 8px; } .sty-row > small + .sty-pms { margin-left: 0; }
+.sty-row > small { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; } .sty-row > b { flex: none; }
+.sty-pm { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; width: 22px; height: 22px; color: var(--s-dim); opacity: .55; flex: none; }
+.sty-pm .sty-i { width: 13px; height: 13px; } .sty-pm.in { color: var(--acc); opacity: 1; } button.sty-pm { cursor: pointer; } button.sty-pm:hover { color: #fff; background: rgba(255, 255, 255, .1); } button.sty-pm:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.sty-hint { margin: 0; padding: 6px 10px 8px; font-size: 11.5px; line-height: 1.4; color: var(--s-dim); border-top: 1px solid var(--s-line); flex: none; } .sty-hint .sty-i { width: 12px; height: 12px; vertical-align: -2px; color: var(--acc); }
+.sty-part-h { display: flex; align-items: center; gap: 8px; } .sty-part-h .sty-i { color: var(--acc); }
+.sty-note { margin: 0; font-size: 12px; line-height: 1.45; color: var(--s-dim); } .sty-pop .s-switch { min-height: 30px; }
+.sty-pop-f { display: flex; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--s-line); flex: none; }
+.sty-diff.ch > span, .sty-diff.ch b { color: var(--s-orange) !important; }
+#sty-layer .sty-row:not(.own) .sty-star { margin-right: 26px; }   /* (the stars and marks of both lists stand under each other) */
+@media (max-width: 1300px) { .sty-row > small + .sty-pms { margin-left: auto; } }
+#fun-studio#fun-studio#fun-studio .toytime.toytime { padding: 9px 10px !important; }   /* 1.191.0: always shown in All settings, and it sat on its own frame */

@@ -30,6 +30,7 @@ use buttplug_core::{
     DeviceMessageInfoV4,
     InputCommandType,
     InputType,
+    OutputType,
     OutputValue,
     StopCmdV4,
   },
@@ -127,6 +128,8 @@ pub struct DeviceHandle {
   disconnect_notified: Arc<AtomicBool>,
   output_observation_sender: Option<broadcast::Sender<OutputObservation>>,
   task_group: TaskGroup,
+  /// SteamyToy: see `DeviceTaskConfig::write_lost`
+  write_lost: Arc<AtomicBool>,
 }
 
 impl DeviceHandle {
@@ -142,6 +145,7 @@ impl DeviceHandle {
     disconnect_notified: Arc<AtomicBool>,
     output_observation_sender: Option<broadcast::Sender<OutputObservation>>,
     task_group: TaskGroup,
+    write_lost: Arc<AtomicBool>,
   ) -> Self {
     Self {
       hardware,
@@ -156,6 +160,7 @@ impl DeviceHandle {
       disconnect_notified,
       output_observation_sender,
       task_group,
+      write_lost,
     }
   }
 
@@ -318,6 +323,10 @@ impl DeviceHandle {
     &self,
     msg: &CheckedOutputCmdV4,
   ) -> Option<Result<Vec<HardwareCommand>, ButtplugError>> {
+    // SteamyToy: a write got lost, so nobody knows what the toy really does: nothing is a repeat now
+    if self.write_lost.swap(false, Ordering::AcqRel) {
+      self.last_output_command.clear();
+    }
     if let Some(last_msg) = self.last_output_command.get(&msg.feature_id())
       && *last_msg == *msg
     {
@@ -353,9 +362,11 @@ impl DeviceHandle {
   fn handle_hardware_commands(&self, commands: Vec<HardwareCommand>) -> ButtplugServerResultFuture {
     let sender = self.internal_hw_msg_sender.clone();
     async move {
-      let _ = sender
+      // SteamyToy: into an io task that has ended is an error, not Ok
+      sender
         .send(DeviceTaskMessage::fire_and_forget(commands))
-        .await;
+        .await
+        .map_err(|_| io_task_gone())?;
       Ok(message::OkV0::default().into())
     }
     .boxed()
@@ -377,6 +388,18 @@ impl DeviceHandle {
     // reached hardware. Shutdown order is stop-then-disconnect, so without this
     // the disconnect would routinely beat the batched write and drop it.
     let mut hardware_commands: Vec<HardwareCommand> = Vec::new();
+    // SteamyToy: toys that move to a position have no "level 0", so a stop used to send them nothing at all and still said
+    // it was done. Now it always reaches the io task, which drops a move that still waits, and the protocol may halt the
+    // one that runs. The same move again after a stop isn't a repeat either.
+    let whole_toy = msg.outputs() && msg.feature_index().is_none();
+    let halt = whole_toy && moves_to_positions(&self.definition);
+    if whole_toy {
+      self.last_output_command.clear();
+    }
+    if halt {
+      hardware_commands.extend(self.handler.handle_halt_cmd());
+    }
+    let mut refused: Option<ButtplugError> = None;
     if msg.outputs() {
       for stop_msg in self.stop_commands.iter() {
         if let ButtplugDeviceCommandMessageUnionV4::OutputCmd(checked) = stop_msg
@@ -390,8 +413,14 @@ impl DeviceHandle {
           // disconnect that followed dropped the 0 still waiting in the batch
           // window. The toy kept running.
           self.last_output_command.remove(&checked.feature_id());
-          if let Some(Ok(cmds)) = self.output_cmd_hardware_commands(checked) {
-            hardware_commands.extend(cmds);
+          match self.output_cmd_hardware_commands(checked) {
+            Some(Ok(cmds)) => hardware_commands.extend(cmds),
+            // (a function the protocol can't drive at all never ran, so there's nothing to stop)
+            Some(Err(ButtplugError::ButtplugDeviceError(ButtplugDeviceError::UnhandledCommand(
+              _,
+            ))))
+            | None => {}
+            Some(Err(e)) => refused = Some(e),
           }
         }
       }
@@ -435,29 +464,29 @@ impl DeviceHandle {
         let _ = fut.await;
       }
 
-      if hardware_commands.is_empty() {
-        return Ok(message::OkV0::default().into());
+      if !hardware_commands.is_empty() || halt {
+        let (mut message, ack) = DeviceTaskMessage::acknowledged(hardware_commands);
+        message.halt = halt;
+        // SteamyToy: Ok only when the stop was written. Before, a failed write, a toy that never answered and an io task
+        // that was gone all said Ok, so SteamyToy's own second try never knew it was needed. The wait is still bounded
+        // so a wedged or dead device cannot hang shutdown.
+        let written = async {
+          if sender.send(message).await.is_err() {
+            return Err(io_task_gone());
+          }
+          ack.await.unwrap_or_else(|_| Err(io_task_gone()))
+        };
+        select! {
+          biased;
+          result = written => result,
+          _ = async_manager::sleep(WRITE_ACK_TIMEOUT) => Err(ButtplugDeviceError::DeviceCommunicationError(
+            "the stop wasn't written in time".to_owned(),
+          )),
+        }?;
       }
-
-      let (message, ack) = DeviceTaskMessage::acknowledged(hardware_commands);
-      if sender.send(message).await.is_err() {
-        // The device io task is gone (already disconnected). There is nothing to
-        // flush, so the stop is satisfied.
-        return Ok(message::OkV0::default().into());
-      }
-
-      // Bound the wait so a wedged or dead device cannot hang shutdown: a
-      // successful ack means the stop write reached hardware; an elapsed timeout
-      // still resolves Ok.
-      match select! {
-        biased;
-        result = ack => result,
-        _ = async_manager::sleep(WRITE_ACK_TIMEOUT) => Ok(()),
-      } {
-        Ok(()) => Ok(message::OkV0::default().into()),
-        // Receiver dropped without sending: the io task exited mid-flush. The
-        // stop may not have landed, but shutdown must not hang on it.
-        Err(_) => Ok(message::OkV0::default().into()),
+      match refused {
+        Some(e) => Err(e),
+        None => Ok(message::OkV0::default().into()),
       }
     }
     .boxed()
@@ -555,6 +584,24 @@ impl std::fmt::Debug for DeviceHandle {
   }
 }
 
+fn io_task_gone() -> ButtplugDeviceError {
+  ButtplugDeviceError::DeviceNotConnected("its io task has ended".to_owned())
+}
+
+/// SteamyToy: a vibrator's command only waits for others that belong to it (a second motor, the pump), not for the whole
+/// message gap. A newer command replaces the waiting one, so with the wait in front the pause between two fast hits was
+/// swallowed. Toys that move to a position, and toys with a gap of their own in the device list, keep the old way.
+fn collect_time(definition: &ServerDeviceDefinition) -> Option<Duration> {
+  (!moves_to_positions(definition) && definition.message_gap_ms().is_none())
+    .then_some(Duration::from_millis(COLLECT_MS))
+}
+fn moves_to_positions(definition: &ServerDeviceDefinition) -> bool {
+  definition.features().values().any(|f| {
+    f.contains_output(OutputType::Position) || f.contains_output(OutputType::HwPositionWithDuration)
+  })
+}
+const COLLECT_MS: u64 = 15; // (steamytoy's engine.rs SOONER_MS belongs to it)
+
 /// Build a DeviceHandle from hardware connectors and protocol specializers.
 ///
 /// This function:
@@ -648,8 +695,11 @@ pub(super) async fn build_device_handle(
 
   let task_hardware = hardware.clone();
   let task_handler = handler.clone();
+  let write_lost = Arc::new(AtomicBool::new(false));
   let task_config = DeviceTaskConfig {
+    write_lost: write_lost.clone(),
     message_gap: device_wait_duration,
+    collect: collect_time(&definition),
     requires_keepalive: hardware.requires_keepalive(),
     keepalive_strategy: handler.keepalive_strategy(),
   };
@@ -709,6 +759,7 @@ pub(super) async fn build_device_handle(
         }
         _ => {
           // There's not much we can do about position or position w/ duration, so just continue on
+          // (SteamyToy: see `halt` in handle_stop_device_cmd)
           continue;
         }
       }
@@ -729,6 +780,7 @@ pub(super) async fn build_device_handle(
     disconnect_notified.clone(),
     output_observation_sender,
     task_group.clone(),
+    write_lost,
   );
 
   // If we need a keepalive with a packet replay, set this up via stopping the device on connect.
@@ -743,9 +795,9 @@ pub(super) async fn build_device_handle(
     ))
     && let Err(e) = device_handle.stop(&StopCmdV4::default()).await
   {
-    return Err(ButtplugDeviceError::DeviceConnectionError(format!(
-      "Error setting up keepalive: {e}"
-    )));
+    // SteamyToy: only logged. A stop can really fail now, and one lost write is no reason to give up a toy that connected
+    // (its packet is remembered for the keepalive all the same).
+    warn!("Error setting up keepalive: {e}");
   }
 
   // Spawn the device event forwarding task.

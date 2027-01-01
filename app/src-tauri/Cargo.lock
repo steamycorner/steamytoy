@@ -668,8 +668,6 @@ dependencies = [
 [[package]]
 name = "buttplug_server_hwmgr_btleplug"
 version = "12.0.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "00a316246049a131d9f3c56920d04015c08e555357b141b54ba22cf8e0f08cb1"
 dependencies = [
  "async-trait",
  "btleplug",
@@ -4999,7 +4997,7 @@ checksum = "ff7589a1859b09232522bb9edf076ca7fcf14ded96685d3fa629db73023ffbb7"
 
 [[package]]
 name = "steamytoy"
-version = "1.17.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "async-trait",

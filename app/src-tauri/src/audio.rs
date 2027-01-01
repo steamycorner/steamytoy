@@ -87,11 +87,29 @@ pub struct Audio {
     params: Arc<Mutex<AudioParams>>,
     live: Arc<Mutex<Live>>,
     stop: Mutex<Option<Sender<()>>>,
+    /// (bug hunt F4) which listening is the current one (a thread that ends late must not end the next one)
+    session: std::sync::atomic::AtomicU64,
+}
+
+/// (bug hunt F4) The listening ended by itself (the sound device went away, or its thread crashed): nothing is "running" any
+/// more and the level is 0. Before, the last level stayed and the engine sent it to the toy for good. Returns whether it ran.
+pub(crate) fn ended_by_itself(l: &mut Live) -> bool { let was = l.running; *l = Live::default(); was }
+
+/// Ends the listening when its thread ends, however it ends (also a crash).
+struct EndsWithThread { audio: Arc<Audio>, id: u64 }
+impl Drop for EndsWithThread {
+    fn drop(&mut self) {
+        if self.audio.session.load(std::sync::atomic::Ordering::SeqCst) != self.id { return; }   // (a newer listening runs already)
+        if ended_by_itself(&mut self.audio.live.lock()) {
+            log::warn!("[audio] the listening ended by itself – the toy is told to be quiet");
+            let _ = self.audio.app.emit("audio-state", serde_json::json!({ "running": false, "lost": true }));
+        }
+    }
 }
 
 impl Audio {
     pub fn new(app: AppHandle) -> Arc<Self> {
-        Arc::new(Self { app, params: Arc::new(Mutex::new(AudioParams::default())), live: Arc::new(Mutex::new(Live::default())), stop: Mutex::new(None) })
+        Arc::new(Self { app, params: Arc::new(Mutex::new(AudioParams::default())), live: Arc::new(Mutex::new(Live::default())), stop: Mutex::new(None), session: std::sync::atomic::AtomicU64::new(0) })
     }
 
     pub fn live(&self) -> Live {
@@ -130,9 +148,10 @@ impl Audio {
         let (stop_tx, stop_rx) = channel::<()>();
         let (ready_tx, ready_rx) = channel::<Result<String, String>>();
         let me = self.clone();
+        let id = self.session.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         std::thread::Builder::new()
             .name("steamytoy-audio".into())
-            .spawn(move || me.run(p.source == "mic", p.device.clone(), stop_rx, ready_tx))
+            .spawn(move || { let _end = EndsWithThread { audio: me.clone(), id }; me.run(p.source == "mic", p.device.clone(), stop_rx, ready_tx) })
             .map_err(|e| e.to_string())?;
         match ready_rx.recv_timeout(Duration::from_secs(5)) {
             Ok(Ok(device)) => {
@@ -207,7 +226,8 @@ impl Audio {
             }
             let frame = match frx.recv_timeout(Duration::from_millis(100)) {
                 Ok(f) => f,
-                Err(RecvTimeoutError::Timeout) => continue,
+                // (1.19.0: nothing plays at all – some speakers then send nothing: the toy kept the last strength)
+                Err(RecvTimeoutError::Timeout) => { self.live.lock().level = 0.0; continue }
                 Err(RecvTimeoutError::Disconnected) => break,
             };
             let p = self.params.lock().clone();
@@ -319,9 +339,22 @@ pub struct Step {
 }
 
 /// The live "follow the sound" + beat detection, one 10 ms frame at a time.
+/// (1.140.0, research 3·7 "Sound mode, better", same controls) each band in the chosen range has its own auto gain, so a song
+/// with a weak bass moves as much as one with a big one, and a quiet song after a loud one comes back within seconds; a soft gate
+/// per band keeps steady hum, hiss and a mic's room noise still; a sharp rise in the bass gives a short punch; attack and release
+/// are times (the release is the "smoothing" slider).
 pub struct Analyzer {
     reference: f64,
     loudest: f64,
+    /// the frame the whole range was last near its loudest (the loudest holds 4 s, then fades faster)
+    loud_at: u64,
+    band_ref: [f64; 7],
+    band_loud: [f64; 7],
+    band_at: [u64; 7],
+    /// each band's noise floor: falls at once, rises 1 dB a second (steady sound sinks into it)
+    floor: [f64; 7],
+    low_slow: f64,
+    punch: f64,
     y: f64,
     prev: f64,
     onsets: std::collections::VecDeque<f64>,
@@ -332,9 +365,19 @@ pub struct Analyzer {
 }
 impl Default for Analyzer {
     fn default() -> Self {
-        Self { reference: -100.0, loudest: -100.0, y: 0.0, prev: -100.0, onsets: Default::default(), frame: 0, last_beat: 0, beat_seq: 0, beat_interval: 500.0 }
+        Self { reference: -100.0, loudest: -100.0, loud_at: 0, band_ref: [-100.0; 7], band_loud: [-100.0; 7], band_at: [0; 7], floor: [-100.0; 7], low_slow: -100.0, punch: 0.0,
+            y: 0.0, prev: -100.0, onsets: Default::default(), frame: 0, last_beat: 0, beat_seq: 0, beat_interval: 500.0 }
     }
 }
+/// a loudest-recent-moment that holds 4 s, then fades 2 dB/s, and 6 dB/s once it's been 8 s (a quiet song after a loud one)
+fn loud_follow(db: f64, loud: f64, at: &mut u64, frame: u64) -> f64 {
+    if db >= loud - 6.0 { *at = frame; }
+    let quiet = frame - *at;
+    db.max(if quiet < 400 { loud } else if quiet < 800 { loud - 0.02 } else { loud - 0.06 })
+}
+fn soft(x: f64) -> f64 { let t = x.clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) }
+/// a time constant (ms) as the share of the way one 10 ms frame goes
+fn per_frame(ms: f64) -> f64 { 1.0 - (-FRAME_MS / ms.max(1.0)).exp() }
 impl Analyzer {
     pub fn step(&mut self, f: &Frame, p: &AudioParams) -> Step {
         self.frame += 1;
@@ -342,18 +385,41 @@ impl Analyzer {
         let e: f64 = f.bands.iter().zip(w.iter()).map(|(b, w)| b * w).sum();
         let db = 10.0 * (e + 1e-12).log10();
         let bands_db = f.bands.map(|b| 10.0 * (b + 1e-12).log10());
-
-        // reference: the loudest recent moment, fading by 6 dB/s – but never more than 12 dB below the
-        // loudest moment of the last ~30 s, so quiet hum doesn't turn into movement
-        self.loudest = db.max(self.loudest - 0.02);
-        self.reference = db.max(self.reference - 0.06).max(self.loudest - 12.0);
         let range = 12.0 + 28.0 * p.sensitivity.clamp(0.0, 1.0);
-        let raw = if db < -85.0 { 0.0 } else { ((db - (self.reference - range)) / range).clamp(0.0, 1.0) };
-        // fast attack; the release is the "smoothing" slider
-        let release = 0.35 - 0.31 * p.smoothing.clamp(0.0, 1.0);
-        let a = if raw > self.y { 0.7 } else { release };
+        if self.frame == 1 { self.floor = bands_db; }   // (what's there when listening starts is the floor to begin with)
+        self.loudest = loud_follow(db, self.loudest, &mut self.loud_at, self.frame);
+        self.reference = db.max(self.reference - 0.06).max(self.loudest - 12.0);
+
+        // every band in the range on its own scale, gated by its own noise floor (and 40 dB under the range's loudest)
+        let (mut sum, mut wsum, mut open) = (0.0f64, 0.0f64, 0.0f64);
+        for j in 0..7 {
+            if w[j] < 0.01 { continue; }
+            let d = bands_db[j];
+            self.floor[j] = if d < self.floor[j] { self.floor[j] + (d - self.floor[j]) * 0.2 } else { self.floor[j] + 0.01 };
+            self.band_loud[j] = loud_follow(d, self.band_loud[j], &mut self.band_at[j], self.frame);
+            self.band_ref[j] = d.max(self.band_ref[j] - 0.06).max(self.band_loud[j] - 12.0);
+            let n = ((d - (self.band_ref[j] - range)) / range).clamp(0.0, 1.0);
+            let g = if d < -110.0 { 0.0 } else { soft((d - self.floor[j] - 4.0) / 10.0) * soft((d - (self.loudest - 40.0)) / 12.0) };
+            sum += w[j] * g * n;
+            wsum += w[j] * g;
+            open = open.max(g);
+        }
+        let raw = if wsum > 1e-6 { sum / wsum * open } else { 0.0 };
+        // bass punch: a sharp rise in the lowest two bands (kick, bass drop) gives a short push on top, ~90 ms
+        let low_w = w[0] + w[1];
+        if low_w > 0.05 {
+            let low = 10.0 * (f.bands[0] * w[0] + f.bands[1] * w[1] + 1e-12).log10();
+            if self.frame == 1 { self.low_slow = low; }
+            let rise = low - self.low_slow;
+            self.low_slow += (low - self.low_slow) * 0.15;
+            if rise > 6.0 && low > -110.0 && low > self.loudest - 30.0 { self.punch = self.punch.max(((rise - 6.0) / 12.0).clamp(0.0, 1.0)); }
+        }
+        self.punch *= 1.0 - per_frame(90.0);
+        // attack ~12 ms; the release is the "smoothing" slider: 25 ms … 750 ms
+        let a = if raw > self.y { per_frame(12.0) } else { per_frame(25.0 * 30f64.powf(p.smoothing.clamp(0.0, 1.0))) };
         self.y += (raw - self.y) * a;
-        let level = (self.y * p.strength.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+        let shaped = self.y + self.punch * 0.35 * (1.0 - self.y);
+        let level = (shaped * p.strength.clamp(0.0, 1.0)).clamp(0.0, 1.0);
 
         // beats: sharp rises of the chosen range that stand out from the last 0.6 s
         let smooth_prev = self.prev;
@@ -366,7 +432,7 @@ impl Analyzer {
         let mean = self.onsets.iter().sum::<f64>() / self.onsets.len() as f64;
         let k = 1.6 + (1.0 - p.beats.clamp(0.0, 1.0)) * 1.6;
         let min_gap = (80.0 - 62.0 * p.beats.clamp(0.0, 1.0)) as u64; // 800 ms … 180 ms
-        if db > -80.0 && onset > mean * k + 0.8 && self.frame - self.last_beat >= min_gap {
+        if db > -105.0 && db > self.loudest - 40.0 && onset > mean * k + 0.8 && self.frame - self.last_beat >= min_gap {
             if self.last_beat > 0 {
                 self.beat_interval = ((self.frame - self.last_beat) as f64 * FRAME_MS).min(2000.0);
             }
@@ -379,6 +445,14 @@ impl Analyzer {
 
 #[cfg(test)]
 mod tests {
+    /// bug hunt F4: when the sound device goes away the level is 0 and nothing "runs" – the engine reads exactly this
+    #[test]
+    fn a_lost_sound_device_leaves_no_level() {
+        let mut l = super::Live { running: true, level: 0.8, beat_seq: 3, beat_interval: 500.0 };
+        assert!(super::ended_by_itself(&mut l));
+        assert!(!l.running && l.level == 0.0);
+        assert!(!super::ended_by_itself(&mut l), "stopped by hand before: no second news");
+    }
     use super::*;
 
     fn frame(bass: f64, hats: f64) -> Frame {
@@ -430,6 +504,92 @@ mod tests {
             max = max.max(an.step(&frame(0.0, 0.0), &p).level);
         }
         assert!(max < 0.01 && an.beat_seq == 0);
+    }
+
+    /// (1.140.0) a song 30 dB quieter moves the toy as much, and right after a loud one within seconds
+    #[test]
+    fn a_quiet_song_moves_like_a_loud_one() {
+        let p = AudioParams { freq_lo: 20.0, freq_hi: 150.0, ..Default::default() };
+        let mut an = Analyzer::default();
+        let mut quiet_max: f64 = 0.0;
+        let mut back_at = None;
+        for i in 0..3000u64 {
+            let gain = if i < 1000 { 1.0 } else { 0.001 };   // 10 s loud, then 20 s 30 dB quieter
+            let since = i % 50;
+            let l = an.step(&frame(0.05 * gain * (-(since as f64) / 8.0).exp(), 0.0), &p).level;
+            if i >= 1000 && l > 0.6 && back_at.is_none() { back_at = Some(i - 1000); }
+            if i >= 2500 { quiet_max = quiet_max.max(l); }
+        }
+        assert!(quiet_max > 0.7, "the quiet song's peaks: {quiet_max}");
+        assert!(back_at.is_some_and(|f| f <= 900), "back after {back_at:?} frames (10 ms each)");
+    }
+
+    /// (1.140.0) steady hum, hiss or a mic's room noise: the toy stays still (before, a steady sound was full strength)
+    #[test]
+    fn steady_hum_stays_still() {
+        let p = AudioParams { freq_lo: 20.0, freq_hi: 200.0, ..Default::default() };
+        let mut an = Analyzer::default();
+        let mut max: f64 = 0.0;
+        let mut x = 7u64;
+        for i in 0..2000u64 {
+            x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            let jitter = 1.0 + ((x >> 33) as f64 / (1u64 << 31) as f64 - 0.5) * 0.2;   // ±10 %, like real noise
+            let l = an.step(&frame(2e-6 * jitter, 2e-6 * jitter), &p).level;
+            if i > 300 { max = max.max(l); }
+        }
+        assert!(max < 0.08, "hum moved the toy to {max}");
+    }
+
+    /// (1.140.0) only the bass moves, the rest of a wide range is quiet: still a full move (each band on its own scale)
+    #[test]
+    fn one_band_alone_still_moves() {
+        let p = AudioParams { freq_lo: 20.0, freq_hi: 1000.0, ..Default::default() };
+        let mut an = Analyzer::default();
+        let mut top: f64 = 0.0;
+        for i in 0..1000u64 {
+            let since = i % 50;
+            let l = an.step(&frame(0.05 * (-(since as f64) / 8.0).exp(), 0.0), &p).level;
+            if i > 500 { top = top.max(l); }
+        }
+        assert!(top > 0.75, "top {top}");
+    }
+
+    /// (1.140.0) a kick right after a calm stretch: the punch lifts it above the plain level
+    #[test]
+    fn a_kick_punches() {
+        let p = AudioParams { freq_lo: 20.0, freq_hi: 150.0, strength: 1.0, ..Default::default() };
+        let mut an = Analyzer::default();
+        let mut punched: f64 = 0.0;
+        for i in 0..1000u64 {
+            let since = i % 50;
+            let lv = an.step(&frame(0.05 * (-(since as f64) / 8.0).exp(), 0.0), &p).level;
+            if i > 500 && since <= 2 { punched = punched.max(lv); }
+        }
+        assert!(an.punch >= 0.0 && punched > 0.9, "the kick reaches {punched}");
+    }
+
+    /// (1.140.0) a real song through sound mode: STEAMY_AUDIO = raw f32 mono 48 kHz (ffmpeg -ac 1 -ar 48000 -f f32le);
+    /// prints the level's spread per 10 s, as it is and 30 dB quieter
+    #[test]
+    #[ignore]
+    fn sound_mode_on_a_file() {
+        let Ok(path) = std::env::var("STEAMY_AUDIO") else { return };
+        let bytes = std::fs::read(path).unwrap();
+        let x: Vec<f32> = bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+        for gain in [1.0f32, 0.0316] {
+            let (tx, rx) = channel();
+            let mut s = BandSplitter::new(48_000.0);
+            s.push(x.iter().map(|v| v * gain), 1, &tx);
+            let mut an = Analyzer::default();
+            let p = AudioParams::default();
+            let lv: Vec<f64> = rx.try_iter().map(|f| an.step(&f, &p).level).collect();
+            for (i, w) in lv.chunks(1000).enumerate() {
+                let mut v = w.to_vec(); v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                let q = |k: f64| v[((v.len() - 1) as f64 * k) as usize];
+                println!("gain {gain}: {:>3}s  p10 {:.2}  p50 {:.2}  p90 {:.2}  moving {:.0} %", i * 10, q(0.1), q(0.5), q(0.9), w.iter().filter(|&&l| l > 0.1).count() as f64 / w.len() as f64 * 100.0);
+            }
+            println!("gain {gain}: beats {}", an.beat_seq);
+        }
     }
 
     #[test]

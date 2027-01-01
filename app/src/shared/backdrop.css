@@ -1,0 +1,12 @@
+/* 1.195.0 (TODO 287) Backdrop: the glow beside the video (backdrop.js), the lowest layer of the stage, and its page in steamyhelper's window */
+#bd-glow { position: absolute; inset: 0; width: 100%; height: 100%; display: none; pointer-events: none; transition: opacity .5s; }
+.stage.bd-on > #bd-glow:not(.none) { display: block; }
+.stage.bd-on > #video { background: transparent; }
+/* censored mode's mosaic paints the video's whole field, its empty sides too, in black: only the picture is left of it */
+.cz-player .stage.bd-on > #bd-glow:not(.none) ~ #video { clip-path: inset(var(--bd-cut, 0)); }
+.stage.bd-on:has(> .stage-busy.big:not(.hidden)) > #bd-glow { opacity: .35; }   /* while a script is made the video is dimmed too */
+
+#hlp .bd-row .h2-look canvas { opacity: 1; }
+#hlp.h2-off .bd-row { opacity: 1; }   /* the helper itself may be off, the backdrop doesn't need it */
+#hlp .bd-dim > .hp-x { opacity: .4; pointer-events: none; }
+#hlp .bd-say { margin: 2px 0 0; color: var(--s-muted); font: 11.5px var(--s-font); }

@@ -30,3 +30,13 @@ steamytoy New-user test.bat
 
 # steamytoy Pro: the local AI model (private, never in the repository)
 pro-models/
+Road to * - app review.md
+
+# feedback: the names library (heard = the user's mishearings, private)
+names.json
+
+# private hand-over notes (never in the repository)
+HANDOVER.md
+
+# the user's own feedback notes (private, never in the public copy)
+feedback_*.txt

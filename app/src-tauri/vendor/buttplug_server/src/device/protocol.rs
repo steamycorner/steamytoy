@@ -202,6 +202,12 @@ pub trait ProtocolHandler: Sync + Send {
     self.command_unimplemented(print_type_of(&message))
   }
 
+  /// SteamyToy: what makes a toy that moves to positions halt right where it is, sent with every stop for the whole toy.
+  /// Empty = the protocol has no such message; then a stop can only drop the move that still waits.
+  fn handle_halt_cmd(&self) -> Vec<HardwareCommand> {
+    vec![]
+  }
+
   // Allow here since this changes between debug/release
   #[allow(unused_variables)]
   fn command_unimplemented(

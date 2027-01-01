@@ -1,0 +1,30 @@
+    <!-- 1.25.0 – steamyfix (user: "We need to plan a new Tab called 'steamyfix' (in between lib and gen)") -->
+    <main class="view" id="v-fix">
+        <aside class="fx-side">
+            <span class="fx-lab fx-lab1">① the switches: one per thing that doesn't fit</span>
+            <div class="fx-top">
+                <!-- 1.66.17 (the user: "Fixscript should only go one way for now. from stroke to vib"): no From / To switches, the other way comes later -->
+                <div class="fx-q fx-way" id="fx-way"><span data-help="Fix takes a funscript made for strokers and turns it into vibration. It only reads the script, not the music.">Fits a stroker funscript</span><b>Stroker → Vibrator</b></div>
+                <div class="field fx-thrust hidden" id="fx-thrust-f"><div class="top"><span data-help="How much it drops between two thrusts.|Low: an even buzz that follows the speed|High: it drops deep after every thrust, so each one stands out">Thrust strength</span><b id="fx-thrust-v"></b></div><input type="range" class="rng" id="fx-thrust" min="0" max="100" step="5"></div>
+            </div>
+            <div class="fx-h" id="fx-h">Fix checked this script</div>
+            <div class="fx-list" id="fx-list"></div>
+            <div class="fx-foot">
+                <div class="fx-btns"><button class="s-btn" id="fx-save">Save</button><button class="s-btn hidden" id="fx-copy" data-tip="The version that plays now stays, as a small row right below. The new one plays.">Save as a copy</button></div>
+                <div class="hint" id="fx-foot"></div>
+                <div class="scl-list hidden" id="fx-copies" role="listbox" aria-label="Other versions you kept"></div>
+                <label class="s-switch fx-mine" id="fx-mine" role="switch" tabindex="0" data-help="Every funscript you open in Fix starts with these switches and this Thrust strength. Changes you make while it's on are kept too. Off: each one starts as Fix suggests."><i></i>Start every funscript like this</label>
+                <div class="row"><button class="s-btn hidden" id="fx-orig">Play the original again</button><button class="s-btn s-btn-ghost hidden" id="fx-other" data-tip="This video has more than one funscript.">Use the other funscript</button></div>
+            </div>
+            <div class="fx-why" id="fx-why"></div>
+        </aside>
+        <section class="fx-mid">
+            <span class="fx-lab fx-lab2">② your video plays here</span>
+            <div class="k4-player" id="fx-player"><div class="ed-none fx-card" id="fx-none"><b>No video yet</b><button class="s-btn" id="fx-golib">Open the library</button></div></div>
+            <div class="fx-ba">
+                <span class="fx-lab fx-lab3">③ before and after, your toy plays both</span>
+                <div class="fx-bar"><span>Your toy plays</span><div class="seg" id="fx-play"><button data-v="old">Before</button><button data-v="new">After</button></div></div>
+                <div class="fx-cv"><canvas id="fx-cv"></canvas><span class="fx-l" id="fx-l1"></span><span class="fx-l fx-b" id="fx-l2"></span></div>
+            </div>
+        </section>
+    </main>

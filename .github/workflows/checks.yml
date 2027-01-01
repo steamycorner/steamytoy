@@ -1,0 +1,36 @@
+# Checks every change: do the window's scripts parse, does the program build, do all tests pass.
+# It uploads nothing, needs no secrets and can only read. Releases are built and checked by steamycorner, not here.
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: The window's scripts
+        shell: pwsh
+        run: |
+          $bad = 0
+          Get-ChildItem app/src -Filter *.js -Recurse | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE) { $bad++ } }
+          if ($bad) { throw "$bad script(s) don't parse" }
+      - name: The same version everywhere
+        shell: pwsh
+        run: |
+          $a = (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $b = (Select-String app/src-tauri/Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ($a -ne $b) { throw "tauri.conf.json says $a, Cargo.toml says $b" }
+      - name: Build and test
+        working-directory: app/src-tauri
+        run: cargo test --lib --locked

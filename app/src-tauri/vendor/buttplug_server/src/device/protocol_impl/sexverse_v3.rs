@@ -62,6 +62,26 @@ impl ProtocolHandler for SexverseV3 {
     feature_id: uuid::Uuid,
     speed: i32,
   ) -> Result<Vec<HardwareCommand>, ButtplugDeviceError> {
-    self.form_command(feature_index, feature_id, speed as u32)
+    self.form_command(feature_index, feature_id, speed.unsigned_abs())
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  // SteamyToy (F117): -10 used to become 246, nearly full speed
+  #[test]
+  fn backwards_is_not_full_speed() {
+    let handler = SexverseV3::default();
+    for (speed, want) in [(-10, 10), (10, 10), (0, 0)] {
+      let commands = handler
+        .handle_output_rotate_cmd(0, Uuid::nil(), speed)
+        .expect("a rotate command");
+      let HardwareCommand::Write(write) = &commands[0] else {
+        panic!("expected a write");
+      };
+      assert_eq!(write.data()[2], want, "{speed}");
+    }
   }
 }

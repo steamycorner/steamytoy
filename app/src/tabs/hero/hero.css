@@ -1,0 +1,62 @@
+/* 1.67.0: the look of hero only (taken out of app.css, in the same order; app.css is loaded first). */
+.hr-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--s-line); flex-wrap: wrap; }
+.hr-head .s-select { width: 190px; height: 32px; }
+.hr-head #hr-name { width: 220px; height: 32px; }
+.hr-saved { font-size: 11.5px; color: var(--s-fg-3, #888); min-width: 70px; }
+.hr-gap { flex: 1; }
+.hr-views button[disabled] { opacity: .4; cursor: not-allowed; }
+.hr-views button[disabled]:hover { background: transparent; color: var(--s-fg-2); }
+.hr-strip { display: flex; height: 22px; margin: 8px 14px 0; gap: 0; }
+.hr-strip:empty { display: none; }
+.hr-sr { min-width: 3px; border: 0; padding: 0; font: 600 10px var(--s-font); color: var(--s-fg-2); background: color-mix(in srgb, var(--k, var(--acc)) 30%, transparent); border-right: 1px solid var(--s-bg, #000); cursor: pointer; overflow: hidden; white-space: nowrap; }
+.hr-sr.on { background: color-mix(in srgb, var(--k, var(--acc)) 70%, transparent); color: #fff; }
+.hr-sb { background: repeating-linear-gradient(135deg, rgba(255,255,255,.07) 0 4px, transparent 4px 8px); }
+.hr-right { padding: 10px 14px; overflow: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.hr-right { border-left: 1px solid var(--s-line); }
+.hr-right .head, .hr-lib .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
+.hr-sp { margin-top: 10px !important; }
+.hr-f { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--s-fg-2); }
+.hr-f > span:first-child { flex: 1; }
+.hr-f .seg button { height: 28px; padding: 0 10px; }
+.hr-f .rng { width: 80px; }
+.hr-num { width: 64px; height: 28px; }
+.hr-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.hr-centre { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; min-height: 0; padding: 10px 14px; gap: 8px; position: relative; }
+#hr-map { width: 100%; height: 100%; min-height: 160px; background: rgba(255,255,255,.025); border: 1px solid var(--s-line); cursor: crosshair; }
+.hr-empty { grid-row: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; color: var(--s-fg-2); border: 1px dashed var(--s-line); }
+.hr-empty span { font-size: 12.5px; max-width: 360px; }
+/* 1.55.0 the flow 01 → 06: the mini steamylib on the left, songs come from there */
+.hr-lib { border-right: 1px solid var(--s-line); display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px 14px; min-height: 0; }
+.hr-lib .s-select, .hr-lib .s-input { height: 30px; width: 100%; }
+.hr-lib .seg button { height: 26px; padding: 0 10px; }
+.hr-lsc { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; margin-right: -4px; }
+.hr-lv { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; align-items: center; padding: 4px; border: 0; background: transparent; color: var(--s-fg-2); text-align: left; cursor: grab; user-select: none; }
+.hr-lv:hover { background: var(--s-card-hover); color: #fff; }
+.hr-lv.used { box-shadow: inset 2px 0 0 var(--acc); }
+.hr-th { position: relative; width: 64px; height: 36px; background: rgba(255,255,255,.05); overflow: hidden; pointer-events: none; }
+.hr-lt { display: flex; flex-direction: column; min-width: 0; pointer-events: none; }
+.hr-lname { font: 500 12px var(--s-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hr-lt small b { width: 8px; height: 8px; flex: none; }
+.hr-lnone, .hr-lhint { font-size: 11.5px; color: var(--s-fg-3, #888); margin: 4px 0; }
+.hr-ghost { position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none; padding: 5px 10px; font: 500 12px var(--s-font); color: #fff; background: var(--s-surface-3, #222); border: 1px solid var(--acc); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hr-drop { display: none; position: absolute; inset: 10px 14px; align-items: center; justify-content: center; font: 600 15px var(--s-font); color: #fff; border: 2px dashed var(--acc); background: color-mix(in srgb, var(--acc) 12%, transparent); pointer-events: none; z-index: 3; }
+.hr-centre.drop-on .hr-drop { display: flex; }
+/* 1.56.0 the small video next to the beats: top right over the beat map, muted, in step with the song; a click makes it bigger */
+.hr-vbox { position: absolute; top: 18px; right: 22px; width: 240px; z-index: 2; cursor: zoom-in; box-shadow: 0 6px 24px rgba(0,0,0,.6); background: #000; transition: width .15s; }
+.hr-vbox.big { width: min(460px, 45%); cursor: zoom-out; }
+.hr-vbox video { object-fit: contain; background: #000; pointer-events: none; }
+.hr-total { font-size: 12px; color: var(--s-fg-2); font-variant-numeric: tabular-nums; }
+.hr-tag { align-self: flex-start; font-size: 11px; padding: 1px 8px; color: #fff; border: 1px solid var(--k); background: color-mix(in srgb, var(--k) 25%, transparent); }
+.hr-small { font-size: 11.5px; color: var(--s-fg-3, #888); }
+.hr-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.hr-tools #hr-tap.on { border-color: var(--acc); color: #fff; }
+.hr-time { font: 600 13px var(--s-font); color: #fff; min-width: 56px; font-variant-numeric: tabular-nums; }
+.hr-help { font-size: 11.5px; color: var(--s-fg-3, #888); }
+.hr-card { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+.hr-kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; color: var(--s-fg-2); }
+.hr-fast { padding: 8px 10px; font-size: 12px; color: var(--s-fg-2); background: rgba(255,181,71,.08); border-left: 2px solid var(--s-amber); }
+.hr-words { display: flex; flex-direction: column; gap: 4px; }
+.hr-w { display: grid; grid-template-columns: 70px minmax(0, 1fr) 28px; gap: 4px; }
+.hr-w .s-input { height: 28px; font-size: 12px; padding: 0 6px; }
+.off-why { font-size: 12px; color: var(--s-fg-2); white-space: nowrap; }
+.hr-makebox { display: inline-flex; align-items: center; gap: 10px; }

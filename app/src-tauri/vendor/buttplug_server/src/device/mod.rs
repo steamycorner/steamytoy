@@ -104,6 +104,8 @@ pub mod protocol_impl;
 mod server_device_manager;
 mod server_device_manager_event_loop;
 
+pub use device_task::set_quick_gap; // (SteamyToy 1.151.2)
+pub use server_device_manager_event_loop::connect_failures; // (SteamyToy 1.200.1)
 pub use device_handle::{DeviceCommand, DeviceEvent, DeviceHandle};
 pub use output_observation::OutputObservation;
 

@@ -31,6 +31,13 @@ use std::sync::Arc;
 use tokio::sync::{broadcast, mpsc};
 use tokio_util::sync::CancellationToken;
 
+/// SteamyToy 1.200.1: the advertised names of supported devices whose connection failed (see STEAMYTOY-CHANGES.md)
+static CONNECT_FAILED: std::sync::LazyLock<tokio::sync::broadcast::Sender<String>> =
+  std::sync::LazyLock::new(|| tokio::sync::broadcast::channel(16).0);
+pub fn connect_failures() -> tokio::sync::broadcast::Receiver<String> {
+  CONNECT_FAILED.subscribe()
+}
+
 /// Scanning state machine for the device manager event loop.
 /// Replaces the previous combination of scanning_bringup_in_progress, scanning_started,
 /// and stop_scanning_received fields with explicit states.
@@ -313,11 +320,12 @@ impl ServerDeviceManagerEventLoop {
         let device_event_sender_for_forwarding = self.device_event_sender.clone();
 
         let address_for_task = address.clone();
+        let name_for_task = name.clone();
         let connecting_devices_for_task = connecting_devices.clone();
         if self
           .task_group
           .spawn(task_span!("device creation"), move || async move {
-            let _guard = ConnectingDeviceGuard {
+            let guard = ConnectingDeviceGuard {
               connecting_devices: connecting_devices_for_task,
               address: address_for_task,
             };
@@ -343,6 +351,9 @@ impl ServerDeviceManagerEventLoop {
               }
               Err(e) => {
                 error!("Device errored while trying to connect: {:?}", e);
+                // (SteamyToy: the address is free again first, so a new try isn't taken for this one)
+                drop(guard);
+                let _ = CONNECT_FAILED.send(name_for_task);
               }
             }
           })

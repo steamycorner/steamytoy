@@ -1,0 +1,111 @@
+/* 1.67.0: the look of edit only (taken out of app.css, in the same order; app.css is loaded first). */
+.ed-main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; min-height: 0; }
+.ed-video { position: relative; min-height: 0; background: #000; display: flex; }
+.ed-video > .stage { flex: 1; }
+.ed-ph { display: flex; align-items: center; gap: 8px; }
+.ed-exp { font-size: 10px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--s-amber); border: 1px solid rgba(255,181,71,.5); padding: 1px 6px; }
+.ed-toy { font-size: 11px; color: var(--s-dim); }
+.ed-card { border: 1px solid var(--s-line); }
+.ed-ch { display: flex; align-items: center; padding: 8px 10px; background: rgba(255,255,255,.035); border-bottom: 1px solid var(--s-line); font: 700 12px var(--s-font); color: #fff; }
+.ed-cb { padding: 10px; display: flex; flex-direction: column; gap: 7px; }
+.ed-mk { margin-bottom: 8px; grid-auto-flow: row; } 
+.ed-check-item { display: flex; gap: 6px; font-size: 11.5px; color: var(--s-fg-2); cursor: pointer; } .ed-check-item:hover { color: #fff; }
+.ed-check-item i { font-style: normal; }
+.ed-foot { margin-top: auto; display: flex; gap: 6px; align-items: center; }
+.ed-tl { border-top: 1px solid var(--s-line); display: flex; flex-direction: column; min-width: 0; }
+.ed-tbar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--s-line); font-size: 12px; color: var(--s-fg-2); }
+.ed-sep { width: 1px; height: 18px; background: var(--s-line-strong); }
+.ed-time { font-variant-numeric: tabular-nums; min-width: 64px; color: #fff; }
+#ed-canvas { width: 100%; height: 190px; display: block; cursor: crosshair; }
+#ed-mini { width: 100%; height: 24px; display: block; cursor: pointer; border-top: 1px solid var(--s-line); }
+/* 1.95.1 (TODO 64) – the keys wait behind the ? at the end of the timeline's bar; the list lies over the video, never over the timeline */
+.ed-tl { position: relative; }
+.ed-keys { position: absolute; z-index: 20; right: 12px; bottom: calc(100% + 6px); width: min(1040px, calc(100% - 24px)); overflow: auto;   /* (its height: edKeysFit) */ background: #0b0a0d; border: 1px solid var(--s-line-strong); box-shadow: 0 18px 60px #000c; }
+.ed-keys.hidden { display: none; }
+.ed-kh { position: sticky; top: 0; display: flex; align-items: baseline; gap: 12px; padding: 10px 44px 10px 16px; background: inherit; border-bottom: 1px solid var(--s-line); font-size: 12px; color: var(--s-dim); } .ed-kh b { font-size: 14px; color: #fff; }
+.ed-kx { all: unset; position: absolute; right: 8px; top: 6px; width: 28px; height: 28px; display: grid; place-items: center; font-size: 18px; color: var(--s-dim); cursor: pointer; } .ed-kx:hover { color: #fff; } .ed-kx:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.ed-kg { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 24px; padding: 12px 16px 14px; }
+.ed-kg > div > b { display: block; margin-bottom: 6px; font-size: 12px; color: var(--acc); }
+.ed-kg p { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 10px; align-items: baseline; margin: 0; padding: 3px 0; font-size: 12px; color: var(--s-fg-2); } .ed-kg em { font-style: normal; }
+.ed-kg .s-kbd { min-width: 18px; font-size: 10px; line-height: 16px; margin-right: 4px; color: #fff; }
+.ed-tbar { position: relative; padding-right: 54px; }   /* (the ? keeps its corner, also where the bar doesn't fit) */
+#ed-keys-btn { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); z-index: 1; font-weight: 700; background: #16131b; box-shadow: 0 0 0 6px #0b0a0d; } #ed-keys-btn.on { color: #fff; border-color: var(--acc); }
+.ed-selbar .s-btn.danger { color: var(--s-error); }
+.ed-selbar.none .s-btn:not([data-ed="paste"]) { opacity: .4; }
+.ed-sel-t { font: 700 12px var(--s-font); color: #fff; }
+.ed-sel-n { font-size: 11.5px; color: var(--s-dim); min-width: 150px; font-variant-numeric: tabular-nums; }
+.ed-selbar:not(.none) .ed-sel-n { color: var(--s-cyan); }
+.ed-sel-hint { font-size: 11px; color: var(--s-muted); }
+
+/* steamyedit: fill a part, record live (0.22.0) */
+.ed-pat { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 4px; }
+/* 0.29.0 – placing points the OFS way: a numpad, hits, alternate mode; speed and the sound in the timeline bar */
+.ed-numpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.ed-numpad .w3 { grid-column: span 3; }
+.ed-hitrow { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 6px; }
+.ed-mode { margin-top: 8px; }
+.ed-alt { margin-top: 6px; }
+.ed-rate { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; color: #fff; }
+.ed-wavebtn { height: 28px; padding: 0 10px; font-size: 11.5px; }
+.ed-rec { color: #ff8a95; }
+
+/* steamyedit: Fill a part – Pattern | steamyscript (0.23.0) */
+.ed-ptab { display: grid; grid-template-columns: 1fr 1fr; }
+.ed-auto { display: grid; gap: 8px; }
+/* 1.162.0 – the style of a part (edstyle.js): gen's own pieces, a little lower */
+.es-sty { gap: 6px; } .es-sty .sty-now, .es-sty .sty-chg { height: 34px; } .es-adj { flex: none; white-space: nowrap; margin-left: 8px; }
+.ed-auto.es-fold > :not(#es-sty) { display: none; } #es-layer { position: fixed; left: 0; top: 0; z-index: 60; }
+#es-layer .sty-row { padding-right: 10px; }
+#es-layer .es-foot { padding: 8px 10px; border-top: 1px solid var(--s-line); flex: none; } .es-def { display: inline-flex; align-items: center; gap: 4px; } .es-def .sty-i { width: 11px; height: 11px; fill: var(--acc); stroke: var(--acc); }
+.ed-ashape { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ed-asl { display: grid; grid-template-columns: 78px minmax(0, 1fr) 34px; align-items: center; gap: 8px; font-size: 11.5px; color: var(--s-fg-2); }
+/* the selection bar: narrower buttons when the window is narrow, then a second row (1.8.0; before, the last ones were out of sight) */
+.ed-selbar > * { flex: none; }
+.ed-sel-n { min-width: 200px; }
+.ed-asl.ed-afreq-row { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.ed-asl.ed-afreq-row .ed-afreq { grid-column: 1; }
+/* (1.4.7) steamyedit: the frame lines' strength */
+.ed-grida { display: inline-flex; align-items: center; gap: 6px; }
+
+/* 1.28.0 – steamyedit: Compare with (Road No27) and Clean this part (Road No132) */
+.ed-cmp-stats { margin-top: 8px; font-size: 11.5px; color: var(--s-fg-2); }
+.ed-cmp-k { display: inline-block; width: 12px; height: 2px; margin-right: 5px; vertical-align: middle; background: linear-gradient(90deg, var(--c-green), #ffd36b); }
+.ed-cmp-k.other { height: 1px; background: var(--s-cyan); }
+.ed-cmp-leg { display: flex; gap: 10px; flex-wrap: wrap; margin: 7px 0 4px; }
+.ed-selbar .s-btn.ed-ai { border-color: color-mix(in srgb, var(--acc) 45%, transparent); }
+.ed-cleanbar { display: flex; align-items: center; gap: 8px; padding: 5px 12px; border-bottom: 1px solid var(--s-line); background: color-mix(in srgb, var(--acc) 7%, transparent); font-size: 12px; }
+.ed-cleanbar.hidden { display: none; }
+.ed-ai-mark { color: #ff3df2; }
+.ed-cmp-stats td:first-child { white-space: nowrap; }
+.fresh #ed-video { box-shadow: inset 0 0 0 2px var(--s-magenta), inset 0 0 30px color-mix(in srgb, var(--acc) 50%, transparent); }
+.fresh #ed-video:has(> #ed-none:not(.hidden)) { box-shadow: none; }
+.fresh .view .ed-tl { box-shadow: inset 0 0 0 1px var(--s-line-strong); }
+
+/* 1.66.13 steamyedit: the saved chip in the bar (A) and the logo's wink on save (B, in the script's accent, on the logo only) */
+.ed-saved { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 240px; height: 24px; flex: 0 1 auto; padding: 0 10px; margin-right: 12px; border: 1px solid var(--s-line); border-radius: 6px; background: rgba(255,255,255,.03); font-size: 12px; color: var(--s-muted); white-space: nowrap; overflow: hidden; }
+.ed-saved.hidden { display: none; }
+.ed-saved.dirty { color: #e8e6ee; }
+.brand.wink img { animation: ed-wink 900ms ease-out 1; transform-origin: center; }
+.brand.wink b { animation: ed-wink-t 900ms ease-out 1; }
+
+/* 1.127.0 (TODO 140): the steamyscript card */
+.ed-ss { display: grid; gap: 8px; }
+.ed-ss-facts { color: var(--s-muted); font-size: 12px; }
+.ed-ss-l { font-size: 12px; color: var(--s-fg-2); margin-bottom: -4px; }
+.ed-ss-shape { display: flex; flex-wrap: nowrap; }
+.ed-ss-shape button { flex: 1 1 0; min-width: 0; padding-left: 2px; padding-right: 2px; white-space: nowrap; }
+
+/* (1.139.0, research 16) the check list in groups · (research 11) the proposal's bar · (research 13) one point's fields */
+.ed-ck { display: flex; flex-direction: column; gap: 4px; }
+.ed-ck-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; }
+.ed-ck-h { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; background: none; border: 0; color: #fff; font: 600 12.5px var(--s-font); text-align: left; cursor: pointer; }
+.ed-ck-h em { color: var(--s-fg-2); font-style: normal; font-variant-numeric: tabular-nums; }
+.ed-ck-h:hover b { text-decoration: underline; }
+.ed-ck-row .s-btn { height: 24px; padding: 0 10px; font-size: 11.5px; }
+.ed-ck-step { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; padding: 6px 0 8px; border-bottom: 1px solid var(--s-line); color: var(--s-fg-2); font-size: 11.5px; }
+.ed-ck-step > div { display: flex; align-items: center; gap: 6px; } .ed-ck-step b { color: #fff; font-variant-numeric: tabular-nums; } .ed-ck-step small { color: var(--s-cyan); font-variant-numeric: tabular-nums; }
+.ed-ck-step .s-btn-icon { width: 24px; height: 24px; }
+.ed-cleanbar.kept { border-bottom-color: var(--s-green, #5ee6a0); }
+.ed-cleanbar .s-kbd { margin-left: 8px; }
+.ed-pt { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; } .ed-pt.hidden { display: none; }
+.ed-cleanbar.kept .s-btn { display: none; }

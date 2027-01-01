@@ -1,0 +1,241 @@
+<!-- ===== LICENSES ===== -->
+<div class="modal" id="licwin">
+    <div class="settings licbox s-window">
+        <header><span class="s-title-sm">Licenses and credits</span><button class="s-btn s-btn-ghost s-btn-icon" id="lic-close" aria-label="Close licenses"><svg class="i"><use href="#i-x"/></svg></button></header>
+        <pre class="lic-text" id="lic-text">Loading…</pre>
+    </div>
+</div>
+
+<!-- ===== PROBLEM REPORT (1.8.0) ===== -->
+<div class="modal" id="repwin">
+    <div class="settings licbox repbox s-window">
+        <header><span class="s-title-sm">Problem report</span><button class="s-btn s-btn-ghost s-btn-icon" id="rep-close" aria-label="Close the report"><svg class="i"><use href="#i-x"/></svg></button></header>
+        <div class="rep-top"><b>Nothing is sent.</b> This is everything that’s in it. Take out what you don’t want to share, copy it and paste it on Discord or GitHub. Video names, folders and other Bluetooth devices around you are left out.</div>
+        <textarea id="rep-text" spellcheck="false"></textarea>
+        <div class="rep-foot"><button class="s-btn s-btn-primary" id="rep-copy"><svg class="i"><use href="#i-file"/></svg>Copy</button><button class="s-btn" data-link="discord">Open the Discord</button><button class="s-btn hidden" data-link="github">Open GitHub</button></div>
+    </div>
+</div>
+
+<!-- ===== FIRST START ===== -->
+<div class="modal" id="ssetup">
+    <div class="settings welbox s-window ssbox">
+        <div class="wel-body">
+            <div class="ab-head"><img src="logo-light.svg" alt=""><div><b>Your <span class="ss-g">steamyscripts</span></b><span>How steamytoy saves the scripts it makes – all of it can be changed later in Settings → Scripts.</span></div></div>
+            <div class="ss-cols"><div class="ss-form" data-ssf="setup"></div><div class="ss-prev"><div class="ss-ph">Your folder <span>an example</span></div><div id="ss-prev"></div>
+                <div class="ss-legend"><span><b class="k fun">FUNSCRIPT</b>a real one</span><span><b class="k all">ALL PLAYERS</b>your Beat, other players load it too</span></div></div></div>
+            <div class="row wel-foot"><button class="s-btn s-btn-ghost" id="ss-skip">Later – keep it as it is</button><span class="grow"></span><button class="s-btn s-btn-primary" id="ss-done">Done</button></div>
+        </div>
+    </div>
+</div>
+<div class="modal" id="ssren">
+    <div class="settings welbox s-window ssbox">
+        <div class="wel-body">
+            <div class="ab-head"><div><b id="ssren-h">Rename steamyscripts?</b><span id="ssren-sub">Every old name and its new one – nothing happens before you press Rename.</span></div></div>
+            <div class="ssren-list" id="ssren-list"></div>
+            <div class="row wel-foot"><span class="hint">The old names are kept in a list: <b>Undo</b> in Settings → Scripts puts them back.</span><span class="grow"></span><button class="s-btn" id="ssren-x">Cancel</button><button class="s-btn s-btn-primary" id="ssren-go">Rename</button></div>
+            <div class="ssren-skip hidden" id="ssren-skip"><button class="ssren-later" id="ssren-later">Not now, keep the old names</button><span>They keep playing. New scripts get the new names, and you can rename the old ones later in Settings → Scripts.</span></div>
+        </div>
+    </div>
+</div>
+<div class="modal" id="wipe">
+    <div class="settings welbox s-window ssbox">
+        <div class="wel-body">
+            <div class="ab-head"><div><b id="wipe-h">Delete all steamyscripts?</b><span>Gone for good: they can't be brought back. Pick which kinds go.</span></div></div>
+            <div class="wipe-kinds" id="wipe-kinds"></div>
+            <div class="wipe-stay" id="wipe-stay"></div>
+            <div class="wipe-stay" id="wipe-notes"></div>
+            <div class="wipe-warn hidden" id="wipe-warn"></div>
+            <div class="row wel-foot"><span class="hint" id="wipe-hint"></span><span class="grow"></span><button class="s-btn" id="wipe-x">Cancel</button><button class="s-btn s-btn-danger" id="wipe-go">Delete</button></div>
+        </div>
+    </div>
+</div>
+<div class="modal" id="welcome">
+    <!-- the first start: onboard.js builds its page in here every time it opens. It starts under the top bar, so Stop up there stays bright -->
+    <div class="settings welc s-window" role="dialog" aria-label="Welcome to steamytoy">
+    </div>
+</div>
+
+<!-- ===== UNSAVED STEAMYSCRIPT ===== -->
+<div class="modal" id="unsaved">
+    <div class="settings askbox s-window">
+        <div class="wel-body">
+            <span class="s-title-sm">Save the steamyscript changes?</span>
+            <div class="hint" id="uns-t"></div>
+            <div class="row wel-foot"><button class="s-btn s-btn-ghost" id="uns-cancel">Cancel</button><span class="grow"></span><button class="s-btn" id="uns-discard">Don't save</button><button class="s-btn s-btn-primary" id="uns-save">Save</button></div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== A VIBRATOR STYLE ON A STROKER ===== -->
+
+<!-- ===== steamyedit: experimental – the first time ===== -->
+<div class="modal" id="ed-intro">
+    <div class="settings askbox kindwarn s-window">
+        <div class="wel-body">
+            <span class="kw-icon">⚠</span>
+            <span class="s-title-sm">steamyedit is experimental</span>
+            <div class="kw-text">
+                <span>The edit tab is new and still being built. It can make mistakes – and a mistake in a script can be lost work.</span>
+                <span><b>Before you edit a funscript or a steamyscript, make a backup of it</b> – copy the .funscript files somewhere safe.</span>
+                <span>The edit tab also keeps a copy itself: before it saves over a funscript, the old one goes into <b>edit-backups</b> in steamytoy's data folder. steamyscripts are never saved over – an edited steamyscript is saved as a new funscript.</span>
+                <span>With a stroker: parts that are too fast are marked red – test new scripts with a low speed limit.</span>
+            </div>
+            <div class="ed-dirbox">
+                <span class="s-label">Where new scripts go</span>
+                <div class="seg ed-dir-seg" data-edir><button data-d="video">Next to the video</button><button data-d="pick">A folder of mine…</button></div>
+                <div class="path ed-dir-path"></div>
+            </div>
+            <label class="s-switch" id="ed-intro-ok"><i></i>I've made a backup / I understand</label>
+            <div class="row wel-foot"><button class="s-btn s-btn-ghost" id="ed-intro-back">Not now</button><span class="grow"></span><button class="s-btn s-btn-primary" id="ed-intro-go" disabled>Start editing</button></div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== steamyedit: leaving with changes ===== -->
+<div class="modal" id="ed-leave">
+    <div class="settings askbox s-window">
+        <div class="wel-body">
+            <span class="s-title-sm">Keep your edit?</span>
+            <div class="hint" id="ed-leave-t">You changed the script in edit and haven't saved it yet.</div>
+            <div class="row wel-foot"><button class="s-btn" id="ed-leave-drop">Don't keep</button><span class="grow"></span><button class="s-btn s-btn-ghost" id="ed-leave-cancel">Cancel</button><button class="s-btn s-btn-primary" id="ed-leave-save">Save</button></div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== a funscript plays as made: changing the feel makes a steamyscript ===== -->
+<div class="modal" id="fun-pure">
+    <div class="settings askbox s-window">
+        <div class="wel-body">
+            <span class="s-title-sm">Shape it with a steamyscript?</span>
+            <div class="hint" id="fun-pure-t"></div>
+            <div class="pure-opt rec"><b>Recommended: a steamyscript</b><span>steamytoy makes a steamyscript for this video too (from the music) and your change applies there. The funscript keeps playing as it was made – switch back to it any time (Video card).</span><button class="s-btn s-btn-primary" id="fun-pure-go">Make a steamyscript</button></div>
+            <div class="pure-opt"><b>Or: change how the funscript plays</b><span>Your feel settings apply to this funscript. The file itself isn't changed – Toy feel only changes how steamytoy plays it, and <i>Play it as made</i> brings the original back.</span><button class="s-btn" id="fun-pure-fun">Change how the funscript plays</button></div>
+            <div class="row wel-foot"><button class="s-btn s-btn-ghost" id="fun-pure-no">Cancel</button></div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== the first-time setup for a toy ===== -->
+<div class="modal" id="toysetup">
+    <div class="settings askbox tsbox s-window">
+        <div class="wel-body">
+            <div class="ts-steps" id="ts-steps"></div>
+            <div class="ts-body" id="ts-body"></div>
+            <div class="row wel-foot"><button class="s-btn s-btn-ghost" id="ts-skip">Skip – keep the defaults</button><span class="grow"></span><button class="s-btn" id="ts-back">Back</button><button class="s-btn s-btn-primary" id="ts-next">Start</button></div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== steamylib: the script check ===== -->
+<div class="modal" id="scheck">
+    <div class="settings askbox scheckbox s-window">
+        <div class="wel-body">
+            <div class="row"><span class="s-title-sm">Script check</span><span class="grow"></span><button class="s-btn s-btn-ghost" id="sc-close">Close</button></div>
+            <div class="hint" id="scheck-t">Looking through your funscripts…</div>
+            <div class="scheck-list" id="scheck-list"></div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== a hand-made steamyscript: rebuild it? ===== -->
+<div class="modal" id="del-ask">
+    <div class="settings askbox s-window">
+        <div class="wel-body">
+            <span class="s-title-sm" id="del-ask-h">Delete this steamyscript?</span>
+            <div class="hint" id="del-ask-t"></div>
+            <div class="hint" id="del-ask-k"></div>
+            <div class="row wel-foot"><button class="s-btn s-btn-ghost" id="del-no">Keep it</button><span class="grow"></span><button class="s-btn s-btn-danger hidden" id="del-both">Delete both</button><button class="s-btn s-btn-danger" id="del-yes">Delete</button></div>
+        </div>
+    </div>
+</div>
+<div class="modal" id="hand-ask">
+    <div class="settings askbox s-window">
+        <div class="wel-body">
+            <span class="s-title-sm">This steamyscript was made by hand</span>
+            <div class="hint" id="hand-ask-t">Changing a setting rebuilds it from the music – the hand-made moves are replaced.</div>
+            <div class="hint">steamytoy keeps a copy of the hand-made one, and <b>Undo</b> brings it back.</div>
+            <div class="row wel-foot"><button class="s-btn s-btn-ghost" id="hand-no">Keep the hand-made one</button><span class="grow"></span><button class="s-btn s-btn-primary" id="hand-yes">Rebuild it from the music</button></div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== WHAT'S NEW ===== -->
+<div class="modal" id="whatsnew">
+    <!-- 1.88.0, Road No165 (the user: "1, see it"): the Settings popup's frame; the list and the right side are drawn by settings/news.js -->
+    <div class="settings s-window setbox wnx">
+        <header><b class="sx-title">What's new</b>
+            <label class="sx-srch"><svg class="i"><use href="#i-search"/></svg><input id="wnx-q" type="text" placeholder="Find a change" aria-label="Find a change" autocomplete="off" spellcheck="false"></label>
+            <span class="wnx-v" id="wnx-v"></span><button class="s-btn s-btn-ghost s-btn-icon x" id="wnx-x" aria-label="Close What's new" data-tip="Close (Esc)"><svg class="i"><use href="#i-x"/></svg></button></header>
+        <nav class="snav" id="wnx-nav"></nav>
+        <div id="wnx-main" style="display: contents"></div>
+    </div>
+</div>
+
+<!-- ===== SYNC TEST ===== -->
+<div class="modal" id="calib">
+    <div class="settings calibwin s-window">
+        <header><span class="s-title-sm" id="cb-title">Sync & speed test</span><div class="seg cb-tabs" id="cb-tabs"><button data-t="timing" class="on">Timing</button><button data-t="speed">Speed</button></div><button class="s-btn s-btn-ghost s-btn-icon" id="cb-close" aria-label="Close the sync & speed test"><svg class="i"><use href="#i-x"/></svg></button></header>
+        <div class="cb-body" id="cb-timing">
+            <div class="cb-left">
+                <div class="beat" id="cb-beat"></div>
+                <div class="rail hidden" id="cb-rail"><span class="end top">top</span><i class="knob" id="cb-knob"></i><span class="end bottom">bottom</span></div>
+                <div class="cb-clip hidden" id="cb-clip"><canvas width="880" height="440"></canvas></div>
+                <div class="hint" id="cb-how"></div>
+                <div class="cb-heads">💦 <b>Heads-up:</b> the test keeps the toy going for a while – it can make you cum. Have a towel ready.</div>
+            </div>
+            <div class="cb-right stack">
+                <div class="field"><div class="top">Toy timing<span class="note">saved for this toy</span></div>
+                    <div class="cb-val" id="cb-val">0 ms</div>
+                    <div class="row cb-steps">
+                        <button class="s-btn" data-d="-50">−50</button><button class="s-btn" data-d="-10">−10</button>
+                        <button class="s-btn" data-d="10">+10</button><button class="s-btn" data-d="50">+50</button>
+                    </div>
+                    <input type="range" class="rng acc" id="cb-rng" min="-400" max="200" step="5">
+                    <div class="row note" style="justify-content:space-between"><span>toy earlier</span><span>toy later</span></div>
+                </div>
+                <div class="field"><div class="top">Plays<span class="note">beats a minute</span></div><div class="seg" id="cb-bpm"><button data-v="0">Clip</button><button data-v="60">60</button><button data-v="90">90</button><button data-v="120">120</button></div></div>
+                <label class="s-switch s-on" id="cb-sound"><i></i>Click sound on the beat</label>
+                <div class="field cb-echo hidden" id="cb-echo"><div class="top">Your toy answers<span class="note" id="ec-ms"></span></div><div class="ec-bars" id="ec-bars"></div><div class="hint" id="ec-say"></div></div>
+                <div class="grow"></div>
+                <button class="s-btn s-btn-primary startbtn" id="cb-start"><svg class="i"><use href="#i-play"/></svg>Start</button>
+            </div>
+        </div>
+        <div class="cb-body hidden" id="cb-speed">
+            <div class="cb-left">
+                <div class="beat quick rt-vib" id="rt-beat"></div>
+                <div class="rail rt-str" id="rt-rail"><span class="end top">top</span><i class="knob" id="rt-knob"></i><span class="end bottom">bottom</span></div>
+                <div class="rt-big" id="rt-big">–<small id="rt-big-s">click a speed</small></div>
+                <div class="rt-strip rt-vib" id="rt-strip"></div>
+                <div class="cb-heads rt-vib">💦 <b>Heads-up:</b> the test keeps the toy going for a while – it can make you cum. Have a towel ready.</div>
+            </div>
+            <div class="cb-right stack">
+                <div class="hint hidden" id="rt-bt"></div>
+                <div class="rt-warn rt-str hidden" id="rt-warn"><b>⚠ Empty toy</b> – the speed test is running</div>
+                <div class="field"><div class="top">Play<span class="note" id="rt-play-n">click one – the toy plays it</span></div><div class="seg" id="rt-play"></div></div>
+                <div class="hint rt-str">Watch the toy: does it still reach the <b>top and the bottom</b>? Save the fastest where it does.</div>
+                <button class="s-btn s-btn-primary" id="rt-save" disabled>Save as my top speed</button>
+                <div class="rt-saved">Top speed <b id="rt-top"></b><button class="rt-link" id="rt-clear">clear</button></div>
+                <div class="hint rt-vib">Faster parts of a script play <b>every second hit</b>, so they stay separate hits instead of a buzz.</div>
+                <div class="hint rt-str">Faster parts of a script then play <b>every second stroke, full length</b> – instead of short, shaky strokes.</div>
+                <div class="field rt-vib"><div class="top">Sending</div><div class="seg" id="rt-send"><button data-v="1">Fast</button><button data-v="0">Safe</button></div>
+                    <div class="hint">If the toy keeps buzzing after you stop a video, choose <b>Safe</b>. It keeps single hits apart up to 3 a second, Fast up to 6.</div></div>
+                <div class="grow"></div>
+                <button class="s-btn startbtn is-stop" id="rt-stop"><svg class="i"><use href="#i-stop"/></svg>Stop</button>
+            </div>
+            <!-- 1.3.12 – strokers: the speed test only with an empty toy (user: "we need to make sure that people dont put
+                 their dick in to test the speed") – asked every time the tab opens -->
+            <div class="rt-gate hidden" id="rt-gate"><div class="rt-gate-card">
+                <h3><span>⚠</span>Take the toy off first</h3>
+                <p>The speed test runs the toy <b>as fast as it goes</b> – faster than you would ever want it on you. Test it <b>empty</b>: standing on a table or held in your hand, so you can watch it.</p>
+                <div class="rt-pics"><div class="yes"><big>✋</big>empty, on the table or in your hand</div><div class="no"><big>⛔</big>not on you – not even “just to feel it”</div></div>
+                <label class="rt-check" id="rt-check"><i></i>The toy is empty and nobody is using it</label>
+                <button class="s-btn s-btn-primary" id="rt-go" disabled>Start the speed test</button>
+                <div class="hint">Want the timing with the toy on? That's the <b>Timing</b> tab – it stays inside your range and speed limit.</div>
+            </div></div>
+        </div>
+    </div>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+<div class="toast bat-say hidden" id="bat-say" role="alert"><i class="bat" id="bat-big"><i></i></i><div><b id="bat-t"></b><span id="bat-s"></span></div><button class="s-btn s-btn-ghost" id="bat-x">OK</button></div>
+<div class="toast waits hidden" id="waits" role="status"><svg class="i"><use href="#i-play"/></svg><span>Your toy is connected and waits. Press Play to start it.</span><button class="s-btn s-btn-primary" id="waits-go">Start my toy</button><button class="s-btn s-btn-ghost" id="waits-x">Not now</button></div>

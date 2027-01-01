@@ -12,13 +12,20 @@
 //! - Keepalive packet management
 //! - Hardware disconnect detection
 
-use std::{collections::VecDeque, sync::Arc, time::Duration};
+use std::{
+  collections::VecDeque,
+  sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+  },
+  time::Duration,
+};
 
-use buttplug_core::util::async_manager;
+use buttplug_core::{errors::ButtplugDeviceError, util::async_manager};
 use futures::future;
 use tokio::{
   select,
-  sync::{mpsc::Receiver, oneshot},
+  sync::{broadcast::error::RecvError, mpsc::Receiver, oneshot},
   time::Instant,
 };
 
@@ -29,10 +36,14 @@ use super::{
 
 /// Bounded wait for a write-acknowledged command to reach hardware.
 ///
-/// Stop commands (and therefore shutdown) resolve Ok after this elapses even if
-/// the device io task never reports the write, so a wedged or dead device cannot
+/// Stop commands (and therefore shutdown) end after this elapses even if the
+/// device io task never reports the write, so a wedged or dead device cannot
 /// hang shutdown.
-pub(crate) const WRITE_ACK_TIMEOUT: Duration = Duration::from_secs(1);
+/// SteamyToy: with an error then, never Ok, and 0.8 s instead of 1 s: SteamyToy itself waits 1 s.
+pub(crate) const WRITE_ACK_TIMEOUT: Duration = Duration::from_millis(800);
+
+/// SteamyToy: what an acknowledged message hears back: Ok only when every one of its writes worked
+pub(crate) type WriteResult = Result<(), ButtplugDeviceError>;
 
 /// A unit of work handed to the device io task.
 ///
@@ -45,7 +56,10 @@ pub struct DeviceTaskMessage {
   pub commands: Vec<HardwareCommand>,
   /// When set, the io task flushes immediately and signals once the write has
   /// reached hardware.
-  pub write_ack: Option<oneshot::Sender<()>>,
+  pub write_ack: Option<oneshot::Sender<WriteResult>>,
+  /// SteamyToy: a stop for a toy that moves to positions. Every write that still waits is thrown away first: a move has
+  /// nothing in common with the stop that would replace it, so it went out after the stop.
+  pub halt: bool,
 }
 
 impl DeviceTaskMessage {
@@ -54,20 +68,35 @@ impl DeviceTaskMessage {
     Self {
       commands,
       write_ack: None,
+      halt: false,
     }
   }
 
   /// Build a write-acknowledged message and return the receiver its caller
   /// awaits to know the write reached hardware.
-  pub fn acknowledged(commands: Vec<HardwareCommand>) -> (Self, oneshot::Receiver<()>) {
+  pub fn acknowledged(commands: Vec<HardwareCommand>) -> (Self, oneshot::Receiver<WriteResult>) {
     let (tx, rx) = oneshot::channel();
     (
       Self {
         commands,
         write_ack: Some(tx),
+        halt: false,
       },
       rx,
     )
+  }
+}
+
+/// SteamyToy 1.151.2: the least time between two writes while fast hits play on a quick link (ms), 0 = each device's own gap.
+/// Only shortens it, and only for toys with `collect`
+static QUICK_GAP_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub fn set_quick_gap(ms: u64) {
+  QUICK_GAP_MS.store(ms, std::sync::atomic::Ordering::Relaxed);
+}
+fn least_gap(own: Duration) -> Duration {
+  match QUICK_GAP_MS.load(std::sync::atomic::Ordering::Relaxed) {
+    0 => own,
+    ms => own.min(Duration::from_millis(ms)),
   }
 }
 
@@ -75,10 +104,16 @@ impl DeviceTaskMessage {
 pub struct DeviceTaskConfig {
   /// Duration to wait before flushing batched commands (None = no batching)
   pub message_gap: Option<Duration>,
+  /// SteamyToy: with this set, a command only waits this long for others that belong to it, and `message_gap` is the
+  /// least time between two flushes (start to start) instead of a wait in front of every one. None = as it always was
+  pub collect: Option<Duration>,
   /// Whether the hardware requires keepalive packets
   pub requires_keepalive: bool,
   /// The keepalive strategy from the protocol handler
   pub keepalive_strategy: ProtocolKeepaliveStrategy,
+  /// SteamyToy: set when a write failed. The device handle then forgets what it sent last, or the same command again
+  /// (a "level 0") would count as a repeat and never be written
+  pub write_lost: Arc<AtomicBool>,
 }
 
 /// Run the device communication task under its device owner's task group.
@@ -98,19 +133,29 @@ pub async fn run_owned_device_task(
 /// Drain every pending command to hardware, returning the last write command so
 /// the caller can record it for keepalive replay. Shared by the batch-deadline
 /// and urgent-flush paths so neither duplicates the flush logic.
+///
+/// SteamyToy: one that fails doesn't hold up the rest; the first error comes back too.
 async fn flush_pending(
   hardware: &Hardware,
   pending: &mut VecDeque<HardwareCommand>,
   track_keepalive: bool,
-) -> Option<HardwareWriteCmd> {
+  write_lost: &AtomicBool,
+) -> (Option<HardwareWriteCmd>, WriteResult) {
   let mut last_write: Option<HardwareWriteCmd> = None;
+  let mut result = Ok(());
   while let Some(cmd) = pending.pop_front() {
-    let _ = hardware.parse_message(&cmd).await;
+    if let Err(e) = hardware.parse_message(&cmd).await {
+      warn!("A command didn't reach {}: {:?}", hardware.name(), e);
+      write_lost.store(true, Ordering::Release);
+      if result.is_ok() {
+        result = Err(e);
+      }
+    }
     if track_keepalive && let HardwareCommand::Write(ref write_cmd) = cmd {
       last_write = Some(write_cmd.clone());
     }
   }
-  last_write
+  (last_write, result)
 }
 
 async fn run_device_task(
@@ -122,6 +167,7 @@ async fn run_device_task(
   let device_wait_duration = config.message_gap;
   let requires_keepalive = config.requires_keepalive;
   let strategy = config.keepalive_strategy;
+  let write_lost = config.write_lost;
 
   let strategy_duration =
     if let ProtocolKeepaliveStrategy::RepeatLastPacketStrategyWithTiming(duration) = strategy {
@@ -145,6 +191,9 @@ async fn run_device_task(
   // Batching state: pending commands and when to flush them
   let mut pending_commands: VecDeque<HardwareCommand> = VecDeque::new();
   let mut batch_deadline: Option<Instant> = None;
+  let mut last_flush: Option<Instant> = None;
+  // SteamyToy: the last keepalive didn't get through (said once, not every time)
+  let mut keepalive_failing = false;
 
   loop {
     // Calculate keepalive timeout
@@ -178,11 +227,15 @@ async fn run_device_task(
           // Best-effort flush so a stop sitting in the batch window still lands
           // when our command channel closes (e.g. during shutdown teardown).
           // We are about to break, so keepalive tracking is unnecessary here.
-          let _ = flush_pending(&hardware, &mut pending_commands, false).await;
+          let _ = flush_pending(&hardware, &mut pending_commands, false, &write_lost).await;
           break;
         };
         let commands = message.commands;
         let write_ack = message.write_ack;
+
+        if message.halt {
+          pending_commands.retain(|waiting| !matches!(waiting, HardwareCommand::Write(_)));
+        }
 
         if let Some(ack) = write_ack {
           // An acknowledged message is urgent (stop path): merge it into any
@@ -195,21 +248,28 @@ async fn run_device_task(
             pending_commands.retain(|existing| !command.overlaps(existing));
             pending_commands.push_back(command);
           }
-          if let Some(write) =
-            flush_pending(&hardware, &mut pending_commands, track_keepalive).await
-          {
+          last_flush = Some(Instant::now());
+          let (write, result) =
+            flush_pending(&hardware, &mut pending_commands, track_keepalive, &write_lost).await;
+          if let Some(write) = write {
             keepalive_packet = Some(write);
           }
           batch_deadline = None;
           // Acknowledgement is best-effort: a dropped receiver means the caller
           // no longer cares (e.g. they raced ahead to disconnect).
-          let _ = ack.send(());
+          let _ = ack.send(result);
         } else if let Some(device_wait_duration) = device_wait_duration {
           // Batching enabled
           if pending_commands.is_empty() {
             // First batch - add directly without deduplication (matches old behavior)
             pending_commands.extend(commands);
-            batch_deadline = Some(Instant::now() + device_wait_duration);
+            let now = Instant::now();
+            batch_deadline = Some(match config.collect {
+              Some(collect) => {
+                (now + collect).max(last_flush.map_or(now, |t| t + least_gap(device_wait_duration)))
+              }
+              None => now + device_wait_duration,
+            });
           } else {
             // Subsequent batches - deduplicate each command against existing
             for command in commands {
@@ -220,16 +280,11 @@ async fn run_device_task(
         } else {
           // No batching - send immediately
           trace!("No wait duration, sending commands immediately: {:?}", commands);
-          for cmd in commands {
-            let _ = hardware.parse_message(&cmd).await;
-            if track_keepalive
-              && let HardwareCommand::Write(ref write_cmd) = cmd
-            {
-              keepalive_packet = Some(write_cmd.clone());
-            }
-          }
-          if let Some(ack) = write_ack {
-            let _ = ack.send(());
+          let mut now = VecDeque::from(commands);
+          if let (Some(write), _) =
+            flush_pending(&hardware, &mut now, track_keepalive, &write_lost).await
+          {
+            keepalive_packet = Some(write);
           }
         }
       }
@@ -237,8 +292,9 @@ async fn run_device_task(
       // Priority 2: Batch deadline reached - flush pending commands
       _ = batch_fut => {
         trace!("Batch deadline reached, sending {} commands", pending_commands.len());
-        if let Some(write) =
-          flush_pending(&hardware, &mut pending_commands, track_keepalive).await
+        last_flush = Some(Instant::now());
+        if let (Some(write), _) =
+          flush_pending(&hardware, &mut pending_commands, track_keepalive, &write_lost).await
         {
           keepalive_packet = Some(write);
         }
@@ -271,17 +327,26 @@ async fn run_device_task(
             }
           }
         };
-        if let Err(e) = result {
-          warn!("Error writing keepalive packet: {:?}", e);
-          break;
+        // SteamyToy: tried again next time. Before, one lost keepalive ended this task while the toy stayed connected, and
+        // every level and every stop after it was thrown away. Only a disconnect ends it.
+        if let Err(e) = &result
+          && !keepalive_failing
+        {
+          warn!("Error writing keepalive packet, trying again: {:?}", e);
         }
+        keepalive_failing = result.is_err();
       }
 
       // Priority 4: Hardware events (disconnection)
       hw_event = hardware_events.recv() => {
-        if matches!(hw_event, Ok(HardwareEvent::Disconnected(_))) || hw_event.is_err() {
-          info!("Hardware disconnected, shutting down task");
-          return;
+        match hw_event {
+          Ok(HardwareEvent::Disconnected(_)) | Err(RecvError::Closed) => {
+            info!("Hardware disconnected, shutting down task");
+            return;
+          }
+          // SteamyToy: the toy said more than fits while a write was on its way. The oldest ones are gone, the toy isn't
+          Err(RecvError::Lagged(n)) => debug!("Missed {n} hardware events"),
+          Ok(_) => {}
         }
       }
     }
@@ -405,8 +470,10 @@ mod tests {
     let (sender, mut receiver) = tokio::sync::mpsc::channel(16);
     let config = DeviceTaskConfig {
       message_gap: Some(Duration::from_millis(75)),
+      collect: None,
       requires_keepalive: false,
       keepalive_strategy: ProtocolKeepaliveStrategy::HardwareRequiredRepeatLastPacketStrategy,
+      write_lost: Default::default(),
     };
     let task = tokio::spawn(async move {
       run_device_task(hardware, config, &mut receiver).await;

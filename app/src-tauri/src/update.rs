@@ -122,8 +122,8 @@ pub fn start(app: AppHandle, settings: Arc<SettingsStore>, current: String) {
         tokio::time::sleep(Duration::from_secs(15)).await;
         let mut first = true;
         loop {
-            let (on, last) = { let u = &settings.data.read().updates; (u.check, u.last_check) };
-            let gap = if first { AT_START_GAP } else { EVERY };
+            let (on, last, failed) = { let u = &settings.data.read().updates; (u.check, u.last_check, !u.error.is_empty()) };
+            let gap = if first || failed { AT_START_GAP } else { EVERY };   // no answer (no internet yet …): asked again in an hour
             if on && now_secs() - last >= gap {
                 check(&app, &settings, &current, false).await;
             }

@@ -1,0 +1,71 @@
+    <!-- ===== 02 STEAMYLIB ===== -->
+    <main class="view" id="v-lib">
+        <div class="subbar">
+            <div class="libtools">
+                <button class="s-btn s-btn-icon treebtn on" id="lib-treebtn" title="Folders" aria-label="Folders"><svg class="i"><use href="#i-folder"/></svg></button>
+                <!-- (1.121.0, feedback 005 point 09: "Resync and Check scripts should be real buttons ... left, after the folder icon") -->
+                <button class="s-btn" id="lib-resync"><svg class="i"><use href="#i-refresh"/></svg><span>Resync</span></button>
+                <button class="s-btn" id="lib-check"><svg class="i"><use href="#i-file"/></svg><span>Check scripts</span></button>
+                <div class="search libsearch"><svg class="i"><use href="#i-search"/></svg><input class="s-input" id="lib-q" placeholder="Search name, tag or folder" autocomplete="off" spellcheck="false"><kbd class="q-k" id="lib-q-k">Ctrl F</kbd><button class="q-x hidden" id="lib-q-x" aria-label="Clear the search"><svg class="i"><use href="#i-x"/></svg></button><div class="pop libsugg hidden" id="lib-sugg"></div></div>
+                <button class="s-btn" id="lib-more"><svg class="i"><use href="#i-filter"/></svg><span>Filters</span><b class="badge hidden" id="lib-more-n"></b></button>
+                <div class="popwrap"><button class="s-btn sortbtn" id="lib-sortbtn" aria-haspopup="true"><span class="sb-l">Sort</span><b id="lib-sort-t">Recently added · newest first</b><span class="sb-c">▾</span></button>
+                    <div class="pop sortmenu hidden" id="lib-sortmenu"></div></div>
+                <select class="s-select hidden" id="lib-sort"><option value="added">Recently added</option><option value="name">Name</option><option value="duration">Length</option><option value="plays">Most played</option><option value="last">Last played</option><option value="intensity">Intensity</option><option value="stars">How much you like it</option></select>
+                <select class="s-select hidden" id="lib-src"><option value="">All folders</option></select>
+                <div class="grow"></div>
+                <input type="range" class="rng libsize" id="lib-size" min="140" max="320" step="10" title="Size of the pictures" aria-label="Tile size">
+                <div class="seg viewseg" id="lib-view"><button data-v="grid" class="on" title="Tiles" aria-label="Tiles"><svg class="i"><use href="#i-grid"/></svg></button><button data-v="list" title="List" aria-label="List"><svg class="i"><use href="#i-list"/></svg></button></div>
+                <button class="s-btn surprise" id="lib-random" title="Surprise me: a random video from what the library shows"><svg class="i"><use href="#i-shuffle"/></svg><span>Surprise me</span></button>
+                <!-- 1.184.1 (the user: "Yes, fold it") what has no room at the end of the bar waits in here (ltFit in lib-list.js) -->
+                <div class="popwrap hidden" id="lib-dots"><button class="s-btn s-btn-icon" id="lib-dotb" aria-haspopup="true" aria-label="More"><svg class="i"><use href="#i-more"/></svg></button>
+                    <div class="pop dotmenu hidden" id="lib-dotmenu"><div data-in="look"></div><div data-in="random"></div><div data-in="check"></div><div data-in="resync"></div></div></div>
+                <button class="s-btn s-btn-primary" id="lib-batch" title="Make steamyscripts"><svg class="i"><use href="#i-wave"/></svg><span>Make steamyscripts</span><b class="badge hidden" id="lib-batch-n"></b></button>
+            </div>
+        </div>
+        <div class="libtop"><div class="libkinds" id="lib-kinds"></div>
+        <div class="libsavedrow"><div class="libkinds libsaved hidden" id="lib-saved"></div><span class="synced" id="lib-synced"></span></div></div>
+        <div class="libbody">
+        <aside class="libside" id="lib-side">
+            <div class="nf-tabs" id="lib-sidetabs" role="tablist"><button data-t="folders" role="tab">Folders</button><button data-t="filters" role="tab">Filters<b class="hidden"></b></button></div>
+            <div class="libtree" id="lib-tree" tabindex="0" role="tree" aria-label="Folders"></div>
+            <div class="libfil" id="lib-filters" aria-label="Filters"></div>
+        </aside>
+        <div class="lib-grip" id="lib-grip"></div>
+        <div id="f-lib">
+                <div class="libsync hidden" id="lib-sync"><div class="s-progress s-progress-indeterminate"><b></b></div><span><b>Syncing your library…</b> <span id="lib-sync-t">starting</span></span></div>
+                <div class="look4 strip offline hidden" id="lib-off"></div>
+                <div id="grid"></div>
+                <div class="empty hidden" id="lib-empty"></div>
+                <div class="libfoot" id="lib-foot"></div>
+            </div>
+        <div class="lib-bars">
+            <div class="lib-bar lib-upd hidden" id="lib-upd"><span id="lu-t"></span><span class="grow"></span><button class="s-btn s-btn-primary" id="lu-all">Update all</button><button class="s-btn" id="lu-pick">Let me pick</button><button class="s-btn s-btn-ghost" id="lu-no">Later</button></div>
+            <div class="lib-bar hidden" id="lib-files"><span class="lf-w">Moving</span><span id="lf-t"></span><span class="grow"></span><button class="s-btn" id="lf-stop">Stop</button><i id="lf-b"></i></div>
+            <div class="lib-bar hidden" id="lib-selbar"><span id="ls-t"></span><span class="grow"></span>
+                <button class="s-btn" id="ls-play"><svg class="i"><use href="#i-play"/></svg>Play</button>
+                <button class="s-btn" id="ls-move"><svg class="i"><use href="#i-folder"/></svg>Move to…</button>
+                <button class="s-btn hidden" id="ls-upd"><svg class="i"><use href="#i-refresh"/></svg><span>Update</span></button>
+                <button class="s-btn" id="ls-lq"><svg class="i"><use href="#i-wave"/></svg>Make steamyscripts</button>
+                <button class="s-btn" id="ls-more"><svg class="i"><use href="#i-more"/></svg>More</button>
+                <button class="s-btn s-btn-ghost s-btn-icon" id="ls-x" title="Select nothing (Esc)" aria-label="Select nothing"><svg class="i"><use href="#i-x"/></svg></button></div>
+        </div>
+        <aside class="k4-col lq" id="lq">
+            <div class="k4-h">Make steamyscripts <span class="k4-n" id="lq-n"></span><span class="grow"></span><button class="s-btn s-btn-ghost" id="lq-x" title="Hide the queue: if it runs, it goes on">✕</button></div>
+            <div class="lq-zones" id="lq-zones"></div><div class="pl-dz" id="pl-dz"></div>
+            <div class="lq-set">
+                <div class="lq-mk" id="lq-mk"></div>
+                <div class="hint" id="lq-hint"></div>
+            </div>
+            <div class="k4-list" id="lq-list"></div>
+            <div class="k4-drop lq-drop" id="lq-drop"><span>Drag videos here – from the library or from Explorer</span><button class="s-btn s-btn-ghost" id="lq-view"></button></div>
+            <div class="k4-foot hidden" id="lq-watch-r"><button class="s-btn grow" id="lq-watch"></button><div id="lq-ord"></div></div>
+            <div class="k4-foot"><span class="k4-tot" id="lq-tot"></span><span class="grow"></span><button class="s-btn s-btn-ghost" id="lq-clear">Clear finished</button></div>
+            <div class="k4-foot"><label class="s-switch" id="lq-shut"><i></i><span data-help="When the whole queue is done, Windows shuts down after 60 seconds. You can still cancel it.">Shut down when done</span></label><span class="grow"></span><span class="lq-awake"><span data-help="Windows doesn't go to sleep while the queue runs. The screen may still turn off.">☾ PC stays awake</span></span></div>
+            <div class="k4-foot"><button class="s-btn" id="lq-stop">Stop the queue</button><span class="grow"></span><button class="s-btn s-btn-primary" id="lq-go">▶ Start the queue</button></div>
+        </aside>
+        </div>
+    </main>
+    <div class="lq-ghost hidden" id="lq-ghost"></div>
+    <div class="lib-band hidden" id="lib-band"></div>
+
+    <div class="pop tilemenu hidden" id="tilemenu"></div>

@@ -5,12 +5,20 @@
 use std::path::Path;
 
 /// The parts whose lines never are about a video or a folder
-const PARTS: [&str; 9] = ["[hands]", "[toy]", "[watch]", "[models]", "[update]", "[cotracker]", "[changes]", "[boxes]", "[pro]"];
+const PARTS: [&str; 6] = ["[settings]", "[toy]", "[models]", "[update]", "[changes]", "[boxes]"];
 /// A line with a file's name in it doesn't go in at all
-const FILES: [&str; 16] = [".mp4", ".mkv", ".webm", ".mov", ".avi", ".wmv", ".m4v", ".gif", ".mp3", ".wav", ".funscript", ".steamystyle", ".jpg", ".png", ".webp", ".library"];
+const FILES: [&str; 17] = [".mp4", ".mkv", ".webm", ".mov", ".avi", ".wmv", ".m4v", ".gif", ".mp3", ".wav", ".funscript", ".steamyscript", ".steamystyle", ".jpg", ".png", ".webp", ".library"];
 const LINES: usize = 60;
 
 /// Paths, MAC addresses, email addresses and the names of the PC and its user → "…"
+/// (bug hunt D17, the user's yes 2026-12-22) how a file is named in the log: its kind and how long its name is, never the name or
+/// the folder ("a .funscript file, name of 31 letters"). The log file itself then holds no paths or clip names from these lines
+pub fn shy(p: impl AsRef<Path>) -> String {
+    let p = p.as_ref();
+    let ext = p.extension().map(|e| format!(".{} ", e.to_string_lossy().to_lowercase())).unwrap_or_default();
+    format!("a {ext}file, name of {} letters", p.file_stem().map_or(0, |s| s.to_string_lossy().chars().count()))
+}
+
 pub fn clean(line: &str, names: &[String]) -> String {
     let c: Vec<char> = line.chars().collect();
     let mut out = String::new();
@@ -169,19 +177,31 @@ mod tests {
 [2026-12-03][00:00:03][steamytoy_lib][INFO] [play] video: secret clip
 [2026-12-03][00:00:03][steamytoy_lib::library][INFO] [library] 3 videos in holiday
 [2026-12-03][00:00:04][steamytoy_lib::toy][INFO] bluetooth scan started
-[2026-12-03][00:00:05][steamytoy_lib::watch][WARN] [watch] NudeNet off: no file C:\Users\Miriam\x y
-[2026-12-03][00:00:05][steamytoy_lib::watch][WARN] [watch] ffmpeg couldn't read secret.MP4
+[2026-12-03][00:00:05][steamytoy_lib::models][WARN] [models] NudeNet off: no file C:\Users\Miriam\x y
+[2026-12-03][00:00:05][steamytoy_lib::models][WARN] [models] ffmpeg couldn't read secret.MP4
 [2026-12-03][00:00:06][steamytoy_lib::toy][WARN] [toy] Lost
 [2026-12-03][00:00:07][steamytoy_lib::toy][WARN] [toy] Lost
 [2026-12-03][00:00:08][steamytoy_lib::toy][WARN] [toy] Lost
 a second line of something: secret clip
 [2026-12-03][00:00:09][btleplug::winrtble][ERROR] no adapter";
         assert_eq!(lines(log, &n()), vec!["00:00:01 [toy] Scanning Bluetooth… switch your toy on", "00:00:04 bluetooth scan started",
-            "00:00:05 WARN [watch] NudeNet off: no file (a path)", "00:00:06 WARN [toy] Lost (×3)", "00:00:09 ERROR no adapter"]);
+            "00:00:05 WARN [models] NudeNet off: no file (a path)", "00:00:06 WARN [toy] Lost (×3)", "00:00:09 ERROR no adapter"]);
     }
 
     /// dev check: what it says about this PC – cargo test --lib report_here -- --ignored --nocapture
     #[test]
     #[ignore]
     fn report_here() { println!("{}\n{:?}", windows_line(), bluetooth()); }
+}
+
+#[cfg(test)]
+mod shy_tests {
+    /// bug hunt D17: a file in the log is its kind and the length of its name, never the name or the folder
+    #[test]
+    fn a_file_in_the_log_has_no_name() {
+        let s = super::shy(r"D:\Clips\Private\My Secret Clip steamybeatscript vibe.funscript");
+        assert_eq!(s, "a .funscript file, name of 36 letters");
+        assert!(!s.contains("Secret") && !s.contains("Clips") && !s.contains('\\'));
+        assert_eq!(super::shy("noext"), "a file, name of 5 letters");
+    }
 }

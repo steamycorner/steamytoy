@@ -1,0 +1,79 @@
+/* 1.166.0: the new edit (ednew.js, edcards.js). Everything sits under #v-edit.en; without that class edit looks as it always did. */
+#en-bar, #en-cv, #en-grip, #en-side, #en-more, #en-src, #en-same, #en-float { display: none; }
+#v-edit { position: relative; }
+#v-edit.en { grid-template-rows: minmax(0, 1fr) auto; }
+#v-edit.en .ed-warn, #v-edit.en #ed-tbar, #v-edit.en .ed-selbar, #v-edit.en .ed-panel > :not(#en-src):not(#en-side):not(#en-more):not(.ed-foot) { display: none !important; }
+#v-edit.en .ed-tl { min-height: 0; }
+#v-edit.en .ed-panel { overflow-y: auto; }
+/* the timeline: the old edit's own lines and dots, a clear layer over it that takes the mouse */
+#v-edit.en #ed-canvas { height: var(--en-h, 290px); }
+#v-edit.en #en-cv { display: block; position: relative; width: 100%; height: var(--en-h, 290px); margin-top: calc(-1 * var(--en-h, 290px)); touch-action: none; }
+#v-edit.en #ed-mini { height: 40px; }
+#v-edit.en #en-grip { display: block; height: 8px; margin-top: -4px; cursor: ns-resize; position: relative; z-index: 3; touch-action: none; } #en-grip::after { content: ''; position: absolute; left: calc(50% - 22px); top: 3px; width: 44px; height: 2px; background: var(--s-line-strong); } #en-grip:hover::after { background: var(--acc); }
+/* the bar */
+#v-edit.en #en-bar { display: flex; padding-right: 12px; min-height: 45px; box-sizing: border-box; }
+#en-bar .s-btn, #en-side .s-btn, #en-same .s-btn { white-space: nowrap; }
+.en-ways { display: grid; grid-template-columns: repeat(3, 76px); flex: none; } .en-ways button { white-space: nowrap; }
+.en-hint { font-size: 12px; color: var(--s-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; text-align: right; }
+#ed-warn { position: relative; padding-right: 110px; } #ed-look { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); height: 22px; padding: 0 12px; font-size: 12px; }
+/* the sidebar */
+#v-edit.en #en-side { display: contents; }
+/* (1.167.0) the old edit's own cards, borrowed. Order: which script, a part to fill, the one dot, what the way needs, the borrowed ones, Check, What you did */
+#v-edit.en #en-more { display: contents; } #v-edit.en #en-src { order: -3; } #en-more > :is(#en-beats, #ed-part) { order: -2; } #en-more > * { order: 2; flex: none; } #en-side > :is([data-card="check"], [data-card="hist"]) { order: 3; }
+#en-more .ed-ch { box-sizing: border-box; cursor: pointer; } #en-more .ed-ch:hover { background: rgba(255,255,255,.07); } #en-more > #en-exact { order: -1; } #en-exact .ed-ch { cursor: default; } #en-exact[hidden] { display: none; }
+#en-more .ed-ch em { padding-left: 10px; font-size: 12px; text-align: right; } #en-more .shut .ed-cb { display: none; } #en-more .shut .ed-ch { border-bottom: 0; } #en-more .ed-ch:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+#en-more[data-way="paint"] > :is([data-more="place"], [data-more="ss"]), #en-more[data-way="tap"] > [data-more="ss"], #en-more.deep .ed-hitrow { display: none; }
+#en-beats:not(:has(> button:not(.hidden))) { display: none; } #en-beats button { width: 100%; }
+#en-exact .ed-pt { margin: 0; flex-wrap: wrap; } .en-vr { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--s-fg-2); } #en-speed { display: inline-flex; align-items: center; gap: 6px; } #en-view { display: grid; gap: 8px; } #en-view .ed-grida { justify-content: space-between; font-size: 12px; }
+#en-side .ed-card { flex: none; }
+#en-side .ed-ch { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; padding: 8px 10px; background: rgba(255,255,255,.035); border-bottom: 1px solid var(--s-line); font: 700 12.5px var(--s-font); color: #fff; cursor: pointer; }
+#en-side .ed-ch em { margin-left: auto; padding-left: 10px; font: 500 12px var(--s-font); color: var(--s-dim); text-align: right; } #en-side .ed-ch:hover { background: rgba(255,255,255,.07); }
+#en-side .ed-card.shut .ed-cb { display: none; } #en-side .ed-card.shut .ed-ch { border-bottom: 0; }
+#en-side p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--s-fg-2); }
+#en-side :is(.ed-ch, .en-t, .en-chip, .en-see, .en-hist button, .en-pad, .en-px):focus-visible, .en-card:focus-visible, .en-newb:focus-visible, #en-src:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.en-row { display: grid; grid-template-columns: 74px minmax(0, 1fr) 62px; align-items: center; gap: 8px; font-size: 12px; color: var(--s-fg-2); min-height: 28px; }
+.en-row.en-when { grid-template-columns: 40px minmax(0, 1fr) 54px; } .en-row b { color: #fff; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.en-nud { display: flex; gap: 4px; } .en-nud .s-btn { flex: 1; height: 26px; padding: 0; font-size: 11.5px; }
+.en-shapes, .en-pats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; } .en-pats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.en-t { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 3px; justify-items: center; width: 100%; padding: 6px 3px 5px; border: 1px solid var(--s-line-strong); font: 600 11.5px var(--s-font); color: var(--s-fg-2); min-width: 0; }
+.en-t svg { width: 100%; height: 24px; display: block; } .en-t svg path.f { fill: color-mix(in srgb, var(--acc) 30%, transparent); stroke: none; } .en-t svg path:not(.f) { fill: none; stroke: var(--acc); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+.en-t:hover { color: #fff; border-color: #8f8a99; } .en-t.on { color: #fff; border-color: var(--acc); background: color-mix(in srgb, var(--acc) 16%, transparent); }
+.en-t > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.en-pw { position: relative; min-width: 0; } .en-px { all: unset; position: absolute; right: 1px; top: 1px; width: 18px; height: 18px; text-align: center; font: 600 13px/18px var(--s-font); color: var(--s-fg-2); background: #0b0a0d; cursor: pointer; opacity: 0; } .en-pw:hover .en-px, .en-px:focus-visible { opacity: 1; } .en-px:hover { color: #fff; }
+.en-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.en-chip { all: unset; box-sizing: border-box; cursor: pointer; height: 26px; display: inline-flex; align-items: center; padding: 0 9px; border: 1px solid var(--s-line-strong); font: 600 11.5px var(--s-font); color: var(--s-fg-2); } .en-chip:hover { color: #fff; border-color: #8f8a99; }
+.en-ck { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; align-items: center; } .en-ck .s-btn { height: 26px; padding: 0 9px; }
+.en-see { all: unset; cursor: pointer; font-size: 12px; color: var(--s-fg-2); } .en-see:hover { color: #fff; } .en-see b { color: var(--s-amber); font-variant-numeric: tabular-nums; }
+.en-hist { display: grid; max-height: 150px; overflow: auto; }
+.en-hist button { all: unset; cursor: pointer; padding: 5px 8px; font: 500 12px var(--s-font); color: var(--s-fg-2); border-left: 2px solid transparent; } .en-hist button:hover { color: #fff; background: rgba(255,255,255,.05); }
+.en-hist button.on { color: #fff; border-left-color: var(--acc); background: color-mix(in srgb, var(--acc) 12%, transparent); } .en-hist button.later { color: var(--s-dim); }
+.en-ba { display: grid; grid-template-columns: 1fr 1fr; flex: none; } .en-three { display: grid; grid-template-columns: repeat(3, 1fr); }
+.en-pads { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.en-pad { all: unset; box-sizing: border-box; cursor: pointer; height: 92px; display: grid; place-content: center; justify-items: center; gap: 4px; border: 1px solid var(--s-line-strong); font: 700 15px var(--s-font); color: #fff; touch-action: none; } .en-pad small { font: 500 11.5px var(--s-font); color: var(--s-dim); } .en-pad:hover { border-color: var(--acc); }
+.en-pad[data-pad="1"] { box-shadow: inset 0 -3px 0 var(--acc); } .en-pad[data-pad="0"] { box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--acc) 45%, transparent); } .en-pad.down { background: color-mix(in srgb, var(--acc) 55%, #000); } .en-pad.down small { color: #fff; }
+.en-fast { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; font-size: 12px; color: var(--s-fg-2); } .en-fast i { height: 4px; background: linear-gradient(90deg, var(--acc) var(--f), var(--s-line-strong) var(--f)); } .en-fast.bad { color: #ff5c7a; } .en-fast.bad i { background: #ff5c7a; }
+/* which script this is */
+#v-edit.en #en-src { all: unset; box-sizing: border-box; flex: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--s-line-strong); border-top: 3px solid var(--k); background: var(--s-surface); color: var(--k); min-width: 0; }
+#en-src > span:nth-of-type(2) { display: grid; min-width: 0; flex: 1; } #en-src b { font: 800 16px/1.2 var(--s-font); } #en-src small { font: 500 12px var(--s-font); color: var(--s-fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #en-src.dirty small { color: #fff; }
+.en-toy { display: inline-flex; align-items: center; gap: 5px; font: 600 12px var(--s-font); color: #fff; white-space: nowrap; } .en-toy .i { width: 13px; height: 13px; } #en-src u { font: 600 12px var(--s-font); color: var(--s-fg-2); } #en-src:hover u { color: #fff; }
+/* over the timeline: what's picked, and the two questions. Nothing under the mouse moves */
+#v-edit.en :is(#en-float, #en-same):not([hidden]), #v-edit.en #ed-cleanbar:not(.hidden) { display: flex; }
+#en-float { position: absolute; left: 0; top: 0; z-index: 5; align-items: center; gap: 1px; padding: 3px; background: #121016; border: 1px solid var(--s-cyan); box-shadow: 0 8px 26px #000c; }
+#en-float button { all: unset; box-sizing: border-box; cursor: pointer; height: 28px; padding: 0 9px; font: 600 12px var(--s-font); color: var(--s-fg-2); white-space: nowrap; } #en-float button:hover { color: #fff; background: rgba(255,255,255,.08); } #en-float button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; } #en-float i { width: 1px; height: 16px; background: var(--s-line-strong); }
+#en-same, #v-edit.en #ed-cleanbar { position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); z-index: 6; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; padding: 7px 8px 7px 14px; font-size: 12.5px; color: var(--s-fg-2); background: #121016; border: 1px solid var(--acc); box-shadow: 0 8px 26px #000c; white-space: nowrap; } #en-same b { color: #fff; }
+/* the cards */
+#en-cards { position: absolute; inset: 0; z-index: 30; overflow: auto; background: var(--s-bg); display: grid; } #en-cards[hidden] { display: none; }
+.en-in { width: min(980px, 100%); margin: auto; padding: 26px 28px 34px; box-sizing: border-box; } .en-in > p { margin: -8px 0 20px; color: var(--s-fg-2); font-size: 13.5px; }
+.en-in header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; } .en-in h2 { margin: 0; font: 800 26px/1.15 var(--s-font); color: #fff; letter-spacing: -.3px; }
+.en-two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; } .en-two section { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.en-two h3 { margin: 0 0 2px; display: flex; align-items: center; gap: 8px; font: 700 15px var(--s-font); color: #fff; } .en-two h3 small { margin-left: auto; font: 500 12px var(--s-font); color: var(--s-muted); } .en-two h3 .i { width: 16px; height: 16px; }
+.en-card { all: unset; box-sizing: border-box; position: relative; cursor: pointer; display: grid; gap: 8px; padding: 14px 14px 11px; min-width: 0; border: 1px solid var(--s-line-strong); background: var(--s-surface); }
+.en-card > i { position: absolute; left: -1px; right: -1px; top: -1px; height: 3px; background: var(--k); } .en-card:not(:disabled):hover { border-color: var(--k); box-shadow: 0 0 20px color-mix(in srgb, var(--k) 26%, transparent); } .en-card:disabled, .en-newb:disabled { opacity: .4; cursor: default; }
+.en-h { display: flex; align-items: center; gap: 8px; color: var(--k); } .en-h > b { font: 800 19px/1 var(--s-font); } .en-h em { margin-left: auto; font: 600 11px var(--s-font); color: #fff; border: 1px solid var(--s-line-strong); padding: 2px 7px; }
+.en-card canvas { display: block; width: 100%; height: 44px; } .en-f { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--s-fg-2); }
+.en-newb { all: unset; box-sizing: border-box; cursor: pointer; padding: 12px 14px; border: 1px dashed var(--s-line-strong); color: var(--s-fg-2); font: 600 13px var(--s-font); } .en-newb:not(:disabled):hover { color: #fff; border-color: #8f8a99; }
+.en-newrow { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border: 1px dashed var(--s-line-strong); }
+@media (max-width: 1500px) { .en-hint { visibility: hidden; } }
+@media (max-width: 1250px) { .en-wide { display: none !important; } .en-ways { grid-template-columns: repeat(3, 60px); } .en-two { gap: 16px; } }
+#v-edit.en #gpick { display: none; }   /* (1.167.0: gen's cards stay in gen, they lay over edit's video) */
+#en-more #ed-ss-smooth { display: none; }   /* (it is a chip in More tools: Smooth curves) */

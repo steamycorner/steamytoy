@@ -1,0 +1,26 @@
+/* the screens without a video (1.200.0, TODO 305), Fable's A · Silk: dots drifting far back, what helps next in the middle */
+.view .es { position: absolute; inset: 0; margin: 0; padding: 0; max-width: none; width: auto; overflow: hidden; gap: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; place-content: stretch; text-align: center; container-type: size; background: #08070a; color: var(--s-fg-2); font-size: 13px; line-height: 1.45; }
+.es > canvas.silk { opacity: .42; transition: opacity .3s; }
+.es::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse 50% 58% at 50% 50%, #08070a 0 34%, rgba(8, 7, 10, .55) 62%, transparent 100%); }   /* nothing drifts under the words */
+.es > .drop { position: relative; z-index: 2; border: 0; padding: 24px; max-width: 640px; }   /* a clip that can't be played says why */
+.es-in { position: relative; z-index: 2; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(560px, 100cqw - 48px); }
+.es-h { margin: 0; font-family: "Bahnschrift", "Arial Narrow", sans-serif !important; /* named: the tabs switch --f-shout off */ font-stretch: condensed; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: clamp(26px, 9cqh, 40px); line-height: 1; color: #f6f6fa; } .es-h em { font-style: normal; color: var(--s-magenta); }
+.es-say { margin: 0; max-width: 420px; color: #c2c2ce; }
+.es-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.es-hint { display: flex; align-items: center; gap: 7px; color: var(--s-muted); font-size: 12px; } .es-hint .i { width: 14px; height: 14px; }
+.es-card { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: min(440px, 100%); padding: 8px 12px 8px 8px; text-align: left; cursor: pointer; color: var(--s-fg-2); border: 1px solid var(--s-line-strong); background: rgba(13, 11, 16, .86); }
+.es-card:hover { border-color: var(--s-magenta); color: #fff; } .es-card:focus-visible { outline: 1px solid #fff; outline-offset: -1px; }
+.es-th > canvas.silk { z-index: 1; } .es-bar { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .18); } .es-bar b { display: block; height: 100%; background: var(--s-magenta); }
+.es-tx { min-width: 0; display: grid; gap: 2px; } .es-sub { font-size: 12px; }
+.es-n { color: #fff; font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.es-kind { display: inline-block; margin-right: 6px; padding: 0 5px; border: 1px solid var(--k); color: var(--k); font-weight: 700; font-size: 11px; }
+.es-go { border: 1px solid var(--s-line-strong); background: #151217; color: #fff; padding: 6px 11px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+/* the big pause sign has the same spot as the words */
+#stage:has(> #stage-msg:not(.hidden)) > .bigpause { display: none; }
+/* a file held over it */
+.es-drop { display: none; position: relative; z-index: 3; flex-direction: column; align-items: center; gap: 12px; }
+.dropping .es { outline: 2px solid var(--s-magenta); outline-offset: -2px; } .dropping .es > canvas.silk { opacity: 1; } .dropping .es:has(> .es-drop) > .es-in { display: none; } .dropping .es > .es-drop { display: flex; }
+/* small stages: the line of words goes first, then the hint */
+@container (max-height: 330px) { .es-say { display: none; } .es-in { gap: 10px; } }
+@container (max-height: 260px) { .es-hint { display: none; } .es-card { padding: 5px 10px 5px 5px; grid-template-columns: 84px minmax(0, 1fr) auto; } }
+@media (prefers-reduced-motion: reduce) { .es > canvas.silk { transition: none; } }

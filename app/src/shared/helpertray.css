@@ -1,0 +1,81 @@
+/* the window Helper (1.164.0 a tray, 1.196.0 a window on the sidebar; helpertray.js): where things sit. Colours, fonts, switches and sliders are steamytoy's own (app.css, steamy.css) */
+#hlp { position: fixed; right: auto; bottom: auto; z-index: 58; display: flex; flex-direction: column; gap: 0; padding: 0; max-height: none; overflow: hidden; background: var(--s-bg, #0b0a10); border: 1px solid var(--s-line-strong); border-width: 1px 0 0 1px; box-shadow: none; box-sizing: border-box; font: 12px var(--s-font); color: var(--s-fg-2); transition: opacity .12s; }
+#hlp.hidden { display: none; } 
+#hlp .h2-x { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; background: none; color: var(--s-muted); cursor: pointer; text-decoration: none; } #hlp .h2-x:hover { color: #fff; } #hlp .h2-x .i { width: 14px; height: 14px; }
+.h2-now { display: inline-flex; align-items: center; gap: 8px; font: 600 12px var(--s-font); color: var(--s-fg-2); min-width: 0; white-space: nowrap; } .h2-now b { color: #fff; overflow: hidden; text-overflow: ellipsis; }
+.h2-now em { font-style: normal; font-size: 11px; color: var(--s-amber, #ffb547); } #hlp .h2-now button { padding: 0; border: 0; background: none; color: var(--s-fg-2); font: 600 11px var(--s-font); text-decoration: underline; cursor: pointer; } #hlp .h2-now button:hover { color: #fff; }
+#hlp .hp-x { grid-template-columns: 76px minmax(0, 1fr) 44px; min-height: 22px; } #hlp .hp-x.hp-sw1 { grid-template-columns: 30px 1fr; } #hlp .hp-x small { color: var(--s-dim); font-size: 11px; margin-left: 6px; }
+#hlp input[type=range] { width: 100%; min-width: 0; height: 22px; } #hlp .rng::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: -5px; }   /* (1.186.0, TODO 250: steamytoy's own slider, easier to grab) */
+.h2-cols { grid-column: 2 / -1; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.h2-col { width: 16px; height: 16px; padding: 0; border: 1px solid var(--s-line-strong); background: linear-gradient(90deg, var(--a) 50%, var(--b) 50%); cursor: pointer; flex: none; }
+.h2-col.pic { background: conic-gradient(from 45deg, #ff5ca0, #ffaa50, #3cc8e6, #9a5aff, #ff5ca0); } .h2-col.on { outline: 2px solid #fff; outline-offset: 1px; }
+.h2-coln { font-style: normal; font-size: 11px; color: var(--s-muted); margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.h2-look { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 0 0 4px; border: 1px solid var(--s-line-strong); background: #08060c; color: var(--s-fg-2); cursor: pointer; text-align: left; font: inherit; }
+.h2-look canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; } .h2-look b { padding: 0 7px; color: #fff; font: 700 12px var(--s-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.h2-look:hover { border-color: var(--s-fg-2); } .h2-look.on { border-color: var(--acc, var(--s-magenta)); box-shadow: 0 0 0 1px var(--acc, var(--s-magenta)); }
+.h2-fine { display: grid; gap: 7px; } .h2-fine p, .h2-hint { margin: 0; color: var(--s-fg-2); line-height: 1.45; font-size: 12px; } .h2-hint { color: var(--s-muted); }
+.h2-fine dl { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 2px 8px; margin: 0; font-size: 11px; line-height: 1.4; } .h2-fine dt { color: var(--s-dim); } .h2-fine dd { margin: 0; color: var(--s-muted); }
+#hlp.h2-off .h2a-row { opacity: .45; }
+#hlp .sw { display: block; width: 26px; height: 14px; border-radius: 7px; background: var(--s-line-strong); position: relative; cursor: pointer; flex: none; }
+#hlp .sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: #fff; transition: left .12s; } #hlp .sw.on { background: var(--s-magenta); } #hlp .sw.on::after { left: 14px; }
+
+.h2a-fine { display: grid; gap: 6px; align-content: start; padding-left: 10px; border-left: 1px solid var(--s-line); } .h2a-fine > b { color: #fff; font: 700 12.5px var(--s-font); }
+
+/* the app's own: a kept look goes with its ×, an effect that waits for song parts, the edges of one effect's settings */
+.h2-look { position: relative; } .h2-look:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.h2a-fine dl { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 2px 8px; margin: 0; font-size: 11px; line-height: 1.4; } .h2a-fine dt { color: var(--s-dim); } .h2a-fine dd { margin: 0; color: var(--s-muted); }
+.h2-lnk { justify-self: start; padding: 0; border: 0; background: none; color: var(--s-fg-2); font: 600 11.5px var(--s-font); text-decoration: underline; cursor: pointer; } .h2-lnk:hover { color: #fff; }
+
+/* 1.165.0 (TODO 198): two pages, Looks and Effects, one height; what isn't saved stands beside Save */
+#hlp .h2-pages { flex: none; } #hlp .h2-pages button { height: 26px; padding: 0 13px; border-right: 1px solid var(--s-line); color: var(--s-fg-2); font: 600 12px var(--s-font); text-decoration: none; } #hlp .h2-pages button:last-child { border-right: 0; } #hlp .h2-pages button.on { background: var(--s-surface-3); color: #fff; box-shadow: inset 0 -2px 0 var(--acc, var(--s-magenta)); }
+.h2-save { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; } .h2-save em { font: 600 11.5px var(--s-font); color: var(--s-amber, #ffb547); } .h2-save em.ok { color: var(--s-green, #5ee6a0); }
+.h2-groups { display: grid; align-content: start; } .h2-groups button { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 22px; padding: 0 8px; border: 0; border-left: 2px solid var(--s-line); background: none; color: var(--s-fg-2); font: 600 12px var(--s-font); text-align: left; white-space: nowrap; cursor: pointer; } .h2-groups button:hover { color: #fff; } .h2-groups button.on { color: #fff; border-left-color: var(--acc, var(--s-magenta)); background: rgba(255, 255, 255, .06); } .h2-groups em { font: 600 11px var(--s-font); color: var(--acc, var(--s-magenta)); }
+.h2-fx { padding-bottom: 6px; } .h2-fx small { padding: 0 7px; color: var(--s-muted); font: 11px var(--s-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #hlp .h2-fx .sw { position: absolute; right: 6px; top: 6px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .25); }
+.h2-fx.sel { outline: 2px solid #fff; outline-offset: -1px; } .h2-fx.wait { border-style: dashed; } .h2-fx:not(.on) canvas { opacity: .72; } .h2-fx:hover canvas { opacity: 1; }
+.h2-fh { display: flex; align-items: center; gap: 12px; } .h2-fh b { color: #fff; font: 700 12.5px var(--s-font); } .h2-fh .grow { flex: 1; }
+#hlp .hp-x .seg > button:nth-last-child(n+5), #hlp .hp-x .seg > button:nth-last-child(n+5) ~ button { font-size: 11px; padding: 0 1px; }   /* (1.170.0: five words in one row touched their edges. 1.183.3: without :has(), whose "button" also meant every clip of the library) */
+
+/* 1.186.0 (TODO 255, 254): the popup that plays what you point at (helperpop.js), and the row that follows the mouse */
+.hlp-pop { position: fixed; left: 0; top: 0; z-index: 62; box-sizing: border-box; background: #0d0a12; outline: 1px solid var(--acc, var(--s-magenta)); box-shadow: 0 0 22px color-mix(in srgb, var(--acc, var(--s-magenta)) 30%, transparent), 0 18px 50px rgba(0, 0, 0, .8); pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .12s, transform .16s ease-out, visibility 0s .12s; }
+.hlp-pop.on { opacity: 1; visibility: visible; transition: opacity .12s, transform .16s ease-out; }
+.hlp-pop canvas { display: block; margin: 0 auto; background: #000; }
+.hlp-pop > div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; align-items: baseline; padding: 8px 11px 10px; } .hlp-pop b { color: #fff; font: 700 13px var(--s-font); white-space: nowrap; } .hlp-pop em { color: var(--acc, var(--s-magenta)); font: 600 11.5px var(--s-font); font-style: normal; } .hlp-pop p { grid-column: 1 / -1; margin: 0; color: var(--s-fg-2); font: 12px/1.45 var(--s-font); }
+.row-drag, .row-drag * { cursor: grabbing !important; } .row-drag > * { pointer-events: none; }
+
+/* 1.190.0 (TODO 271): the tray is a style's helper: its name opens the same menu as gen's card (stylemenu.js) */
+#hlp .h2-now .sty-tnow { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px 0 9px; border: 1px solid var(--s-line-strong); cursor: pointer; min-width: 0; max-width: 240px; flex: none; }
+#hlp .sty-tnow:hover, #hlp .sty-tnow.open { border-color: var(--acc); } #hlp .sty-tnow:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; } #hlp .sty-tnow b { font: 700 12.5px var(--s-font); color: #fff; }
+#hlp .sty-tnow .sty-dot { width: 7px; height: 7px; } #hlp .sty-tnow .sty-def .sty-i { width: 12px; height: 12px; } #hlp .sty-tnow .sty-chev { margin-left: 2px; } #hlp .sty-tnow.open .sty-chev { transform: rotate(180deg); }
+.h2-of { flex: 0 1 auto; min-width: 0; font: 600 11.5px var(--s-font); color: var(--s-dim); overflow: hidden; text-overflow: ellipsis; } .h2-of b { color: var(--s-fg-2); font: inherit; } .h2-of.ch, .h2-of.ch b { color: var(--s-orange); }
+#hlp .h2-look i.tag { position: absolute; left: 4px; top: 4px; padding: 1px 5px; background: rgba(8, 6, 12, .82); color: var(--acc); font: 600 10px var(--s-font); font-style: normal; letter-spacing: .04em; }
+#hlp .h2-none canvas { background: repeating-linear-gradient(135deg, #100d16 0 8px, #0a080e 8px 16px); }
+
+/* ==== 1.196.0 (TODO 288, the user's pick A): head · pages · what the page holds (it scrolls) · the style and Save at the foot ==== */
+#hlp.hw-over { border-bottom: 1px solid var(--s-line-strong); }
+/* the head, as All settings has it */
+#hlp .hw-head { display: flex; align-items: center; gap: 12px; padding: 12px 12px 10px 16px; flex: none; } #hlp .hw-head b { font: 800 16px var(--s-font); color: #fff; white-space: nowrap; } #hlp .grow { flex: 1; }
+#hlp .hw-peek { display: none; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border: 1px solid var(--s-line); background: none; color: var(--s-fg-2); font: 600 11.5px var(--s-font); cursor: pointer; white-space: nowrap; } #hlp .hw-peek:hover { color: #fff; border-color: var(--s-line-strong); }
+#hlp .hw-peek .i { width: 14px; height: 14px; } #hlp.hw-over .hw-peek { display: inline-flex; } #hlp.hw-tiny .hw-peek span { display: none; }
+#hlp .h2-pages { display: flex; flex: none; margin: 0 16px 12px; } #hlp .h2-pages button { flex: 1; } #hlp .h2-pages button { height: 30px; padding: 0 4px; }
+/* what the page holds: it scrolls, the head and the foot stay */
+#hlp .hw-body { flex: 1; min-height: 0; overflow: hidden auto; padding: 14px 16px 16px; scrollbar-width: thin; }
+#hlp .h2a-row { display: block; min-height: 0; } 
+#hlp .h2a-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; overflow: visible; padding: 0; } #hlp .h2a-looks .h2-look { width: auto; }
+#hlp .bd-row .h2a-looks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#hlp .h2-sep { grid-column: 1 / -1; width: auto; display: block; padding: 6px 0 0; } #hlp .h2-sep b { writing-mode: horizontal-tb; transform: none; }
+#hlp .h2a-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; align-content: start; margin-top: 16px; padding: 14px 0 0; border: 0; border-top: 1px solid var(--s-line); }
+#hlp .h2a-side .h2a-fine { gap: 8px; padding: 0; border: 0; }
+#hlp .h2-groups { grid-template-columns: 1fr 1fr; gap: 0 10px; margin-bottom: 12px; } #hlp .h2-groups button { height: 26px; }
+#hlp .hp-x { grid-template-columns: 84px minmax(0, 1fr) 44px; } #hlp .hp-x.hp-sw1 { grid-template-columns: 30px 1fr; }
+#hlp.hw-slim .h2a-looks { gap: 6px; } #hlp.hw-slim .h2-look b { font-size: 11px; padding: 0 5px; } #hlp.hw-slim .h2-fx small { font-size: 10.5px; padding: 0 5px; } #hlp.hw-slim .hw-body { padding: 12px 12px 14px; } #hlp.hw-slim :is(.hw-head, .hw-foot) { padding-left: 12px; padding-right: 12px; } #hlp.hw-slim .h2-pages { margin: 0 12px 10px; }
+/* the style it belongs to and Save, at the foot */
+#hlp .hw-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: none; padding: 10px 16px 12px; border-top: 1px solid var(--s-line); background: var(--s-bg, #0b0a10); } #hlp.pg-back .hw-foot { display: none; }
+#hlp .h2-now { flex: 1 1 auto; flex-wrap: wrap; gap: 6px 8px; white-space: normal; } #hlp .h2-of { display: block; }
+#hlp .h2-save { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 6px 8px; } #hlp .h2-save:empty { display: none; } #hlp .h2-save > em:first-child { margin-right: auto; }
+#hlp .hw-foot .s-btn { height: 28px; padding: 0 11px; font: 600 12px var(--s-font); } #hlp .hw-foot .s-btn-ghost { border: 1px solid var(--s-line-strong); color: var(--s-fg-2); } #hlp .hw-foot .s-btn-ghost:hover { color: #fff; } #hlp .hw-foot .s-btn-primary { background: var(--acc, var(--s-magenta)); color: var(--acc-ink, #12060f); }
+#hlp .hw-foot .sty-name { flex: 1; min-width: 100px; height: 28px; } #hlp .hw-foot .sty-x { width: 28px; height: 28px; padding: 0; }
+/* it steps aside (only where it lies on the video): a slider that's held stays alone, a handle that's dragged has the video to itself */
+#hlp.hw-away { opacity: 0; pointer-events: none; }
+#hlp.hw-clear { background: transparent; border-color: transparent; } #hlp.hw-clear * { visibility: hidden; }
+#hlp.hw-clear .hw-hold, #hlp.hw-clear .hw-hold * { visibility: visible; } #hlp.hw-clear .hw-hold { background: rgba(11, 10, 16, .88); box-shadow: 0 0 0 7px rgba(11, 10, 16, .88), 0 0 0 8px var(--s-line-strong); }
+#hlp .hw-body { border-top: 1px solid var(--s-line); } #hlp.hw-tiny .h2a-looks { grid-template-columns: repeat(2, minmax(0, 1fr)); } #hlp.hw-tiny .h2-coln { display: none; } #hlp.hw-tiny .h2-groups { gap: 0 4px; } #hlp.hw-tiny .h2-groups button { padding: 0 5px; font-size: 11.5px; }   /* (vibe in a small window, edit: two a row, so the names fit) */

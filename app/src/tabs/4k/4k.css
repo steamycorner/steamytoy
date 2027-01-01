@@ -1,0 +1,66 @@
+/* 1.67.0: the look of 4k only (taken out of app.css, in the same order; app.css is loaded first). */
+.stage:has(> .k4-ba) .cz-boxes { z-index: 7; }
+/* 1.3.20 – steamy4k */
+/* (1.174.0, the user: "put the queue bar on top instead of the bottom", "also keep the sidebar full height") */
+#v-k4 { grid-template: 124px minmax(0, 1fr) / minmax(0, 1fr) clamp(300px, 24cqw, 360px); min-height: 0; }
+.k4-mid { grid-area: 2 / 1; } #v-k4 .k4-q { grid-area: 1 / 1; } .k4-set { grid-area: 1 / 2 / 3 / 3; }
+.k4-set { border-right: 0; border-left: 1px solid var(--s-line); }
+.k4-mid { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #000; }
+.k4-ba { position: absolute; inset: 0; z-index: 6; cursor: ew-resize; user-select: none; }
+/* (1.3.23) while the frame is made: the picture blurred, a note, and the clicks caught (they started the video) */
+.k4-ba .blur { position: absolute; backdrop-filter: blur(10px) brightness(.8); -webkit-backdrop-filter: blur(10px) brightness(.8); pointer-events: none; }
+.k4-ba .kn { position: absolute; width: 2px; background: #fff; box-shadow: 0 0 10px rgba(255,255,255,.6); pointer-events: none; }
+.k4-ba .tg { position: absolute; display: flex; align-items: center; gap: 8px; font: 700 11.5px var(--s-font); padding: 4px 9px; background: rgba(0,0,0,.7); color: var(--s-fg-2); pointer-events: none; } .k4-ba .tg.r { color: #fff; }
+.k4-note { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 6; max-width: min(90%, 620px); padding: 7px 12px; background: rgba(5,4,7,.8); color: var(--s-fg-2); font: 12.5px/1.4 var(--s-font); text-align: center; pointer-events: none; }
+/* 1.89.0: gen's four cards stay in gen (they lay over the picture here, and over before | after) */
+#k4-player #gpick { display: none; }
+/* 1.89.0: a look that isn't here yet has its own button, on the picture and beside the look */
+.k4-note.get { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 14px; padding: 9px 10px 9px 14px; pointer-events: auto; cursor: default; } .k4-get { font-variant-numeric: tabular-nums; } #k4-look-get:empty, #k4-smooth-get:empty { display: none; }
+#stage.k4-cmp .bigpause { display: none; }   /* the line is in the middle: the play button below plays */
+.k4-f { display: grid; gap: 9px; padding: 14px 16px; border-bottom: 1px solid var(--s-line); } .k4-f .t em { font-style: normal; color: var(--s-muted); font-size: 11px; }
+.k4-out { font: 800 18px var(--s-font); color: #fff; letter-spacing: -.3px; }
+.k4-model { font-size: 11px; color: var(--s-dim); }
+#v-k4.k4-empty .k4-set .k4-f { opacity: .4; pointer-events: none; }
+.k4-ask { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--s-magenta); margin: 0 0 8px; font-size: 12.5px; } .k4-ask b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 1.84.0 (Next 62, the design critique): steamy4k is for looking at the picture, so its player has no I'm close or Finish.
+   Rest, Stop and the keys stay as they are. */
+#k4-player :is(#pl-close, #pl-fin) { display: none !important; }
+/* 1.88.0 "See it" (No166, the user's pick A): the queue is a strip under the picture, the settings are short rows */
+.k4-set .k4-h { padding: 12px 16px; } .k4-set .k4-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k4-set .k4-f .t { align-items: baseline; gap: 10px; font: 700 13px var(--s-font); color: #fff; } .k4-f .t em { font-weight: 400; color: var(--s-dim); }
+.k4-set .k4-f .hint:empty { display: none; } .k4-set .hint { font-size: 12.5px; }
+.k4-set .s-switch { display: flex; } .k4-set .s-switch i { order: 2; margin-left: auto; flex: none; }
+.k4-link { border: 0; background: none; padding: 0; font: inherit; color: var(--s-fg-2); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .k4-link:hover { color: #fff; }
+.k4-set .k4-model { padding: 14px 16px; font-size: 11.5px; line-height: 1.6; }
+#v-k4 .k4-q { flex-direction: row; overflow: hidden; border-right: 0; border-bottom: 1px solid var(--s-line-strong); background: var(--s-surface); }
+.k4-q .k4-h { flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; width: 150px; box-sizing: border-box; white-space: nowrap; border-bottom: 0; border-right: 1px solid var(--s-line); } .k4-q .k4-h .s-btn { margin-left: -8px; }
+#v-k4 .k4-list { min-width: 0; display: flex; gap: 8px; padding: 10px; overflow: auto hidden; scrollbar-width: thin; scrollbar-color: var(--s-line-strong) transparent; }
+#v-k4 .k4-r { flex: none; width: 250px; box-sizing: border-box; align-content: center; border: 1px solid var(--s-line); } #v-k4 .k4-r.sel { border-color: var(--s-line-strong); box-shadow: inset 0 -2px 0 var(--s-magenta) !important; }
+#v-k4 .k4-r .mt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #v-k4 .k4-r .mt br { display: none; }
+#v-k4 .k4-drop { flex: none; width: 190px; box-sizing: border-box; margin: 0; padding: 10px 12px; display: flex; align-items: center; gap: 10px; text-align: left; } .k4-drop > b { font-size: 20px; }
+#v-k4 .k4-ask { flex: none; width: 250px; box-sizing: border-box; margin: 0; flex-wrap: wrap; align-content: center; } #v-k4 .k4-ask > span { flex: 1 0 100%; min-width: 0; } #v-k4 .k4-ask .s-btn { height: 26px; padding: 0 12px; font-size: 12px; }
+.k4-end { flex: none; display: grid; align-content: center; gap: 7px; padding: 8px 14px; border-left: 1px solid var(--s-line); } .k4-end .s-switch { font-size: 12px; } .k4-go { display: flex; gap: 8px; } .k4-go .s-btn { height: 34px; } .k4-go .s-btn-primary { flex: 1; min-width: 150px; }
+@media (max-width: 1249px) { #v-k4 { grid-template: 122px minmax(0, 1fr) / minmax(0, 1fr) 290px; } .k4-q .k4-h { width: 126px; padding: 0 10px; } .k4-end { gap: 4px; padding: 6px 10px; } .k4-go .s-btn { height: 32px; padding: 0 10px; } .k4-go .s-btn-primary { min-width: 128px; } #v-k4 .k4-r { width: 190px; } #v-k4 .k4-list { padding: 8px; } .k4-set .k4-f { padding: 10px 14px; gap: 7px; } }
+/* 1.113.2 – a finished copy: the copy itself on the right side of the line */
+.k4-ba video.k4-copy { position: absolute; object-fit: contain; pointer-events: none; }
+/* 1.114.0 – Pick the look for me: each look with its two bars; Clean it first */
+.k4-pick-go { margin-top: 8px; }
+.k4-pick { display: grid; gap: 4px; margin-top: 10px; padding: 10px; border: 1px solid var(--s-line); background: var(--s-surface-2, #121015); font-size: 12px; }
+.k4-pk-h { display: flex; align-items: center; gap: 8px; color: var(--s-fg-2); margin-bottom: 4px; } .k4-pk-h b { color: #fff; }
+.k4-pk-l, .k4-pk-r { display: grid; grid-template-columns: 76px 1fr 1fr; gap: 10px; align-items: center; }
+.k4-pk-l span { font-size: 10.5px; color: var(--s-dim); text-transform: uppercase; letter-spacing: .05em; }
+.k4-pk-r { padding: 5px 6px; border: 1px solid transparent; background: none; color: var(--s-fg-2); text-align: left; cursor: pointer; font: inherit; }
+.k4-pk-r:hover:not(:disabled) { background: var(--s-card-hover); } .k4-pk-r.on { border-color: var(--acc); color: #fff; } .k4-pk-r:disabled { cursor: default; } .k4-pk-r:disabled:not(.has) { opacity: .55; }
+.k4-pk-r.best b { color: var(--acc); } .k4-pk-r em { font-style: normal; font-size: 11px; color: var(--s-dim); }
+.k4-pk-r .bar { display: block; height: 6px; background: var(--s-line); } .k4-pk-r .bar > i { display: block; height: 100%; background: var(--acc); transition: width .4s; } .k4-pk-r .bar.t > i { background: var(--c-green, #5ee6a0); }
+.k4-pk-f { margin-top: 6px; font-size: 11px; line-height: 1.45; color: var(--s-dim); }
+/* 1.174.0 – Try 5 seconds (the user's pick "D · Today, tidied"): the button, the loop before | after, its mark on the time bar */
+.k4-try { width: 100%; font-variant-numeric: tabular-nums; }
+.k4-ba video.k4-was { position: absolute; object-fit: contain; pointer-events: none; }
+.k4-win { position: absolute; top: -5px; bottom: -5px; min-width: 16px; box-sizing: border-box; border: 2px solid var(--s-fg); background: color-mix(in srgb, var(--acc) 30%, transparent); z-index: 3; pointer-events: none; }
+.k4-win span { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: 4px; padding: 2px 7px; background: var(--s-fg); color: var(--s-bg); font: 700 11px var(--s-font); white-space: nowrap; }
+.k4-win.l span { left: -2px; transform: none; } .k4-win.r span { left: auto; right: -2px; transform: none; }
+.k4-win i { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: #fff; }
+.timeline:has(.k4-win) .tl-head { visibility: hidden; }
+/* censored mode: the moving covers know only the player's own video, so these two are covered whole, always */
+.cz-player .stage .k4-ba.k4-loop video { filter: var(--czf, blur(45px)) !important; }

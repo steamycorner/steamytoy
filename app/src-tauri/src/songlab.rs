@@ -239,3 +239,311 @@ fn human_compare() {
         println!("human bottoms vs the beat in drops: median {:.0} ms, 25% {:.0}, 75% {:.0}", offs[offs.len() / 2], offs[offs.len() / 4], offs[offs.len() * 3 / 4]);
     }
 }
+
+
+// ---------------------------------------------------------------- #50: teaching Classic soft beats (job 039, on a second PC)
+// The answer sheet: per music video its sound curves (<id>.snd) and Pro's beat AI's beats (<id>.json, ms). The search tries other
+// dials for Classic's ear (rhythm::Ear) and keeps what hears more of the sheet's beats. A third of the songs is never used for
+// choosing: the result is also measured on those, so the winner can't just learn these songs by heart. Classic stays AI-free.
+//
+//   SHEET=<folder> OUT=<folder> [SEARCH_MINUTES=480] <test exe> beat_search --ignored --nocapture --test-threads=1
+//   SHEET=<folder> beat_score --ignored --nocapture     (only today's score, a minute)
+
+struct Sheet { id: String, folder: String, env: Envelope, refb: Vec<f64> }
+
+/// the sheet's beats in frames, in Classic's tempo range (68–185 BPM: every second one when faster, one between when slower)
+fn sheet_beats(ms: &[f64], n: usize) -> Vec<f64> {
+    let mut f: Vec<f64> = ms.iter().map(|x| x / 10.0).filter(|&x| x >= 0.0 && x < n as f64).collect();
+    let med = |f: &[f64]| { let mut g: Vec<f64> = f.windows(2).map(|w| w[1] - w[0]).filter(|&d| d < 150.0).collect(); g.sort_by(f64::total_cmp); g.get(g.len() / 2).copied().unwrap_or(0.0) };
+    let m = med(&f);
+    if m > 0.0 && m < 6000.0 / 185.0 { f = f.iter().step_by(2).copied().collect(); }
+    else if m > 6000.0 / 68.0 { f = f.windows(2).flat_map(|w| if w[1] - w[0] < 150.0 { vec![w[0], (w[0] + w[1]) / 2.0] } else { vec![w[0]] }).chain(f.last().copied()).collect(); }
+    f
+}
+fn load_sheet(dir: &Path) -> Vec<Sheet> {
+    let mut v = vec![];
+    let mut names: Vec<PathBuf> = std::fs::read_dir(dir).map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().map(|x| x == "json").unwrap_or(false)).collect()).unwrap_or_default();
+    names.sort();
+    for j in names {
+        let Ok(t) = std::fs::read_to_string(&j) else { continue };
+        let Ok(x) = serde_json::from_str::<serde_json::Value>(&t) else { continue };
+        let Ok(b) = std::fs::read(j.with_extension("snd")) else { continue };
+        let Some(env) = decode(&b) else { continue };
+        let ms: Vec<f64> = x["beats"].as_array().map(|a| a.iter().filter_map(|y| y.as_f64()).collect()).unwrap_or_default();
+        let refb = sheet_beats(&ms, env.len());
+        if refb.len() < 32 || env.bands.len() != BANDS.len() { continue; }   // (Pro's AI heard no beat either: nothing to learn from)
+        v.push(Sheet { id: x["id"].as_str().unwrap_or("?").into(), folder: x["folder"].as_str().unwrap_or("").into(), env, refb });
+    }
+    v
+}
+/// how many of a's beats have one of b's within ±70 ms (both sorted)
+fn matched(a: &[f64], b: &[f64]) -> usize {
+    let (mut j, mut n) = (0, 0);
+    for &t in a {
+        while j < b.len() && b[j] < t - 7.0 { j += 1; }
+        if j < b.len() && (b[j] - t).abs() <= 7.0 { n += 1; j += 1; }
+    }
+    n
+}
+fn f1(c: &[f64], r: &[f64]) -> f64 {
+    if c.is_empty() || r.is_empty() { return 0.0; }
+    let m = matched(r, c) as f64; let (p, q) = (m / c.len() as f64, m / r.len() as f64);
+    if p + q <= 0.0 { 0.0 } else { 2.0 * p * q / (p + q) }
+}
+/// one song: the share of the sheet's beats Classic hears (F-measure, ±70 ms). Classic on twice or half the sheet's tempo still
+/// counts, a little less (0.8): the script then hits on every second beat, or between them – not wrong, only not the best
+fn song_score(c: &[f64], r: &[f64]) -> f64 {
+    let exact = f1(c, r);
+    let double: Vec<f64> = r.windows(2).flat_map(|w| if w[1] - w[0] < 150.0 { vec![w[0], (w[0] + w[1]) / 2.0] } else { vec![w[0]] }).chain(r.last().copied()).collect();
+    let half_a: Vec<f64> = r.iter().step_by(2).copied().collect();
+    let half_b: Vec<f64> = r.iter().skip(1).step_by(2).copied().collect();
+    let other = f1(c, &double).max(f1(c, &half_a)).max(f1(c, &half_b));
+    exact.max(0.8 * other)
+}
+fn ear_params() -> AutoParams { AutoParams { shape: "rhythm".into(), toy: "vibrate".into(), freq_lo: 20.0, freq_hi: 200.0, ..Default::default() } }
+/// every song's score with this ear, on all the processor's cores but two (Plex keeps room)
+fn scores(songs: &[Sheet], ear: crate::rhythm::Ear) -> Vec<f64> {
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).saturating_sub(2).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let out = std::sync::Mutex::new(vec![0.0; songs.len()]);
+    let p = ear_params();
+    std::thread::scope(|s| for _ in 0..threads {
+        s.spawn(|| {
+            crate::rhythm::set_ear(ear);
+            loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if i >= songs.len() { break; }
+                let c = crate::rhythm::heard_beats(&songs[i].env, &p);
+                out.lock().unwrap()[i] = song_score(&c, &songs[i].refb);
+            }
+        });
+    });
+    out.into_inner().unwrap()
+}
+fn mean(v: &[f64]) -> f64 { if v.is_empty() { 0.0 } else { v.iter().sum::<f64>() / v.len() as f64 } }
+fn heard_none(v: &[f64]) -> usize { v.iter().filter(|&&x| x < 0.05).count() }
+
+#[test]
+#[ignore]
+fn beat_score() {
+    let songs = load_sheet(Path::new(&std::env::var("SHEET").expect("SHEET")));
+    // EAR = a best.json from the search (or its "ear"): that ear instead of today's
+    let ear = std::env::var("EAR").ok().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| serde_json::from_value::<crate::rhythm::Ear>(v.get("ear").cloned().unwrap_or(v)).ok()).unwrap_or(crate::rhythm::Ear::DEFAULT);
+    let s = scores(&songs, ear);
+    crate::rhythm::set_ear(ear);
+    for (x, v) in songs.iter().zip(&s) { println!("{:<16} {:<10} {:.2} · heard {} beats, the sheet has {}", x.id, x.folder, v, crate::rhythm::heard_beats(&x.env, &ear_params()).len(), x.refb.len()); }
+    println!("{} songs · Classic today: {:.3} · hears nothing in {}", songs.len(), mean(&s), heard_none(&s));
+}
+
+/// (1.54.0) softer ears between today's and the search's best (EAR): the mean, the songs kept aside (SETS = per-song.csv),
+/// how many songs get clearly worse than today, and how many hear nothing. Also the best ear with today's bass weights.
+#[test]
+#[ignore]
+fn beat_blend() {
+    use crate::rhythm::Ear;
+    let songs = load_sheet(Path::new(&std::env::var("SHEET").expect("SHEET")));
+    let best: Ear = std::env::var("EAR").ok().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| serde_json::from_value(v.get("ear").cloned().unwrap_or(v)).ok()).expect("EAR");
+    let kept: std::collections::HashSet<String> = std::env::var("SETS").ok().and_then(|f| std::fs::read_to_string(f).ok()).map(|t| t.lines()
+        .filter(|l| l.contains(",kept aside,")).filter_map(|l| l.split(',').next().map(String::from)).collect()).unwrap_or_default();
+    let d = Ear::OLD;
+    let mix = |t: f64, bass: bool| { let mut e = d;
+        for k in 0..7 { e.w[k] = d.w[k] + t * (best.w[k] - d.w[k]); }
+        if bass { e.w[0] = d.w[0]; e.w[1] = d.w[1]; }
+        e.loc = (d.loc as f64 + t * (best.loc as f64 - d.loc as f64)).round() as usize;
+        e.no_beat = d.no_beat + t * (best.no_beat - d.no_beat); e.jump = d.jump + t * (best.jump - d.jump);
+        e.min_comb = d.min_comb + t * (best.min_comb - d.min_comb); e.prior = d.prior + t * (best.prior - d.prior); e };
+    let today = scores(&songs, d);
+    let kmean = |s: &[f64]| { let v: Vec<f64> = songs.iter().zip(s).filter(|(x, _)| kept.contains(&x.id)).map(|(_, v)| *v).collect(); mean(&v) };
+    for (name, e) in [("today", d), ("t .25", mix(0.25, false)), ("t .5", mix(0.5, false)), ("t .75", mix(0.75, false)), ("best", best),
+                      ("best+bass", mix(1.0, true)), ("sub 0.2", Ear { w: [0.2, best.w[1], best.w[2], best.w[3], best.w[4], best.w[5], best.w[6]], ..best }), ("sub 0.4", Ear { w: [0.4, best.w[1], best.w[2], best.w[3], best.w[4], best.w[5], best.w[6]], ..best }), ("sub 0.7", Ear { w: [0.7, best.w[1], best.w[2], best.w[3], best.w[4], best.w[5], best.w[6]], ..best }), ("sub 1.4", Ear { w: [1.4, best.w[1], best.w[2], best.w[3], best.w[4], best.w[5], best.w[6]], ..best })] {
+        let s = scores(&songs, e);
+        let worse: Vec<&str> = songs.iter().zip(s.iter().zip(&today)).filter(|(_, (a, b))| **a < **b - 0.1).map(|(x, _)| x.id.as_str()).collect();
+        let better = s.iter().zip(&today).filter(|(a, b)| **a > **b + 0.1).count();
+        println!("{name:<11} all {:.3} · kept {:.3} · better {better:>3} · worse {:>2} · none {} · {:?}", mean(&s), kmean(&s), worse.len(), heard_none(&s), e);
+    }
+}
+
+#[test]
+#[ignore]
+fn beat_search() {
+    use crate::rhythm::Ear;
+    let songs = load_sheet(Path::new(&std::env::var("SHEET").expect("SHEET")));
+    let out = PathBuf::from(std::env::var("OUT").expect("OUT"));
+    let minutes: f64 = std::env::var("SEARCH_MINUTES").ok().and_then(|x| x.parse().ok()).unwrap_or(480.0);
+    let stop = out.join("stop.txt");
+    assert!(songs.len() >= 20, "only {} songs on the sheet", songs.len());
+    // every third song is kept aside (by its id, so the split is the same every run)
+    let (train, test): (Vec<&Sheet>, Vec<&Sheet>) = songs.iter().partition(|x| crate::autoscript::fnv(&x.id) % 3 != 0);
+    let (train, test): (Vec<Sheet>, Vec<Sheet>) = (train.into_iter().map(|x| Sheet { id: x.id.clone(), folder: x.folder.clone(), env: x.env.clone(), refb: x.refb.clone() }).collect(),
+                                                   test.into_iter().map(|x| Sheet { id: x.id.clone(), folder: x.folder.clone(), env: x.env.clone(), refb: x.refb.clone() }).collect());
+    let log = |t: String| { println!("{t}"); let _ = std::fs::OpenOptions::new().create(true).append(true).open(out.join("search-log.txt")).and_then(|mut f| { use std::io::Write; writeln!(f, "{t}") }); };
+    let t0 = std::time::Instant::now();
+    let base = Ear::DEFAULT;
+    let (b_tr, b_te) = (scores(&train, base), scores(&test, base));
+    log(format!("{} songs ({} to learn from, {} kept aside) · today: {:.3} / {:.3} · hears nothing in {} + {} · one try takes {:.1} s",
+        songs.len(), train.len(), test.len(), mean(&b_tr), mean(&b_te), heard_none(&b_tr), heard_none(&b_te), t0.elapsed().as_secs_f64()));
+    // the search: change one to three dials a little, keep it when the songs to learn from are heard better (now and then a
+    // bigger jump, so it doesn't get stuck); 5 % worse is allowed early on, nothing at the end
+    let mut rng: u64 = 0x9E3779B97F4A7C15;
+    let mut rnd = move || { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; (rng >> 11) as f64 / (1u64 << 53) as f64 };
+    let clampe = |mut e: Ear| { for w in e.w.iter_mut() { *w = w.clamp(0.0, 3.0); } e.loc = e.loc.clamp(8, 80); e.no_beat = e.no_beat.clamp(0.02, 0.25);
+        e.jump = e.jump.clamp(0.05, 1.0); e.min_comb = e.min_comb.clamp(1.05, 2.0); e.prior = e.prior.clamp(0.0, 0.9); e };
+    let (mut cur, mut cur_s) = (base, mean(&b_tr));
+    let (mut best, mut best_s) = (base, cur_s);
+    let mut tries = 0u64;
+    let end = minutes * 60.0;
+    while t0.elapsed().as_secs_f64() < end && !stop.exists() {
+        tries += 1;
+        // first 200 tries anywhere (today's ear sits on a flat spot for soft songs: small steps hear nothing either), then from the best
+        if tries == 201 { cur = best; cur_s = best_s; }
+        let wide = tries <= 200;
+        let big = rnd() < 0.1;
+        let mut e = if wide { Ear { w: [0; 7].map(|_| rnd() * 3.0), loc: 8 + (rnd() * 72.0) as usize, no_beat: 0.02 + rnd() * 0.2, jump: 0.05 + rnd() * 0.9, min_comb: 1.05 + rnd() * 0.8, prior: rnd() * 0.9 } } else { cur };
+        for _ in 0..if wide { 0 } else { 1 + (rnd() * 3.0) as usize } {
+            let g = (rnd() - 0.5) * if big { 1.0 } else { 0.3 };
+            match (rnd() * 12.0) as usize {
+                k @ 0..=6 => e.w[k] += g * 2.0,
+                7 => e.loc = (e.loc as f64 * (1.0 + g)).round() as usize,
+                8 => e.no_beat *= 1.0 + g,
+                9 => e.jump *= 1.0 + g,
+                10 => e.min_comb += g * 0.5,
+                _ => e.prior += g,
+            }
+        }
+        let e = clampe(e);
+        let s = mean(&scores(&train, e));
+        let heat = 0.05 * (1.0 - t0.elapsed().as_secs_f64() / end).max(0.0);
+        if !wide && s >= cur_s * (1.0 - heat * rnd()) { cur = e; cur_s = s; }
+        if s > best_s + 1e-4 {
+            best = e; best_s = s;
+            let te = scores(&test, best);
+            log(format!("try {tries} · {:.0} min · learn {:.3} · kept aside {:.3} · hears nothing in {} · {:?}", t0.elapsed().as_secs_f64() / 60.0, best_s, mean(&te), heard_none(&te), best));
+            let _ = std::fs::write(out.join("best.json"), serde_json::to_string_pretty(&serde_json::json!({ "ear": best, "learn": best_s, "kept_aside": mean(&te),
+                "today": { "learn": mean(&b_tr), "kept_aside": mean(&b_te) }, "tries": tries, "minutes": t0.elapsed().as_secs_f64() / 60.0 })).unwrap());
+        }
+    }
+    // the end: every song before and after, and how many got worse
+    let (a_tr, a_te) = (scores(&train, best), scores(&test, best));
+    let mut csv = String::from("id,folder,set,today,after\n");
+    let mut worse = 0;
+    for (set, sh, b, a) in [("learn", &train, &b_tr, &a_tr), ("kept aside", &test, &b_te, &a_te)] {
+        for i in 0..sh.len() { if a[i] + 0.1 < b[i] { worse += 1; } csv += &format!("{},{},{},{:.3},{:.3}\n", sh[i].id, sh[i].folder, set, b[i], a[i]); }
+    }
+    let _ = std::fs::write(out.join("per-song.csv"), csv);
+    let md = format!("# The search (part 2)\n\n{} tries in {:.0} minutes{}.\n\n| | today | after |\n|---|---|---|\n| songs to learn from ({}) | {:.3} | {:.3} |\n| songs kept aside ({}) | {:.3} | {:.3} |\n| hears no beat at all | {} | {} |\n\nSongs heard clearly worse (by more than 0.1): {}.\nScore: the share of Pro's beats Classic hears (±70 ms; twice or half the tempo counts 0.8). The dials: `best.json`. Every song: `per-song.csv`.\n",
+        tries, t0.elapsed().as_secs_f64() / 60.0, if stop.exists() { " (stopped with stop.txt)" } else { "" },
+        train.len(), mean(&b_tr), mean(&a_tr), test.len(), mean(&b_te), mean(&a_te), heard_none(&b_tr) + heard_none(&b_te), heard_none(&a_tr) + heard_none(&a_te), worse);
+    let _ = std::fs::write(out.join("search-result.md"), &md);
+    log(md);
+}
+
+/// (1.96.0, TODO 100) What a vibrator does in a stretch: how much of the time it's on, how strong while it's on, hits a second, how long one lasts,
+/// and the power a motor gives on average (it needs about 80 ms to follow)
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Feel { pub on: f64, pub strength: f64, pub hits: f64, pub long: f64, pub power: f64 }
+pub fn feel(pts: &[(f64, f64)], from_ms: f64, to_ms: f64) -> Feel {
+    let at = |t: f64| -> f64 {
+        let i = pts.partition_point(|x| x.0 <= t);
+        if i == 0 { return pts.first().map_or(0.0, |x| x.1); }
+        let Some(b) = pts.get(i) else { return pts[i - 1].1 };
+        let a = pts[i - 1]; a.1 + (b.1 - a.1) * (t - a.0) / (b.0 - a.0).max(1e-6)
+    };
+    let (mut t, mut motor, mut f, mut n, mut on, mut sum) = ((from_ms - 1000.0).max(0.0), 0.0, Feel::default(), 0.0, 0.0, 0.0);
+    let (mut up, mut runs) = (false, 0.0);
+    while t < to_ms {
+        let v = at(t);
+        motor += (v - motor) * (10.0 / 80.0);
+        if t >= from_ms {
+            n += 1.0; sum += motor;
+            if v > 12.0 { on += 1.0; f.strength += v; if !up { runs += 1.0; } }
+            up = v > 12.0;
+        }
+        t += 10.0;
+    }
+    if n < 1.0 { return f; }
+    f.on = on / n; f.strength = if on > 0.0 { f.strength / on } else { 0.0 };
+    f.hits = runs / (n / 100.0); f.long = if runs > 0.0 { on * 10.0 / runs } else { 0.0 }; f.power = sum / n;
+    f
+}
+
+/// (TODO 102) `STEAMYTOY_LIST=list.txt STEAMYTOY_OUT=<dir> cargo test --lib song_dump -- --ignored --nocapture`: what's heard in every song and
+/// the scripts written from it (today's defaults, and the user's burn values), one json per clip
+#[test]
+#[ignore]
+fn song_dump() {
+    let out = PathBuf::from(std::env::var("STEAMYTOY_OUT").expect("STEAMYTOY_OUT"));
+    let list = std::fs::read_to_string(std::env::var("STEAMYTOY_LIST").expect("STEAMYTOY_LIST")).unwrap();
+    let dir = out.join(std::env::var("STEAMYTOY_TAG").unwrap_or("now".into())); std::fs::create_dir_all(&dir).unwrap();
+    let ff = crate::ffmpeg::find(&crate::store::data_dir()).expect("ffmpeg");
+    for (name, video) in list.lines().filter_map(|l| l.split_once('\t')) {
+        let snd = out.join(format!("{name}.snd"));
+        let env = match std::fs::read(&snd).ok().and_then(|b| decode(&b)) { Some(e) => e, None => match crate::decode::envelope(video, |_| {}) {
+            Ok(e) => { std::fs::write(&snd, encode(&e)).unwrap(); e } Err(e) => { println!("FAIL {name}: {e}"); continue } } };
+        let beats = crate::beatthis::beats_kept(&out, name, video, &ff).map_err(|e| println!("no beats {name}: {e}")).ok().map(|b| b.0).unwrap_or_default();
+        // STEAMYTOY_EYES=0: by the song alone
+        let look = if std::env::var("STEAMYTOY_EYES").as_deref() == Ok("0") { None } else { crate::seen::eyes_kept(&out, name, video, &ff, &|| false, &|_, _| {}).map_err(|e| println!("no eyes {name}: {e}")).ok() };
+        let base = AutoParams { toy: "vibrate".into(), shape: "rhythm".into(), sensitivity: 1.0, density: 1.0, depth: 1.0, floor: 0.0, evenness: 0.0, freq_lo: 20.0, freq_hi: 200.0, auto_recipe: "auto".into(), beat_ai: !beats.is_empty(), ext_beats: beats, cuts: look.as_ref().map_or(vec![], |l| l.cuts.clone()), look, ..Default::default() };
+        let burn = AutoParams { auto_recipe: String::new(), density: 0.6, build_ramp: 0.25, drop_impact: "slam".into(), mix_drop: 1.1, mix_groove: 0.8, progression: 0.7, tail: 0.5, phrasing: true, ..base.clone() };
+        // what *Set it for me* may pick: only the middle of the sound
+        let mid = AutoParams { freq_lo: 150.0, freq_hi: 2000.0, ..base.clone() };
+        let j = serde_json::json!({ "show": base.look.as_ref().map(|l| &l.show), "look": base.look, "own": crate::autoscript::generate_with_note(&env, &AutoParams { beat_ai: false, ext_beats: vec![], ..base.clone() }).0, "mid": crate::autoscript::generate_with_note(&env, &mid).0, "mid_parts": crate::rhythm::heard_json(&env, &mid)["parts"], "heard": crate::rhythm::heard_json(&env, &base), "auto": crate::autoscript::generate_with_note(&env, &base).0, "burn": crate::autoscript::generate_with_note(&env, &burn).0 });
+        std::fs::write(dir.join(format!("{name}.json")), j.to_string()).unwrap();
+        println!("ok {name}");
+    }
+}
+
+/// Every drop against the part before it, over many songs: the drop's first 8 s beside the last 8 s of groove or calm in front of it.
+/// `STEAMYTOY_LIST=list.txt STEAMYTOY_OUT=<dir> [STEAMYTOY_TAG=before] [STEAMYTOY_BEATS=1: Pro's beat finder] cargo test --release --lib drops_lab -- --ignored --nocapture`
+/// The sound and the beats are kept in the folder; every script is written there too (vibrator and stroker), to compare.
+#[test]
+#[ignore]
+fn drops_lab() {
+    let out = PathBuf::from(std::env::var("STEAMYTOY_OUT").expect("STEAMYTOY_OUT"));
+    let tag = std::env::var("STEAMYTOY_TAG").unwrap_or("now".into());
+    let list = std::fs::read_to_string(std::env::var("STEAMYTOY_LIST").expect("STEAMYTOY_LIST")).unwrap();
+    let ai = std::env::var("STEAMYTOY_BEATS").is_ok();
+    let dir = out.join(&tag); std::fs::create_dir_all(&dir).unwrap();
+    let ff = ai.then(|| crate::ffmpeg::find(&crate::store::data_dir()).expect("ffmpeg"));
+    let (mut tsv, mut songs, mut none, mut unsure) = (String::from("clip\tsecs\tbpm\trecipe\tdrop_at\tafter\tb_on\tb_str\tb_hits\tb_long\tb_pow\td_on\td_str\td_hits\td_long\td_pow\n"), 0, 0, 0);
+    let mut r: Vec<(Feel, Feel)> = vec![];
+    for (name, video) in list.lines().filter_map(|l| l.split_once('\t')) {
+        let snd = out.join(format!("{name}.snd"));
+        let env = match std::fs::read(&snd).ok().and_then(|b| decode(&b)) { Some(e) => e, None => match crate::decode::envelope(video, |_| {}) {
+            Ok(e) => { std::fs::write(&snd, encode(&e)).unwrap(); e } Err(e) => { println!("FAIL {name}: {e}"); continue } } };
+        let beats = ff.as_ref().and_then(|ff| crate::beatthis::beats_kept(&out, name, video, ff).map_err(|e| println!("no beats {name}: {e}")).ok()).map(|b| b.0).unwrap_or_default();
+        let base = AutoParams { shape: "rhythm".into(), sensitivity: 1.0, density: 1.0, depth: 1.0, floor: 0.0, evenness: 0.0, freq_lo: 20.0, freq_hi: 200.0, auto_recipe: "auto".into(), beat_ai: !beats.is_empty(), ext_beats: beats, ..Default::default() };
+        let stroke = AutoParams { toy: "stroke".into(), sensitivity: 0.5, density: 0.75, evenness: 0.55, ..base.clone() };
+        let (sp, _, _) = crate::autoscript::generate_with_note(&env, &stroke);
+        std::fs::write(dir.join(format!("{name}.stroke.json")), serde_json::to_string(&sp).unwrap()).unwrap();
+        let (pts, note, map) = crate::autoscript::generate_with_note(&env, &AutoParams { toy: "vibrate".into(), ..base });
+        std::fs::write(dir.join(format!("{name}.vibe.json")), serde_json::json!({ "pts": pts, "map": map, "note": note }).to_string()).unwrap();
+        songs += 1;
+        let Some(map) = map else { unsure += 1; continue };
+        let bpm = map.tempos.iter().filter(|t| t.2 > 0.0).max_by(|a, b| (a.1 - a.0).total_cmp(&(b.1 - b.0))).map_or(0.0, |t| t.2);
+        let mut any = false;
+        for (i, s) in map.sections.iter().enumerate().filter(|x| x.1.0 == "drop" && x.1.2 - x.1.1 >= 4.0) {
+            let Some(b) = map.sections[..i].iter().rev().take_while(|x| x.0 != "drop").find(|x| matches!(x.0.as_str(), "groove" | "calm") && x.2 - x.1 >= 3.0) else { continue };
+            any = true;
+            let beat = if bpm > 0.0 { 60.0 / bpm } else { 0.5 };
+            let (x, y) = (feel(&pts, (b.2 - 2.5 * beat - 8.0).max(b.1) * 1000.0, (b.2 - 2.5 * beat) * 1000.0), feel(&pts, s.1 * 1000.0, s.2.min(s.1 + 8.0) * 1000.0));
+            tsv += &format!("{name}\t{:.0}\t{bpm:.0}\t{}\t{:.1}\t{}", env.full.len() as f64 / 100.0, map.recipe.as_ref().map_or("", |r| r.0.as_str()), s.1, b.0);
+            for f in [x, y] { tsv += &format!("\t{:.2}\t{:.0}\t{:.1}\t{:.0}\t{:.1}", f.on, f.strength, f.hits, f.long, f.power); }
+            tsv += "\n"; r.push((x, y));
+        }
+        if !any { none += 1; }
+    }
+    std::fs::write(out.join(format!("{tag}.tsv")), &tsv).unwrap();
+    let med = |v: Vec<f64>| { let mut v = v; v.sort_by(|a, b| a.total_cmp(b)); v.get(v.len() / 2).copied().unwrap_or(0.0) };
+    println!("{tag}: {songs} songs, {unsure} without a steady beat, {none} without a drop after a calmer part, {} drops", r.len());
+    for (w, g) in [("before", 0), ("drop  ", 1)] {
+        let pick = |f: fn(&Feel) -> f64| med(r.iter().map(|x| f(if g == 0 { &x.0 } else { &x.1 })).collect());
+        println!("  {w}  on {:.0} %  strength {:.0}  hits/s {:.1}  a hit {:.0} ms  power {:.0}", pick(|f| f.on) * 100.0, pick(|f| f.strength), pick(|f| f.hits), pick(|f| f.long), pick(|f| f.power));
+    }
+    let share = |f: &dyn Fn(&(Feel, Feel)) -> bool| 100.0 * r.iter().filter(|x| f(x)).count() as f64 / r.len().max(1) as f64;
+    println!("  the drop is weaker than before: {:.0} %  ·  not clearly more (under 1.5×): {:.0} %  ·  power drop/before, middle {:.2}, lowest tenth {:.2}",
+        share(&|x| x.1.power <= x.0.power), share(&|x| x.1.power < 1.5 * x.0.power), med(r.iter().map(|x| x.1.power / x.0.power.max(1.0)).collect()),
+        { let mut v: Vec<f64> = r.iter().map(|x| x.1.power / x.0.power.max(1.0)).collect(); v.sort_by(|a, b| a.total_cmp(b)); v.get(v.len() / 10).copied().unwrap_or(0.0) });
+    println!("  hits a second in the fastest drop: {:.1}", r.iter().map(|x| x.1.hits).fold(0.0, f64::max));
+}

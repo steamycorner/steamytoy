@@ -1,0 +1,1126 @@
+/* 1.67.0: the look of gen only (taken out of app.css, in the same order; app.css is loaded first). */
+.fun-body { min-height: 0; display: grid; }
+#v-fun[data-sub="player"] #f-play { display: grid; }
+#f-play { grid-template-columns: clamp(260px, 21cqw, 330px) minmax(0, 1fr) clamp(290px, 23cqw, 370px); min-height: 0; }
+/* the right sidebar: the steamyscript, everything open – only for videos with a steamyscript, or none yet */
+#f-play.no-studio { grid-template-columns: clamp(260px, 21cqw, 330px) minmax(0, 1fr); }
+#f-play.no-studio .fun-studio { display: none; }
+.studio-card { gap: 4px; }
+.studio-head { display: flex; align-items: center; gap: 9px; }
+.studio-head .au-state { margin-left: auto; }
+.studio-card .au-h .t { font-size: 14px; }
+.studio-card .au-h .n { background: #fff; }
+.studio-card .au-fine { display: flex; flex-direction: column; }
+.studio-card .au-fine .au-step { padding-top: 16px; }
+.studio-card .au-ask { margin-bottom: 4px; }
+.fun-left > .side-lock { padding: 14px; }
+/* quieter small print: a slider's end labels show while the mouse is on it; explanations smaller and dimmer */
+/* a slider's end labels keep their space and only fade in – unfolding them on hover pushed everything below down
+   and the sliders ran away from the mouse (0.28.15) */
+.fun-left .au-sl .au-ends { opacity: 0; transition: opacity .15s; }
+.fun-left .au-sl:hover .au-ends, .fun-left .au-sl:focus-within .au-ends { opacity: 1; }
+.fun-left .au-step { padding-top: 20px; }
+.fsec-body { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; }
+.fgroup { display: flex; flex-direction: column; gap: 10px; }
+.fg-t { font: 600 12.5px var(--s-font); color: #fff; }
+.toyline { padding: 9px 10px; border: 1px solid var(--s-line); background: var(--s-bg); font-size: 12px; color: var(--s-muted); }
+.stepper { display: flex; gap: 6px; }
+.sw2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fun-right { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: #000; }
+.tm-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tm-svg line { stroke: rgba(255,255,255,.35); stroke-width: 2; stroke-dasharray: 4 5; }
+.stage:hover .tm-h, .tmark.dragging .tm-h { opacity: 1; }
+.tmark.vibe .tm-svg, .tmark.vibe .tm-top { display: none; }
+.tmark.noline .tm-svg { display: none; }
+.tmark.h-always .tm-h { opacity: 1; }
+.tmark.h-hidden .tm-h { display: none; }   /* (1.5.5) a script is being made: nothing looks like play */
+.play-no #pl-play { background: var(--s-line-strong); color: var(--s-muted); cursor: not-allowed; }
+.play-no #ed-play { opacity: .4; cursor: not-allowed; }
+.fun-right.reveal .scriptview { display: block; }
+.fun-right.reveal .timeline { height: 14px; background: rgba(255,255,255,.07); }
+.fun-right.reveal .timeline canvas { display: block; }
+.fun-right.reveal .timeline .done { background: rgba(0,0,0,.3); border-right: 2px solid #fff; }
+/* 1.215.0: what has played stays readable: a little darker, no glow around it */
+.fresh .view .fun-right:not(.noscript) .timeline #done { box-shadow: none; }
+.ctrlrow { display: flex; align-items: center; gap: 4px; }
+.reveal-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--s-line); background: transparent; color: var(--s-fg-2); font: 600 12px var(--s-font); cursor: pointer; white-space: nowrap; }
+.fs #f-play, .fs #v-fun.mlib-on #f-play { grid-template-columns: minmax(0, 1fr) !important; }
+
+/* toy timing (fine-tune) */
+.toytime { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--s-line); background: var(--s-bg); }
+
+/* favorites */
+.favbtn { width: 32px; height: 30px; display: none; place-items: center; background: none; border: 1px solid transparent; color: var(--s-muted); cursor: pointer; flex: none; }
+#v-fun[data-sub="player"] .favbtn { display: grid; }
+
+/* steamyscript progress */
+/* steamyscript panel */
+.au-state { font-size: 11.5px; display: inline-flex; align-items: center; gap: 6px; color: var(--s-muted); }
+.au-state.dirty { color: var(--s-orange); }
+.au-line { height: 70px; background: #000; border: 1px solid var(--s-line-soft); position: relative; }
+.au-line canvas { width: 100%; height: 100%; display: block; }
+.au-step { padding-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+.au-h { display: flex; align-items: center; gap: 8px; }
+.au-h .t { font: 600 13px var(--s-font); color: #fff; }
+/* your own styles */
+/* the name box: the name on its own row, then Save new · Save as “…” · Cancel */
+/* the two save buttons side by side, framed – into the style you're in, or a new one */
+/* while the name box is open, its own buttons do the saving */
+.au-shape { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.au-spec { height: 86px; cursor: pointer; background: #000; border: 1px solid var(--s-line-soft); touch-action: none; padding-top: 10px; }
+.au-spec:focus-visible { outline: 2px solid var(--s-magenta); outline-offset: 2px; }
+.au-spec i.on.hov { outline-color: #fff; }
+.au-spec-help { font-size: 11px; line-height: 1.45; }
+.au-spec .nolv { position: absolute; left: 0; right: 0; top: 4px; text-align: center; font-style: normal; font-size: 11px; color: var(--s-muted); pointer-events: none; }
+
+.au-ends { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--s-dim); }
+.au-sl { display: flex; flex-direction: column; gap: 4px; }
+.au-sl + .au-sl { margin-top: 6px; }
+.au-adv { margin-top: 16px; border-top: 1px solid var(--s-line-soft); padding-top: 10px; }
+.au-adv summary { cursor: pointer; font-size: 12px; color: var(--s-muted); list-style: none; }
+.au-adv summary::-webkit-details-marker { display: none; }
+.au-foot { position: sticky; bottom: -10px; margin: 14px -14px -14px; padding: 12px 14px; border-top: 1px solid var(--s-line); background: var(--s-window); display: flex; gap: 8px; align-items: center; z-index: 2; }
+
+/* steamyscript at work: a big panel in the card (and a badge on the video) – hard to miss */
+.au-busy { display: flex; flex-direction: column; gap: 10px; padding: 14px; margin: 4px 0 2px; border: 1px solid var(--s-magenta); background: color-mix(in srgb, var(--acc) 8%, transparent); box-shadow: 0 0 18px color-mix(in srgb, var(--acc) 18%, transparent); }
+.au-busy-top { display: flex; align-items: center; gap: 10px; }
+.au-busy-pc { margin-left: auto; font: 700 18px var(--s-font); color: var(--s-magenta); font-variant-numeric: tabular-nums; }
+.au-bar { height: 8px; background: rgba(255,255,255,.08); position: relative; overflow: hidden; }
+.au-busy-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--s-dim); }
+.au-busy-note { font-size: 10.5px; color: var(--s-dim); }
+.au-status.warn { border-color: var(--s-orange); background: rgba(255,160,40,.08); }
+.au-status.err { border-color: var(--s-error); background: rgba(255,70,70,.08); }
+.au-status.ok b.big { display: block; font-size: 14px; margin-bottom: 2px; }
+/* 1.22.0 – a script is being made: light runs around the player, the number stands in the middle */
+.stage-run { display: none; position: absolute; inset: 0; z-index: 4; pointer-events: none; background: radial-gradient(60% 60% at 50% 50%, rgba(5,4,7,.82), rgba(5,4,7,.5)); box-shadow: inset 0 0 70px color-mix(in srgb, var(--acc) 28%, transparent); }
+.stage-busy.big .au-spin { display: none; } .stage-busy em:empty { display: none; } .stage-busy.big .sb-x { margin: 12px 0 0; padding: 6px 16px; }
+.stage-busy.ok .au-spin { display: none; }
+/* 1.88.1 (the user: "Maybe have the loading screen say "STEAMING" ? :D") */
+.sb-w { display: none; } .stage-busy.big:not(.ok) .sb-w { display: block; font: 800 clamp(20px, 3.2cqw, 40px)/1 var(--f-shout, var(--s-font)); font-stretch: condensed; letter-spacing: .06em; color: var(--acc); text-shadow: 0 0 18px color-mix(in srgb, var(--acc) 45%, transparent), 0 1px 4px #000; margin-bottom: 4px; }
+/* 1.109.2 (the user: "make the big text in the middle way smaller and then also the "steaming" the color of the mode") */
+.view .stage-busy.big b:is(#stage-busy-pc, .sb-pc) { font-size: clamp(22px, 2.8cqw, 36px); }
+/* 1.216.0 the glitch of the tabs and the mark, for the whole middle part: torn into strips, cyan and pink apart, then it stands (gen.js sbGlitch) */
+.stage-busy.big.sb-in { animation: sb-in 460ms steps(1, end) 1 both; } .stage-busy.big.sb-out { animation: sb-out 460ms steps(1, end) 1 both; } .stage-busy.sb-out, .stage-busy.sb-out * { pointer-events: none; } #stage:has(> .sb-out) > .bigpause { visibility: hidden; }
+@keyframes sb-in {
+    0% { opacity: 0; } 8% { opacity: 1; clip-path: inset(47% -20% 46% -20%); translate: -26px 0; scale: 1.25 1; filter: drop-shadow(-14px 0 #39f3ff) drop-shadow(14px 0 #ff3df2); }
+    20% { opacity: 0; } 28% { opacity: 1; clip-path: inset(0 -20% 62% -20%); translate: 18px 0; scale: 1; filter: drop-shadow(11px 0 #39f3ff) drop-shadow(-11px 0 #ff3df2); }
+    42% { clip-path: inset(34% -20% 18% -20%); translate: -12px 0; filter: drop-shadow(-9px 0 #39f3ff) drop-shadow(9px 0 #ff3df2); }
+    56% { clip-path: inset(-20%); translate: 7px 0; transform: translate(-50%, -50%) skewX(-6deg); filter: drop-shadow(6px 0 #39f3ff) drop-shadow(-6px 0 #ff3df2); }
+    72% { clip-path: inset(-20%); translate: -4px 0; transform: translate(-50%, -50%); filter: drop-shadow(-4px 0 #39f3ff) drop-shadow(4px 0 #ff3df2); }
+    88% { translate: 0 0; filter: drop-shadow(-2px 0 #39f3ff) drop-shadow(2px 0 #ff3df2); } 100% { opacity: 1; clip-path: none; translate: 0 0; filter: none; } }
+@keyframes sb-out {
+    0% { filter: drop-shadow(-3px 0 #39f3ff) drop-shadow(3px 0 #ff3df2); } 14% { translate: 6px 0; transform: translate(-50%, -50%) skewX(-6deg); filter: drop-shadow(7px 0 #39f3ff) drop-shadow(-7px 0 #ff3df2); }
+    30% { clip-path: inset(30% -20% 14% -20%); translate: -14px 0; transform: translate(-50%, -50%); filter: drop-shadow(-10px 0 #39f3ff) drop-shadow(10px 0 #ff3df2); }
+    46% { opacity: 1; clip-path: inset(0 -20% 58% -20%); translate: 20px 0; scale: 1; filter: drop-shadow(12px 0 #39f3ff) drop-shadow(-12px 0 #ff3df2); }
+    60% { opacity: 0; } 68% { opacity: 1; clip-path: inset(47% -20% 46% -20%); translate: -24px 0; scale: 1.3 1; filter: drop-shadow(-14px 0 #39f3ff) drop-shadow(14px 0 #ff3df2); }
+    84%, 100% { opacity: 0; } }
+
+#au-name { display: inline-flex; align-items: center; gap: 6px; }
+.favbtn { display: grid; }
+.sidebtn { width: 32px; height: 30px; flex: none; }
+#v-fun.noside #f-play { grid-template-columns: minmax(0, 1fr) 44px; }
+
+/* ---- no toy: steamyfun plays the video, its sidebar waits for a toy (0.4.11) ---- */
+.side-lock { display: none; gap: 8px; padding: 14px; margin-bottom: 14px; background: var(--s-surface-3); border: 1px solid var(--s-line); border-left: 2px solid var(--s-magenta); }
+.side-lock .s-btn { justify-self: start; }
+#v-fun.notoy .side-lock { display: grid; }
+
+/* steamyscript: what it heard – the song map (height = how much is going on) */
+.au-note { font-size: 12px; color: var(--s-fg); line-height: 1.4; }
+.au-note .warn-t { color: var(--s-orange); }
+.au-map { position: relative; height: 30px; background: #000; border: 1px solid var(--s-line-soft); cursor: pointer; overflow: hidden; }
+.au-map .k-drop { top: 0; background: var(--s-magenta); }
+.au-map .k-build-up { top: 0; background: linear-gradient(90deg, var(--s-violet), var(--s-magenta)); clip-path: polygon(0 75%, 100% 0, 100% 100%, 0 100%); }
+.au-map .k-groove { top: 38%; background: var(--s-violet); }
+.au-map .k-pump { top: 55%; background: repeating-linear-gradient(90deg, rgba(255,61,242,.75) 0 2px, transparent 2px 4px); }
+.au-map .k-calm { top: 78%; background: rgba(255,255,255,.22); }
+.au-map .k-break { top: 0; background: transparent; }
+.au-map .tc { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed rgba(255,255,255,.7); pointer-events: none; }
+.au-legend span { background: none; }   /* (Calm took the map's grey, tight around its word) */
+.au-legend { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 10.5px; color: var(--s-dim); }
+.au-fine { margin-top: 14px; }
+.au-fine .au-step { padding-top: 12px; }
+.au-noai { font-size: 10.5px; color: var(--s-dim); }
+.au-status.ok .ok-t { display: none; }
+.au-busy-pc { white-space: nowrap; }
+
+/* ===== steamyfun with tabs (0.17.0, your pick C): each sidebar shows one part at a time ===== */
+.ptabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-bottom: 1px solid var(--s-line-strong); flex: none; position: sticky; top: 0; z-index: 3; background: var(--s-bg); }
+.ptabs button em:empty { display: none; }
+.fun-left .ppane .fsec-body { padding: 0; }
+/* the steamyscript: the part's own title, no numbers or lines between steps */
+.studio-card #au-ctrl > .ptabs { margin: 4px -14px 2px; }
+.studio-card .au-step[data-pane] { border-top: 0 !important; margin-top: 0 !important; padding-top: 12px; }
+.studio-card [data-pane] .au-h .n { display: none; }
+.studio-card [data-pane] .au-h .t { font: 800 15px var(--s-font); }
+.sl-empty { padding: 18px 4px; color: var(--s-dim); font-size: 12.5px; }
+.pcard { border: 1px solid var(--s-line); background: var(--s-surface); }
+.fun-left .ppane.pcard { padding: 0 12px 12px; gap: 11px; }
+.studio-card .au-step.pcard { padding: 0 12px 12px !important; margin-top: 10px !important; border: 1px solid var(--s-line) !important; gap: 9px; }
+.pcard-h { display: flex; align-items: center; gap: 8px; margin: 0 -12px; padding: 10px 12px; width: calc(100% + 24px); background: rgba(255,255,255,.035); border: 0; border-bottom: 1px solid var(--s-line); color: #fff; font: 700 12.5px var(--s-font); cursor: pointer; text-align: left; }
+.pcard.folded { padding-bottom: 0 !important; }
+.pcard.folded .pcard-h { border-bottom: 0; }
+.pcard.folded .pcard-h .chev { transform: rotate(-45deg); margin-top: 0; }
+.pcard.folded > :not(.pcard-h) { display: none !important; }
+/* the card header carries the title: the old titles inside step back */
+.pcard .pp-title { font-size: 0; } .pcard .pp-title small { font-size: 11.5px; margin: 0; }
+.pcard .pp-title:not(:has(small)) { display: none; }
+.studio-card .pcard .au-h .t, .studio-card .pcard .au-h .n { display: none; }
+.studio-card .pcard .au-h .q { margin-left: 0; text-align: left; }
+/* the Feels card: one picker, ★, Styles… – one line only when there's something to keep */
+
+/* the keep box: one line of text (no change in height as it says other things) */
+
+/* steamyscript: song parts, groove, hit shape, layers (0.24.0) */
+.ap-mix { display: grid; gap: 6px; }
+.ap-mix-head { display: none; }
+.ap-mix-row { display: grid; grid-template-columns: minmax(0, 1fr) 40px 96px; grid-template-areas: "l v s" "r r r"; align-items: center; gap: 3px 6px; }
+.ap-mix-row .ap-mix-l { grid-area: l; } .ap-mix-row b { grid-area: v; }
+.ap-mix-l { font-size: 12px; color: var(--s-fg-2); }
+.ap-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.ap-layers { display: grid; gap: 8px; padding-top: 4px; border-top: 1px solid var(--s-line); }
+.ap-layer-sl { display: grid; gap: 4px; }
+.ap-layers:not(.on) .ap-layer-sl { display: none; }
+.layers-on #au-pre, .layers-on #au-spec, .layers-on .au-spec-help, .layers-on #au-spec + .au-ends { display: none; }
+.scriptview:hover .sv-zoom { opacity: 1; }
+.app:not(.show-keys) .fun-keys { display: none; }
+
+/* steamyscript: recipes, curve pickers, parts in the song map's colours (0.25.0) */
+.ap-recipes { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.ap-recipes button b { font-size: 12px; color: #fff; font-weight: 600; } .ap-recipes button small { font-size: 10.5px; color: var(--s-dim); line-height: 1.3; }
+.ap-pick { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+.ap-pick.ap-shapes { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); }   /* (1.149.0) Beat's ten hit shapes, two rows */
+#fx-shape .fx-asis { grid-column: 1 / -1; grid-template-columns: 60px auto; justify-content: center; align-items: center; gap: 10px; }
+.ap-pick button path { fill: none; stroke: var(--s-fg-2); stroke-width: 1.6; vector-effect: non-scaling-stroke; } .ap-pick button.on path { stroke: var(--s-magenta); }
+.ap-over { width: 100%; height: 46px; background: #000; border: 1px solid var(--s-line); display: block; }
+.ap-mix-row { --pc: var(--s-violet); }
+.ap-mix-row[data-part="build"] { --pc: #b13bff; } .ap-mix-row[data-part="drop"] { --pc: var(--s-magenta); } .ap-mix-row[data-part="break"] { --pc: rgba(255,255,255,.45); }
+.ap-mix-row .ap-mix-l { display: flex; align-items: center; gap: 6px; }
+.ap-mix-row[data-part="build"] .ap-mix-l::before { background: linear-gradient(90deg, var(--s-violet), var(--s-magenta)); }
+.ap-mix-row .ap-spd button.on { box-shadow: inset 0 -2px 0 var(--pc); background: color-mix(in srgb, var(--pc) 16%, transparent); }
+.ap-mix-row .ap-mix-l { white-space: nowrap; font-size: 11.5px; }
+.ap-mix-row { grid-template-columns: minmax(0, 1fr) 36px 90px; }
+
+/* a video without a script: the script view and the heatmap stay away (0.25.6) */
+.fun-right.reveal.noscript .scriptview, .fun-right.reveal.noscript .timeline canvas { display: none; }
+.fun-right.reveal.noscript .timeline { height: 6px; background: rgba(255,255,255,.1); }
+.fun-right.reveal.noscript .timeline .done { background: var(--s-grad); border-right: 0; }
+
+/* ===== steamyfun B2 (0.26.0): one panel on the right – Video · How it feels · Timing; your toy's feel sits on top of the
+   steamyscript. The left sidebar is gone (its cards live in the panel now). ===== */
+#f-play, #f-play.no-studio { grid-template-columns: minmax(0, 1fr) clamp(320px, 27cqw, 400px); }
+/* 1.36.0 – the mini steamylib (No 39, B · List): on the left of the player, folds with the button at the left end of the bar */
+.ml-ft { display: flex; justify-content: space-between; align-items: center; padding: 7px 8px; border-top: 1px solid var(--s-line); color: var(--s-dim); font-size: 11.5px; }
+#f-play .fun-left { display: none !important; }
+#f-play.no-studio .fun-studio { display: flex; }
+.b2-pane { display: none; flex-direction: column; gap: 10px; }
+.b2-pane.on { display: flex; }
+.fun-studio:not(.b2-feel) #fsec-auto { display: none !important; }
+.b2-pane .ppane.pcard { padding: 0 12px 12px; gap: 11px; display: flex; flex-direction: column; }
+.b2-own { display: grid; gap: 8px; padding: 0 12px 12px; border: 1px solid var(--s-line); border-left: 2px solid var(--s-magenta); background: var(--s-surface); }
+.b2-own-h { display: flex; margin: 0 -12px; padding: 10px 12px; font: 700 12.5px var(--s-font); color: #fff; background: rgba(255,255,255,.035); border-bottom: 1px solid var(--s-line); }
+.b2-own .s-btn { justify-content: center; }
+.b2-lockslot { margin: 10px 0 0; }
+/* the left sidebar's card styles, for the same cards in the panel */
+.b2-pane .au-sl .au-ends { opacity: 0; transition: opacity .15s; }
+.b2-pane .au-sl:hover .au-ends, .b2-pane .au-sl:focus-within .au-ends { opacity: 1; }
+.b2-pane .au-step { padding-top: 20px; }
+.b2-pane .ppane .fsec-body { padding: 0; }
+.b2-pane .ppane.pcard { padding: 0 12px 12px; gap: 11px; }
+
+/* B2: your toy, compact */
+.b2-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.b2-more { border: 1px solid var(--s-line); background: rgba(255,255,255,.02); }
+.b2-more > summary::-webkit-details-marker { display: none; }
+.b2-more > summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.b2-more[open] > summary::after { transform: rotate(45deg); }
+.b2-more[open] > summary { border-bottom: 1px solid var(--s-line); color: #fff; }
+.b2-more-b { padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+.b2-more-b .sw2 { grid-template-columns: 1fr 1fr; }
+
+/* B2: the panel minimizes to a slim rail (0.26.1) – automatic for a video without a script, or with S / › / the button */
+.b2-rail { display: none; }
+#v-fun.noside .fun-studio > :not(.b2-rail) { display: none !important; }
+#v-fun.noside .b2-rail { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; height: 100%; }
+.b2-rail .b2-rail-make .i { width: 16px; height: 16px; }
+
+/* a hand-made steamyscript (0.26.3) */
+.au-hand { display: grid; gap: 3px; padding: 9px 11px; margin-bottom: 8px; border: 1px solid color-mix(in srgb, var(--acc) 45%, transparent); border-left: 3px solid var(--s-magenta); background: color-mix(in srgb, var(--acc) 7%, transparent); font-size: 12px; color: var(--s-fg-2); line-height: 1.45; }
+
+/* the cuts in the picture (0.27.0) */
+.au-cuts { font-size: 11.5px; color: var(--s-fg-2); padding: 4px 0 2px; }
+
+/* steamygrind (0.28.0) – amber; one player, the kind decides the card */
+.gr-why { border-left: 2px solid var(--s-amber); background: rgba(255,181,71,.06); padding: 6px 9px; font-size: 11.5px; color: var(--s-fg-2); margin-bottom: 6px; }
+/* 0.28.9: from an older steamytoy */
+.au-older { display: flex; align-items: center; gap: 8px; padding: 7px 9px; margin-bottom: 6px; border-left: 2px solid var(--s-cyan); background: rgba(57,243,255,.06); font-size: 11.5px; color: var(--s-fg-2); }
+
+/* steamytoy Pro: the AI's progress */
+
+/* steamygrind's amber sits next to the warning orange: warnings there keep ⚠ + their word (design guide 5) */
+
+/* steamytoy Pro: steamygen – one tab; its own cards, the badge on the video, the parts list */
+
+#fun-studio.k-gen #au-ask { border-left-color: #ff9a9e; }
+#au-beatai, #au-eyes { margin-top: 8px; } #au-beatai.busy, #au-eyes.busy { opacity: .5; pointer-events: none; }
+
+.gen-badge { position: absolute; right: 12px; top: 12px; z-index: 4; font-size: 11.5px; background: rgba(5,4,7,.82); border: 1px solid rgba(255,255,255,.12); padding: 4px 10px; color: var(--s-fg-2); pointer-events: none; }
+
+/* steamygen's Story: one row per part */
+
+/* one line, whatever the mix label says ("♪ 60 % · 〰 40 %" is longer than "♪ music") – a wrap made the list jump */
+
+ 
+   /* the story tab shows it */
+
+ 
+
+/* the PMV hint in steamybeat: magenta (amber is steamygrind's) */
+#v-fun .gr-why { border-left-color: var(--s-magenta); background: color-mix(in srgb, var(--acc) 6%, transparent); }
+
+/* ---- steamytoy Pro: steamygen's sidebar – no tabs, three chapters (mock-up 2B): 1 AI → 2 Toy → 3 Sound tools.
+   A big coloured number + name per chapter (sticky), a rail of its colour down its length, a striped divider between.
+   Inside: no boxes – the cards' titles become small headings in the chapter's colour. Font: Segoe UI Variable. */
+#gen-flow { display: none; }
+.fun-studio.gen-flow #gen-flow { display: flex; flex-direction: column; margin: 0 -10px; }
+.gch { position: relative; padding: 0 12px 18px 14px; }
+.gch-ai { --k: #39f3ff; --k-ln: rgba(57,243,255,.35); }
+.gch-toy { --k: #ff3df2; --k-ln: rgba(255,61,242,.35); }
+.gch-snd { --k: #ffb547; --k-ln: rgba(255,181,71,.35); }
+.gch-hd { position: sticky; top: 0; z-index: 4; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; margin: 0 -12px 12px -14px; padding: 14px 12px 10px 14px; background: var(--s-surface); border-bottom: 1px solid var(--k-ln); }
+/* (1.4.1) Classic's column: the same chapters in its own colours */
+.fun-studio.gf-classic .gch-ai { --k: #a77bff; --k-ln: rgba(167,123,255,.38); }
+.fun-studio.gf-classic .gch-toy { --k: #3ddc84; --k-ln: rgba(61,220,132,.35); }
+.fun-studio.gf-classic .gch-snd { --k: #ff8a6b; --k-ln: rgba(255,138,107,.35); }
+
+.fun-studio.gf-classic .gch-ai .s-btn-primary { background: linear-gradient(90deg, #7b2cff, #a77bff); border-color: transparent; color: #fff; }
+.fun-studio.gf-classic .gch-ai .s-btn-primary:hover { filter: brightness(1.12); }
+/* which maker is picked: the chip on steamygen's tab, the word on the folded rail, the Classic | Pro switch */
+
+/* (1.4.9) the sound check above Make */
+.snd-tip { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 6px 8px; align-items: start; padding: 9px 10px; border: 1px solid var(--s-line-strong); background: rgba(255,255,255,.03); font-size: 12px; color: var(--s-fg-2); line-height: 1.45; text-align: left; }
+.snd-tip .st-ic { font-size: 15px; line-height: 1.25; text-align: center; }
+.gch-div { height: 10px; background: repeating-linear-gradient(135deg, #020103 0 6px, #0e0b13 6px 12px); border-top: 1px solid var(--s-line-strong); border-bottom: 1px solid var(--s-line-strong); }
+.gch-in.b2-pane { gap: 16px; }
+.gch .b2-pane { display: flex; flex-direction: column; gap: 16px; }
+/* flat inside: no card boxes */
+.gch .pcard, .gch .studio-card, .gch .ppane { border: 0 !important; background: none !important; box-shadow: none !important; }
+.gch .ppane, .gch .b2-pane .ppane, .gch .b2-pane .ppane.pcard { padding: 0 !important; }
+.gch .studio-card .au-step.pcard { padding: 0 !important; margin-top: 16px !important; border: 0 !important; background: none !important; }
+ 
+.gch .fsec-body { padding: 0; }
+.gch .pcard-h:hover { background: none; }
+.gch .pcard-h .chev { display: none; }
+.gch .studio-head { padding: 0 0 6px; }
+
+/* the parts live in the story (scenes, clothing, reveals) – the short list would say it twice. (1.73.0, Idea 3 B1) the card
+   itself is back as "This video": the strip you click to turn a part around; only the list stays out */
+
+.gch-none { display: none; }
+.gch-snd:has(#au-ctrl.hidden) .gch-none { display: block; }
+
+/* nothing in steamygen's column changes height on hover (user: "The layers keep bouncing around … Make sure that the
+   design can not bounce around when you change things"): a slider's end labels used to unfold under it on hover and push
+   everything below down – moving from Kick to Snare made the sliders run away. Their space is kept; they only fade in. */
+.gch .au-sl .au-ends { max-height: none !important; overflow: visible; opacity: 0; transition: opacity .15s; }
+.gch .au-sl:hover .au-ends, .gch .au-sl:focus-within .au-ends { opacity: 1; }
+.gch .au-status:empty { display: none; }
+
+/* the tools that only change music parts – greyed out when a video has none (a normal clip) */
+
+   /* both texts in one cell – the box is as tall as the longer, whichever shows */
+
+.joi-ic { width: 16px; height: 16px; flex: none; fill: none !important; stroke: var(--jh); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } #ask-pop.joi .joi-ic { width: 22px; height: 22px; vertical-align: -3px; margin-right: 9px; }   
+
+ /* 1.57.0 */
+
+/* what only shapes Pro's own script has nothing to say here */
+
+/* (1.4.10) the other maker's script plays: this tab offers its own – none of the other one's settings here */
+
+/* 1.7.0 – who the script is for */
+
+/* Pro hidden: no tab, no AI view, no AI anywhere */
+.app.ai-off #ai-view-bar, .app.ai-off .ai-boxes { display: none !important; }
+/* Pro: the AI's story behind a one-line summary */
+
+.pb-split > .reveal-btn { border-right-width: 0; }
+.pb-split > .reveal-btn.on + .pb-more { border-color: var(--s-magenta); border-left-color: color-mix(in srgb, var(--acc) 35%, transparent); color: var(--s-fg-2); }
+.pb-split > .ai-bar-btn.on + .pb-more { border-color: #ff3d8c; border-left-color: rgba(255,61,140,.35); }
+ .k4-player > .fun-right { flex: 1; }
+
+.stage-busy .sb-x:hover { background: color-mix(in srgb, var(--acc) 25%, transparent); border-color: var(--s-magenta); }
+
+/* 1.6.0 – soft start and timer: the clock in the player's bar (with the time left), its menu, the note before it stops */
+.ctrlrow .pl-timer.set { width: auto; padding: 0 9px 0 7px; gap: 5px; }
+.fun-right.reveal:not(.noscript) .timeline .done { border-right: 0; }
+/* 1.6.0 – the AI view looks first, then the video starts */
+/* 1.35.0: a small note in the corner while the video plays, not a wait screen */
+
+/* a small window: the player's buttons take a second row instead of being cut off */
+.ctrlrow { flex-wrap: wrap; } .ctrlrow .msg { flex: 1 1 0; width: 0; min-width: 0; }
+/* 1.25.0 – steamyfix */
+#v-fix { grid-template-columns: clamp(300px, 25cqw, 380px) minmax(0, 1fr); min-height: 0; }
+#v-fix.fx-empty .fx-top, #v-fix.fx-empty .fx-h, #v-fix.fx-empty .fx-list, #v-fix.fx-empty .fx-foot, #v-fix.fx-empty .fx-why, #v-fix.fx-empty .fx-ba { display: none; }
+/* 1.36.1 – without a video: the real screen dimmed, amber labels on its three parts, a card in the middle (mockup C, steamyfix-empty-concepts.html) */
+#v-fix.fx-ghost .fx-top, #v-fix.fx-ghost .fx-foot { display: grid; } #v-fix.fx-ghost .fx-h, #v-fix.fx-ghost .fx-list, #v-fix.fx-ghost .fx-ba { display: block; }
+#v-fix.fx-ghost .fx-list { flex: none; }
+.fx-lab { display: none; font: 10.5px/1.3 Consolas, "Cascadia Mono", monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--s-amber); border-left: 2px solid var(--s-amber); padding: 2px 0 2px 7px; pointer-events: none; white-space: nowrap; }
+#v-fix.fx-ghost .fx-lab { display: block; }
+.fx-lab1 { align-self: flex-start; margin: 12px 14px 0; flex: none; }
+.fx-mid { position: relative; } .fx-ba { position: relative; }
+.fx-lab2 { position: absolute; z-index: 3; top: 12px; right: 14px; border-left: 0; border-right: 2px solid var(--s-amber); padding: 2px 7px 2px 0; }
+.fx-lab3 { position: absolute; z-index: 3; left: 12px; top: -26px; }
+#v-fix.fx-ghost #fx-player { display: flex; background: #000 linear-gradient(135deg, color-mix(in srgb, var(--acc) 5%, transparent), rgba(57, 243, 255, .03)); }
+.fresh #v-fix.fx-ghost #fx-player::after { display: none; }
+#fx-none.fx-card { margin: auto; width: min(440px, 92%); max-width: none; gap: 12px; justify-items: stretch; text-align: left; padding: 22px 22px 18px; border: 1px solid var(--s-magenta);
+    background: rgba(12, 8, 16, .96) !important; box-shadow: 0 0 0 1px color-mix(in srgb, var(--acc) 20%, transparent), 0 0 34px color-mix(in srgb, var(--acc) 30%, transparent); color: var(--s-fg-2); position: relative; z-index: 2; }
+#fx-none.fx-card > b { text-align: center; } .fresh .view #fx-none.fx-card > b { font-size: 28px; }
+.fx-c-t { text-align: center; font-size: 13px; line-height: 1.45; margin-bottom: 4px; }
+.fx-c-list { display: grid; gap: 6px; }
+.fx-vr { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: left; padding: 6px 8px 6px 6px; background: transparent; border: 1px solid var(--s-line); color: var(--s-fg-2); font: inherit; cursor: pointer; }
+.fx-vr:hover { border-color: var(--s-magenta); color: #fff; }
+.fx-vth { width: 58px; aspect-ratio: 16 / 9; overflow: hidden; background: #000; position: relative; }
+.fx-vt { display: grid; gap: 2px; min-width: 0; }
+.fx-c-none { display: grid; gap: 6px; padding: 14px; border: 1px dashed var(--s-line-strong); font-size: 12.5px; line-height: 1.5; text-align: center; }
+#fx-none.fx-card .s-btn { justify-self: center; }
+.fx-side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--s-line); position: relative; }
+.fx-top { display: grid; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--s-line); flex: none; }
+.fx-q { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; font-size: 12.5px; color: var(--s-fg-2); }
+.fx-h { padding: 12px 14px 8px; font: 700 13px var(--s-font); color: #fff; flex: none; }
+.fx-list { flex: 1; min-height: 0; overflow: auto; }
+.fx-r { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; padding: 11px 14px; border-bottom: 1px solid var(--s-line-soft); cursor: pointer; }
+.fx-r:hover { background: var(--s-card-hover); } .fx-r.sel { box-shadow: inset 2px 0 0 var(--s-amber); background: rgba(255,181,71,.05); }
+.fx-r.off b, .fx-r.off span { opacity: .6; }
+.fx-n { border: 1px solid var(--s-line); background: none; color: var(--s-fg-2); font: 600 11px var(--s-font); padding: 3px 7px; cursor: pointer; white-space: nowrap; } .fx-n:hover { border-color: var(--s-amber); color: var(--s-amber); }
+.fx-foot { display: grid; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--s-line); flex: none; } .fx-foot .row { flex-wrap: wrap; gap: 6px; } .fx-foot .row:not(:has(> :not(.hidden))) { display: none; }
+.fx-why { display: none; position: absolute; inset: 0; place-content: center; justify-items: center; gap: 10px; padding: 26px; text-align: center; background: var(--s-bg); font-size: 12.5px; line-height: 1.5; color: var(--s-fg-2); }
+.fx-empty .fx-why { display: grid; }
+.fx-mid { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #000; }
+.fx-ba { flex: none; background: var(--s-bg); border-top: 1px solid var(--s-line); } .fx-empty .fx-ba { display: none; }
+.fx-bar { display: flex; align-items: center; gap: 10px; padding: 7px 12px; font-size: 12px; color: var(--s-fg-2); }
+.fx-cv { position: relative; height: clamp(120px, 20cqh, 210px); } .fx-cv canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+.fx-l { position: absolute; left: 12px; top: 3px; font-size: 11.5px; color: var(--s-fg-2); pointer-events: none; } .fx-l.fx-b { top: calc(50% + 3px); }
+.fun-studio.gen-flow .ft-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0 -10px; position: sticky; top: 0; z-index: 6; background: var(--s-surface); border-top: 1px solid var(--s-line); border-bottom: 1px solid var(--s-line); }
+
+/* the folded rail: the five tabs as five buttons, a click opens the sidebar on that tab */
+.b2-rail [data-ftr] { display: none; }
+#v-fun.noside .fun-studio.gen-flow .b2-rail [data-ftr].on { color: #fff; border-right-color: var(--c); }
+/* the chapters' big headers go – the tab row says it now */
+.fun-studio.gen-flow #gen-flow .gch-hd, .fun-studio.gen-flow #gen-flow .gch-div { display: none !important; }
+.fun-studio.gen-flow #gen-flow .gch { border: 0 !important; margin: 0 !important; }
+.fun-studio.gen-flow #gch-ai .gch-in { min-height: 0 !important; padding-bottom: 6px !important; }
+/* which chapter shows on which tab */
+#fun-studio.gen-flow:not([data-ft=script]) #gch-ai, #fun-studio.gen-flow:not([data-ft=script]):not([data-ft=shape]) #gch-snd { display: none !important; }
+#fun-studio.gen-flow[data-ft=script] #au-fine, #fun-studio.gen-flow[data-ft=shape] #au-ctrl > .au-step, #fun-studio.gen-flow[data-ft=shape] #au-ctrl > details.au-adv { display: none !important; }
+#fun-studio.gen-flow[data-ft=shape]:has(#au-ctrl.hidden) #gch-snd .gch-none { display: none !important; }
+#fun-studio.gen-flow[data-ft=shape]:has(#au-ctrl.hidden)::after { content: "Make a steamyscript first (tab 1) – then shape it here."; display: block; padding: 22px 16px; color: var(--s-muted); }
+#fun-studio.gen-flow:not([data-ft=toy]):not([data-ft=timing]) #gch-toy { display: none !important; }
+#fun-studio.gen-flow[data-ft=toy] #b2-timing, #fun-studio.gen-flow[data-ft=timing] #fsec-feel { display: none !important; }
+#fun-studio.gen-flow:not([data-ft=video]) #b2-video { display: none !important; }
+/* Pro: the story and the AI view live on the Video tab only */
+
+#fun-studio.gen-flow[data-ft=video] #gch-ai .gch-in > :not(#gn-more):not(:has(#gn-more)) { display: none !important; }
+#fun-studio.gen-flow[data-ft=video] #gch-ai #fsec-auto, #fun-studio.gen-flow[data-ft=video] #gch-ai #b2-own { display: none !important; }
+
+/* one card open at a time: a closed card is its header line with its summary */
+.fun-studio.gen-flow #au-fine { margin: 0 !important; padding: 0 !important; gap: 0 !important; }
+#gen-flow .au-step.ft-shut > :not(.pcard-h) { display: none !important; }
+/* the toy's groups close the same way (Playback is its one "More" list) */
+/* the "new version" / hand-made bars on top of tab 1, for every kind of script */
+.au-top:empty { display: none; }
+.fresh #au-state.just { animation: f-jolt 160ms steps(4) 1; }
+.fresh .view #au-busy-pc { font-size: 22px; line-height: 1; text-shadow: -1px 0 var(--f-cy), 1px 0 var(--s-magenta); }
+.fresh #v-fun.noside .fun-studio.gen-flow .b2-rail [data-ftr] b { font-family: var(--f-shout); font-stretch: condensed; font-size: 17px; }
+
+/* ================= 1.37.0 – steamygen's sidebar: cards that read as buttons (Next update No 38, Fable's mockup A · Rows,
+   steamygen-sidebar-clickable-fable.html; the user: "i didnt even know that you can click on those lines"). Layout, cards and words stay. ================= */
+#fun-studio.gen-flow { --c: var(--acc); } #fun-studio.gen-flow[data-ft=shape] { --c: #9b6bff; } #fun-studio.gen-flow[data-ft=toy] { --c: #5ee6a0; }
+#fun-studio.gen-flow[data-ft=timing] { --c: #ff8a5c; } #fun-studio.gen-flow[data-ft=video] { --c: #ececf1; }
+/* tabs = bordered buttons, the one you're on joins the content with a 3 px line on top */
+.fun-studio.gen-flow .ft-tabs { gap: 4px; padding: 8px 10px 0; border-top: 0; }
+/* a card: a full-width row with a border, a boxed arrow, a white title and its value in a small box */
+/* the toy's groups and the nested "More" the same way */
+/* 1.37.0 small ones: the mini steamylib's sort (feedback 003-07), the size on the first start (003-02), the way into steamyedit (003-06) */
+.ml-so { display: flex; gap: 4px; padding: 0 8px 8px; } .ml-so select { flex: 1; min-width: 0; height: 26px; font-size: 12px; }
+
+/* 1.41.0 live controls on the player bar: Rest · I'm close · Finish, the intensity when it isn't 100 % */
+.pl-live { display: inline-flex; align-items: center; gap: 0; margin-left: 6px; }
+.pl-live .reveal-btn + .reveal-btn { margin-left: -1px; }
+
+.fun-studio.fix-on { display: flex; flex-direction: column; overflow: hidden; }
+.gen-fix { display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; }
+.gen-fix.hidden { display: none; }
+.gen-fix .fx-list { flex: 1; min-height: 0; overflow: auto; }
+.gen-fix .fx-why { display: none; }
+
+/* 1.46.2 Toy feel inside Fix (the user: "and they should be in the fix [tab] of course"): always open there, the list scrolls with it */
+.gen-fix { overflow: auto; } .gen-fix .fx-list { flex: none; overflow: visible; }
+
+/* (1.65.0) Fix's save, split: Save over it | Save as a copy */
+.fx-btns { display: flex; gap: 6px; } .fx-btns > .s-btn-primary { flex: 1; } .fx-btns > #fx-copy { flex: none; }
+/* 1.48.0 Fix's list (Fable's pick A, Brand/mockups/fix-list-concepts.html): always the same rows, three groups, what wasn't found is grey */
+.fx-list .fx-r { grid-template-columns: 26px minmax(0, 1fr) auto; gap: 0 10px; align-items: center; min-height: 30px; padding: 0 14px; cursor: pointer; }
+.fx-list .fx-r:focus-visible { outline: 1px solid var(--acc); outline-offset: -1px; }
+.fx-list .fx-r .s-switch i { width: 26px; height: 14px; } .fx-list .fx-r .s-switch i::after { width: 9px; height: 9px; top: 2px; left: 2px; } .fx-list .fx-r .s-switch.s-on i::after { left: 14px; }
+.fx-dash { font-style: normal; color: #5d5665; text-align: center; }
+.fx-list .fx-r .fx-v { font-size: 11.5px; line-height: 1; color: #8a8292; white-space: nowrap; text-align: right; }
+ .fx-list .fx-r.st-music .fx-v { color: #8d7a4a; }
+.fx-list .fx-r .fx-v .fx-n { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; } .fx-list .fx-r .fx-v .fx-n:hover { color: var(--acc); text-decoration: underline; }
+.fx-list .fx-r.sel { background: color-mix(in srgb, var(--acc) 10%, #0a090c); box-shadow: inset 2px 0 0 var(--acc); }
+.fx-list .fx-r .fx-d { grid-column: 2 / 4; margin: 1px 0 9px; font-size: 12px; line-height: 1.45; color: var(--s-fg-2); }
+/* 1.66.15 an edited copy: a calm note on top, the settings dimmed (inert) */
+.au-locked { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--s-line); border-left: 2px solid var(--acc, #9b6bff); border-radius: 0; background: rgba(255,255,255,.03); font-size: 12px; color: var(--s-muted); }
+.au-locked.hidden { display: none; }
+.au-locked-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+#au-ctrl.locked { display: none !important; }   /* (1.66.16: hidden, not dimmed – dimmed looked broken) */
+#v-fun.hand-ed #au-older, #v-fun.hand-ed .note-saves { display: none !important; }
+
+/* 1.69.0 – B1 (Idea 3, the user's pick): the pick on the video – four big cards in their kinds' colours (pick.js) */
+.gpick { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: min(22px, 3.5%); padding: 24px;
+    background: rgba(5,4,7,.72); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.gpick .gp-q { font: 800 clamp(18px, 2.1cqw, 26px) var(--s-font); color: #fff; letter-spacing: -.3px; text-align: center; }
+.gp-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 210px)); gap: 14px; width: 100%; justify-content: center; } .gp-cards:not(:has(> :nth-child(4))) { grid-template-columns: repeat(3, minmax(0, 210px)); }
+.gp-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 18px 16px 16px; min-height: 150px; text-align: left; cursor: pointer;
+    background: rgba(12,10,16,.92); border: 1px solid var(--s-line); color: var(--s-fg-2); font: 12.5px var(--s-font); transition: border-color .12s, box-shadow .12s, transform .12s; }
+.gp-card i { position: absolute; left: -1px; right: -1px; top: -1px; height: 4px; background: var(--k); }
+.gp-card b { font: 800 26px var(--s-font); color: var(--k); letter-spacing: -.4px; }
+.gp-card span { color: #e8e4ee; line-height: 1.35; flex: 1; }
+.gp-card em { font-style: normal; font-size: 11.5px; color: var(--k); border: 1px solid color-mix(in srgb, var(--k) 55%, transparent); padding: 2px 9px; display: inline-block; width: max-content; max-width: 100%; white-space: nowrap; box-sizing: border-box; }   /* (1.115.0, the user's 😏: the pill cut its own "AI") */
+.gp-card:hover:not(.off) { border-color: var(--k); box-shadow: 0 0 24px color-mix(in srgb, var(--k) 30%, transparent); transform: translateY(-2px); }
+.gp-card.off { opacity: .42; cursor: default; } .gp-card.off em { color: var(--s-dim); border-color: var(--s-line); }
+.gp-ask { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 24px 28px; max-width: 640px; width: 100%;
+    background: rgba(12,10,16,.94); border: 1px solid var(--k); box-shadow: 0 0 30px color-mix(in srgb, var(--k) 22%, transparent); }
+
+.gp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+.gp-two button { display: grid; gap: 4px; padding: 16px; text-align: left; cursor: pointer; background: rgba(255,255,255,.02); border: 1px solid var(--s-line); color: var(--s-dim); font: 12.5px var(--s-font); }
+.gp-two button b { font: 700 19px var(--s-font); color: #fff; }
+.gp-two button.on { border-color: var(--k); box-shadow: inset 0 -3px 0 var(--k); background: color-mix(in srgb, var(--k) 9%, transparent); color: #fff; }
+.gp-link { background: none; border: 0; color: var(--s-dim); font: 12.5px var(--s-font); cursor: pointer; text-decoration: underline dotted; } .gp-link.on { color: var(--k); }
+
+.gp-foot { display: flex; justify-content: space-between; width: 100%; gap: 10px; margin-top: 4px; }
+.gp-ask .s-btn-primary { background: var(--k); border-color: var(--k); color: #060507; }
+/* a draft made here: the sidebar's foot (Cancel · Edit it · Export →) and the lock on steamylib's tab */
+
+/* ================= 1.71.0 – the four slim sidebars (Idea 3 B1, brief B; the user: "why was this not redesigned?") =================
+   One column, no sub-tabs: the head, the cards that shape the waves open, the rest folded to one line (slim.js). */
+#fun-studio.slim .ft-tabs, #fun-studio.slim #gen-mode,
+#fun-studio.slim .studio-head, #fun-studio.slim #au-ver, #fun-studio.slim #b2-own, #fun-studio.slim #b2-rail [data-ftr],
+#fun-studio.slim .au-heard .au-h, #fun-studio.slim .au-step .au-h { display: none !important; }
+/* every chapter shows at once (the old tabs hid them) */
+#fun-studio.slim.gen-flow[data-ft] #gch-toy, #fun-studio.slim.gen-flow[data-ft] #au-fine, #fun-studio.slim.gen-flow[data-ft] #b2-timing,
+#fun-studio.slim.gen-flow[data-ft] #fsec-feel { display: block !important; }
+#fun-studio.slim.gen-flow[data-ft] #au-fine { display: flex !important; flex-direction: column; }
+
+#fun-studio.slim.sl-fun #fsec-auto, #fun-studio.slim.sl-fun #gch-snd { display: none !important; }
+/* the head */
+.gs-head { display: flex; align-items: center; gap: 10px; padding: 12px 2px 10px; border-bottom: 1px solid var(--s-line); margin-bottom: 8px; }
+.gs-head.hidden { display: none; }
+.gs-k { flex: none; height: 30px; padding: 0 12px; display: inline-flex; align-items: center; background: var(--k); color: #060507; font: 800 14px var(--s-font); }
+.gs-k:is([data-w="classic"], [data-w="joi"]) { color: #fff; }
+.gs-n { min-width: 0; flex: 1; display: flex; flex-direction: column; } .gs-n b { color: #fff; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gs-n small { color: var(--s-muted); font-size: 11.5px; }
+.gs-toy { flex: none; height: 26px; padding: 0 10px; background: none; border: 1px solid var(--s-line-strong); color: var(--s-fg-2); font: 600 12px var(--s-font); cursor: pointer; } .gs-toy:hover { color: #fff; border-color: #fff; }
+/* Fun's own cards, and Pro's "What you told Pro" */
+.gs-fun { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; } .gs-fun.hidden, .gs-card.hidden { display: none; }
+/* Your toy and Timing fold like the other cards */
+#fun-studio.slim #fsec-feel.ft-shut > :not(.pcard-h), #fun-studio.slim #fsec-timing.ft-shut > :not(.pcard-h) { display: none !important; }
+/* "More · file name, reset, delete": the buttons wrap instead of squeezing */
+#fun-studio.slim .au-adv .row { flex-wrap: wrap; gap: 6px; } #fun-studio.slim .au-adv .row .s-btn { white-space: nowrap; }
+/* the mini steamylib while a draft made here waits: 🔒 to look, the other rows dimmer */
+.ml-lock { display: none; margin-left: 8px; padding: 1px 7px; border: 1px solid var(--s-line-strong); color: var(--s-fg-2); font: 600 11px var(--s-font); }
+.sl-lock .ml-lock { display: inline-block; } .sl-lock .ml-v:not(.cur) { opacity: .45; }
+/* the bar: another kind · the script view's label */
+.np-another { height: 28px; padding: 0 10px; font-size: 12px; margin-left: 6px; } .np-another.hidden { display: none; }
+.sv-osd { position: absolute; left: 6px; top: 4px; padding: 0 5px; background: rgba(5,4,7,.85); z-index: 2; color: var(--s-fg-2); font-size: 11px; pointer-events: none; } .sv-osd:empty { display: none; }
+#scriptview { position: relative; }
+/* gen and edit locked while no clip is picked */
+
+/* Pro works: the clip dims, a bar under the big number */
+/* (1.76.3: never over censored mode's cover – it took the cover off while a script was made) */
+body:not(.cz-player) #stage:has(.stage-busy.big:not(.hidden)) #video { filter: brightness(.4) !important; }
+.stage-busy.big::after { content: ""; display: block; width: min(420px, 60cqw); height: 3px; margin: 10px auto 4px; background: linear-gradient(90deg, var(--acc) var(--pc, 0%), rgba(255,255,255,.14) var(--pc, 0%)); }
+/* 1.79.0 steam while Pro works: a still frame in Pro's colour instead of the running light, the clip (or its cover) a little lighter */
+.stage-steam { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; animation: steam-in 1.2s ease-out; transition: opacity 2.4s ease-in; }
+.stage-steam.bye { opacity: 0; } .stage-steam.rest { z-index: 2; animation: none; transition: opacity .6s ease-out; }
+@keyframes steam-in { from { opacity: 0; } }
+.stage.steamy .stage-run { background: radial-gradient(60% 60% at 50% 50%, rgba(5,4,7,.62), rgba(5,4,7,.32)); box-shadow: inset 0 0 0 2px var(--acc), inset 0 0 22px 2px color-mix(in srgb, var(--acc) 42%, transparent); }
+.stage.steamy .stage-run i { display: none; }
+/* Pro's step 0: the tags (1.89.0: all in one row where the picture is wide enough), the note */
+
+/* the order: what shapes the waves first, then the folded ones, Your toy and Timing last */
+#fun-studio.slim #gen-flow { display: flex; flex-direction: column; } #fun-studio.slim #gch-toy { order: 9; }
+#fun-studio.slim #au-ctrl:not(.hidden) { display: flex !important; flex-direction: column; } #fun-studio.slim #au-ctrl > .au-heard { order: 3; } #fun-studio.slim #au-ctrl > #au-fine { order: 2; }
+#fun-studio.slim #au-ctrl > .au-adv { order: 8; } #fun-studio.slim #au-ctrl > .au-foot { order: 9; } #fun-studio.slim #au-fine > [data-card=parts] { order: -1; }
+/* no empty boxes between the head and the first card */
+#fun-studio.slim #fsec-auto { padding-top: 0 !important; padding-bottom: 0 !important; } #fun-studio.slim #gch-ai { padding-bottom: 0 !important; }
+#fun-studio.slim #gch-ai .gch-in { padding-bottom: 0 !important; }
+
+/* ---- 1.73.0 – Idea 3 B1, the rest as drawn: the path before there's a script, and the four sidebars' own cards */
+/* a little wave on each card · Fix asks with its card beside it */
+.gp-card .gp-w { width: 100%; height: 22px; flex: none; overflow: visible; } .gp-card .gp-w path { fill: none; stroke: var(--k); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: .85; }
+.gp-card.off .gp-w path { stroke: var(--s-dim); }
+.gpick.gp-row { flex-direction: row; align-items: stretch; justify-content: center; gap: 18px; } .gpick.gp-row > .gp-ask { align-self: center; }
+.gp-side { display: flex; align-items: center; width: 210px; flex: none; } .gp-side .gp-card { width: 100%; cursor: default; }
+.gp-card.picked, .gp-card.picked:hover { border-color: var(--k); box-shadow: 0 0 28px color-mix(in srgb, var(--k) 38%, transparent); transform: none; }
+@container gpick (max-width: 560px) { .gp-side { display: none; } }
+/* the sidebar while you pick (empty), while Fix or Pro ask (a head), while Pro works (its steps) */
+.gs-empty { display: none; } #fun-studio.slim.sl-empty > .gs-empty { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 200px; }
+#fun-studio.slim.sl-empty > :not(.gs-empty, .ol-foot) { display: none !important; }
+.gs-empty p { margin: 0; color: var(--s-fg-2); font-size: 13px; line-height: 1.5; } .gs-empty p.gs-e { margin: auto; text-align: center; color: var(--s-muted); }
+#fun-studio.slim.sl-work .au-step[data-card], #fun-studio.slim.sl-work #fsec-feel, #fun-studio.slim.sl-work #fsec-timing, #fun-studio.slim.sl-work #gch-snd, #fun-studio.slim.sl-work #gs-head, #fun-studio.slim.sl-work #gr-why { display: none !important; }
+.fun-right.reveal.noscript.sv-wait .scriptview { display: block; } .fun-right.reveal.noscript.sv-wait .scriptview canvas { visibility: hidden; }
+.sv-none { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--s-muted); font: 600 11px var(--s-font); letter-spacing: 1.6px; text-transform: uppercase; pointer-events: none; } .sv-none:empty { display: none; }
+/* the clip's white 4k mark · the 4k switch as a chip in the player's bar (and steamyedit's) */
+.np-4k { display: inline-flex; align-items: center; height: 16px; padding: 0 5px; margin-left: 8px; background: #fff; color: #060507; font: 800 10px var(--s-font); letter-spacing: .3px; vertical-align: middle; } .np-4k.hidden { display: none; }
+.controls .up-switch { margin: 0 8px 0 0; } .controls .up-switch button, .ed-tbar .up-switch button { height: 26px; font-size: 11.5px; padding: 0 9px; white-space: nowrap; } .ed-tbar .up-switch { margin-left: 4px; }
+/* Beat: Style as chips */
+#fun-studio.slim [data-card="feels"].ft-shut > :not(.pcard-h) { display: none; }
+
+/* Song parts: one card – a stroker has no ½× 1× 2× (its speed stays gentle) */
+.sp-safe { display: none; color: var(--s-fg-2); font-size: 12px; padding: 6px 8px; border: 1px solid var(--s-line); }
+
+.sp-more { margin-top: 4px; } .sp-more > summary { cursor: pointer; color: var(--s-fg-2); font-size: 12px; padding: 6px 0; list-style: none; } .sp-more > summary::before { content: "▸ "; color: var(--s-muted); } .sp-more[open] > summary::before { content: "▾ "; }
+.sp-more > summary::-webkit-details-marker { display: none; } .sp-more[open] { display: flex; flex-direction: column; gap: 10px; }
+.sp-t { display: flex; align-items: center; gap: 8px; font: 650 12.5px var(--s-font); color: #fff; margin-top: 4px; } .sp-t em { margin-left: auto; font-style: normal; font-weight: 500; font-size: 12px; color: var(--s-fg-2); }
+.sp-recipe { display: flex; flex-direction: column; gap: 6px; }
+/* Pro: This video as one strip – violet = the music leads, amber = the action; a click turns a part around */
+
+ 
+/* Fix: what it follows · a stroker's two facts */
+ 
+/* (the folded Your toy and Timing lines had a stray rule between name and value since 1.71.0) */
+.np-kind.gp-hide { display: none; }
+/* Fun: Strength */
+.gs-str { margin-top: 2px; }
+
+/* ================= 1.77.0 – nine design points (the user's picks from the design critique, round 2) ================= */
+#player.pl-quiet #pl-live { visibility: hidden; }   /* while the cards or a question ask: nothing to rest from yet */
+.pl-voln { display: inline-flex; align-items: center; gap: 8px; flex: none; }   /* (the speaker and its slider never part) */
+
+/* ---- 1.78.0 the vibe tab: the player and the mini steamylib. gen: the player and its sidebar, "← back to vibe" in the list button's place */
+.app:not(.fs) #v-fun.is-vibe #f-play { grid-template-columns: minmax(0, 1fr) !important; }
+.app:not(.fs) #v-fun.is-vibe.mlib-on #f-play { grid-template-columns: minmax(0, 1fr) clamp(320px, 22.5cqw, 380px) !important; }
+.app:not(.fs) #v-fun.is-vibe { grid-template-rows: minmax(0, 1fr); } #v-fun.is-vibe .subbar { display: none; }   /* (1.88.0: the line above the video is in the column now, the video gets its height) */
+#v-fun.is-vibe :is(.fun-studio, #fun-side, #np-another, #to-vibe, #pl-next, .pb-split:has(> #sv-wave), .pb-split:has(> #ai-view-bar), .k-gen) { display: none !important; }
+#v-fun:not(.is-vibe) :is(#fun-lib, #np-random, #np-gen, .k-vibe), #v-fun.has-draft #np-random { display: none !important; }
+/* the glow on the time bar stays while the script line is hidden */
+:is(#v-fun.is-vibe, #k4-player) .fun-right:not(.reveal, .noscript) .timeline { height: 14px; background: rgba(255,255,255,.07); } :is(#v-fun.is-vibe, #k4-player) .fun-right:not(.reveal, .noscript) .timeline canvas { display: block; }
+:is(#v-fun.is-vibe, #k4-player) .fun-right:not(.reveal, .noscript) .timeline .done { background: rgba(0,0,0,.3); border-right: 0; }
+#v-fun.is-vibe #player.pl-none :is(#scriptview, #reveal, .pb-split:has(> #reveal), .pb-split:has(> #pl-mark)) { display: none !important; }   /* no script: just the video */
+.to-vibe { height: 30px; padding: 0 12px; flex: none; }
+.np-do { font-weight: 700; font-size: 13px; color: #fff; } #nowplaying > * { vertical-align: middle; } #v-fun:not(.is-vibe) .np-kind > i { display: none; }   /* (1.83.0: "Making a script for <clip>" needs no "with") */
+#fun-lib.on { color: #fff; border: 1px solid color-mix(in srgb, var(--acc) 75%, transparent); background: color-mix(in srgb, var(--acc) 12%, transparent); }
+.np-gen { flex: none; margin-left: 6px; padding: 0 2px; height: 28px; background: none; border: 0; color: var(--s-fg-2); font: 600 12px var(--s-font); cursor: pointer; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--s-line-strong); }
+.np-gen:hover { color: #fff; text-decoration-color: currentColor; } .np-gen.hidden { display: none; } .np-gen:focus-visible { outline: 1px solid #fff; outline-offset: 2px; }
+.np-gen.np-make { color: #fff; padding: 0 12px; border: 1px solid var(--s-line-strong); text-decoration: none; } .np-gen.np-make:hover { border-color: var(--acc); } .np-gen span { color: var(--s-dim); font-weight: 400; margin-right: 10px; }
+
+/* ==== 1.81.0 lights out while a video plays (the user's pick C in mockup/quiet colours while playing (2026-12-12); when: shared/quiet.js) ====
+   .qt-up = the part the mouse rests on. Stop, the battery warning, the toy's green sign, the helper is never in here. */
+html.quiet #v-fun :is(.subbar, .v-col, .mlib, #fun-studio, .scriptview, .controls):not(.qt-up), html.quiet #bar :is(.tabs, #qpill, .tstat, .cz-wrap) {
+    --acc: #7d7a87; --acc2: #7d7a87; --acc-ink: #b4b2bd; --s-magenta: #7d7a87; --s-violet: #7d7a87; --s-grad: none; --split: none; --fill: #7d7a87; --lockc: #7d7a87; }
+html.quiet #v-fun :is(.subbar, .v-col, .mlib, #fun-studio, .scriptview, .controls):not(.qt-up) { border-color: transparent !important; box-shadow: none !important; color: #9a97a3; }
+html.quiet .app:not(.fs) #v-fun :is(.subbar, .v-col, .mlib, #fun-studio, .controls):not(.qt-up) { background: transparent !important; }
+html.quiet #v-fun :is(.subbar, .v-col, .mlib, #fun-studio, .scriptview, .controls):not(.qt-up):not(#q1#q2#q3) *:not(.tl-head, .done, .ml-th, .ml-th *, .warn-t, .dtrack, .dsel, .gen-foot, .au-foot, .gch-hd, .gl-foot, .ol-foot, .ol-find, .gs-head) {
+    background-color: transparent !important; background-image: none !important; border-color: transparent !important; box-shadow: none !important; text-shadow: none !important; color: #9a97a3 !important; outline-color: transparent !important; }
+html.quiet #v-fun :is(.subbar, .v-col, .mlib, #fun-studio, .scriptview, .controls):not(.qt-up):not(#q1#q2#q3) :is(.on, .cur, .sel, .play, #pl-full, .np-n, .ml-v.cur .ml-n, .time):not(.ml-th) { color: #c2c0ca !important; }
+html.quiet #v-fun :is(.subbar, .v-col, .mlib, #fun-studio):not(.qt-up) canvas { filter: grayscale(1) brightness(.5); }
+/* 1.88.1 the script keeps its colour, calm, fading down to nothing (the user: "it is hard to tell what type of script is doing what. Maybe with a clean gradient?") */
+html.quiet #v-fun :is(.scriptview, .controls):not(.qt-up) canvas { filter: brightness(.85) saturate(.95); }
+html.quiet #v-fun .scriptview:not(.qt-up) canvas { -webkit-mask-image: linear-gradient(#000 25%, rgba(0,0,0,.28)); mask-image: linear-gradient(#000 25%, rgba(0,0,0,.28)); }
+html.quiet #v-fun #fun-studio:not(.qt-up) :is(.pcard-h, .fg-t):not(#q1#q2#q3)::before { background: transparent !important; color: #7d7a87 !important; border-color: transparent !important; box-shadow: none !important; }
+/* (the foot stays a wall: the cards slide under it) */
+html.quiet #v-fun #fun-studio:not(.qt-up) :is(.gen-foot, .au-foot, .gch-hd, .gl-foot, .ol-foot, .ol-find, .gs-head):not(#q1#q2#q3) { background: #070508 !important; border-color: transparent !important; box-shadow: none !important; }
+html.quiet #v-fun .mlib:not(.qt-up) .ml-th { opacity: .22; outline-color: transparent !important; }
+html.quiet #v-fun .controls:not(.qt-up) :is(.tl-head, .done):not(#q1#q2#q3) { box-shadow: none !important; border-color: transparent !important; }
+html.quiet #v-fun .controls:not(.qt-up) .tl-head:not(#q1#q2#q3) { background: #8a8792 !important; }
+html.quiet #v-fun .controls:not(.qt-up) .tl-head::before { background: #8a8792 !important; box-shadow: none !important; }
+html.quiet #v-fun .rng.acc { filter: none !important; }
+html.quiet #stage::after { opacity: 0; }
+html.quiet #bar { background: #070508 !important; border-color: transparent !important; box-shadow: none !important; }
+html.quiet #bar .tab::after { opacity: 0; } html.quiet #bar .tab.on { color: #fff !important; } html.quiet #bar .tab.on :is(small, .tab-prog, .tb-n, .tb-w) { color: #9a97a3 !important; }   /* (1.83.0: the plate goes dark too, its word stays the bright one) */
+html.quiet #bar .tb-arr { background: #4a4452; } html.quiet #bar .tb-arr::after { border-color: #6c6576; }
+ html.quiet #bar :is(.gm-chip, .lk) { filter: grayscale(1) brightness(.5) !important; }
+html.quiet #bar :is(#censor-btn, #censor-btn *):not(#q1#q2) { color: #9a97a3 !important; border-color: transparent !important; box-shadow: none !important; }
+html.quiet #bar #qpill *:not(#q1) { color: #9a97a3 !important; border-color: transparent !important; box-shadow: none !important; }
+.qt-f, .qt-f *:not(video, .ml-v, .ml-v *), .qt-f::after, .qt-f .tab::after, .qt-f .tl-head::before { transition: color var(--qt) ease, background-color var(--qt) ease, border-color var(--qt) ease, outline-color var(--qt) ease, box-shadow var(--qt) ease, opacity var(--qt) ease, filter var(--qt) ease !important; }
+.qt-s:not(#q1#q2#q3#q4), .qt-s *:not(#q1#q2#q3#q4), .qt-s *:not(#q1#q2#q3#q4)::before, .qt-s *:not(#q1#q2#q3#q4)::after { transition: none !important; }   /* (1.210.0, TODO 325: the change itself, while the part is dim) */
+.qt-f :is(.ml-th, .ml-n) { transition: color var(--qt) ease, opacity var(--qt) ease !important; }   /* (1.97.0, 110: a row of the list fades by its picture and name only, 300 whole rows stopped the window for 3 seconds) */
+
+/* 1.81.0 – the cards know (the user's pick A, 2026-12-12): what the clip has, ▶, and a new one beside it (vers.js) */
+.gp-card.gp-has { cursor: default; min-height: 236px; } .gp-card.gp-has:hover { border-color: var(--s-line); box-shadow: none; transform: none; }
+.gp-card.gp-has > span { flex: 0 1 auto; } .gp-card.gp-has .gp-w { margin-bottom: auto; }
+.gp-have { display: flex; flex-direction: column; gap: 1px; width: 100%; border-top: 1px solid rgba(255,255,255,.12); padding-top: 7px; }
+.gp-v { all: unset; box-sizing: border-box; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 8px; width: calc(100% + 12px); margin: 0 -6px; padding: 4px 6px; font: 12.5px var(--s-font); color: #ececf1; white-space: nowrap; }
+.gp-v:hover { background: rgba(255,255,255,.08); } .gp-card .gp-v span { color: inherit; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; } .gp-v s { text-decoration: none; }
+.gp-card .gp-v em { border: 0; padding: 0; font-size: 12.5px; font-weight: 700; flex: none; } .gp-card .gp-older span { color: var(--s-dim); }
+.gp-mk { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; height: 34px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--k); color: var(--k); font: 700 12.5px var(--s-font); white-space: nowrap; }
+.gp-mk:hover { background: var(--k); color: #060507; } :is(.gp-v, .gp-mk, .vr-r, .gs-abs button):focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.gp-new { width: 100%; font-size: 12px; color: var(--k); font-weight: 600; } .gp-mk2 { display: flex; gap: 6px; width: 100%; } .gp-mk2 .gp-mk { flex: 1; min-width: 0; width: auto; padding: 0 4px; font-size: 12px; } .gp-mk:disabled { opacity: .35; cursor: default; background: none; color: var(--k); }   /* (1.167.0: one per toy) */
+.gp-stays { width: 100%; text-align: center; font-size: 11px; color: var(--s-dim); margin-top: -3px; min-height: 15px; }
+.gp-cnote { color: #b4b2bd; font-size: 13px; text-align: center; }
+/* (1.142.0, TODO 183) another cut of a clip with a Beat: one quiet line under the cards */
+.gp-cut { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; color: #b4b2bd; font-size: 13px; }
+.gp-cut b { color: #e9e7ef; font-weight: 600; }
+
+.gpick { container: gpick / inline-size; justify-content: safe center; overflow: hidden auto; }   /* (its own width, not the window's; 1.184.0: whatever doesn't fit can be scrolled to, nothing hangs out of the picture) */
+.gpick:not(.gp-row) > * { flex: none; }
+@container gpick (max-width: 900px) { .gp-cards { grid-template-columns: repeat(4, minmax(0, 176px)); gap: 8px; } .gp-card { padding: 16px 11px 12px; } .gp-card > em { white-space: normal; } .gp-v s { display: none; } .gp-mk { font-size: 11.5px; } }
+@container gpick (max-width: 640px) { .gp-cards { grid-template-columns: repeat(2, minmax(0, 210px)); } }
+/* 1.184.0 (the user's pick 3, "one row per way") the stage is too low for the four cards (`gpFit` in pick.js measures it: .low): each way is one row,
+   its colour on the left, its name, what it does (or what the clip has), the toy buttons on the right; a greyed way says why in their place */
+.gpick.low { padding: 6px 18px; gap: 6px; } .gpick.low .gp-q { font-size: 14px; } .gpick.low > .gp-cards ~ * { font-size: 11.5px; }
+.gpick.low > .gp-cards { grid-template-columns: minmax(0, 720px); gap: 3px; }
+.gpick.low > .gp-cards > .gp-card { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 34px; padding: 1px 10px 1px 14px; box-sizing: border-box; }
+.gpick.low > .gp-cards > .gp-card:hover { transform: none; }
+.gpick.low > .gp-cards > .gp-card > i { left: -1px; top: -1px; bottom: -1px; right: auto; width: 4px; height: auto; }
+.gpick.low > .gp-cards > .gp-card > b { font-size: 18px; line-height: 28px; } .gpick.low > .gp-cards > .gp-card > span:not(.gp-for) { font-size: 11.5px; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.gpick.low > .gp-cards > .gp-card > :is(.gp-w, .gp-new, .gp-stays) { display: none; } .gpick.low > .gp-cards > .gp-card:not(.off) > em { display: none; }
+.gpick.low > .gp-cards > .gp-card > :is(.gp-for, .gp-mk2) { flex-wrap: nowrap; gap: 5px; margin: 0; width: auto; } .gpick.low .gp-for u { height: 26px; box-sizing: border-box; display: inline-flex; align-items: center; } .gpick.low .gp-mk2 .gp-mk { flex: none; height: 26px; padding: 0 9px; }
+.gpick.low > .gp-cards > .gp-card.off { opacity: .6; } .gpick.low > .gp-cards > .gp-card.off > .gp-for { display: none; } .gpick.low > .gp-cards > .gp-card.off > em { font-size: 11.5px; color: var(--s-dim); white-space: nowrap; }
+.gpick.low > .gp-cards > .gp-card.gp-own > span { display: none; } .gpick.low > .gp-cards > .gp-card > .gp-have { flex-flow: row wrap; gap: 0 6px; border: 0; padding: 0; min-width: 0; } .gpick.low .gp-have .gp-v { width: auto; margin: 0; flex: 0 1 auto; min-width: 0; padding: 3px 6px; font-size: 12px; } .gpick.low .gp-have .gp-v em { font-size: 12px; }
+@container gpick (max-width: 440px) { .gpick.low > .gp-cards > .gp-card > span:not(.gp-for) { display: none; } .gpick.low > .gp-cards > .gp-card { gap: 8px; } }
+/* what plays: the new one or one from before */
+.gs-ab { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 12px; } .gs-ab.hidden, .gs-still.hidden { display: none; }
+.gs-abl, .vr-lab { font: 700 11px var(--s-font); letter-spacing: 1px; text-transform: uppercase; color: var(--s-dim); }
+.gs-abs { display: flex; border: 1px solid rgba(255,255,255,.2); height: 36px; }
+.gs-abs button { all: unset; box-sizing: border-box; cursor: pointer; flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 0 8px; color: #b4b2bd; font: 600 12.5px var(--s-font); white-space: nowrap; overflow: hidden; }
+.gs-abs button:hover { color: #fff; } .gs-abs button.on { color: #fff; background: color-mix(in srgb, var(--acc) 24%, transparent); box-shadow: inset 0 -2px 0 var(--acc); }
+.gs-abs .gs-abm { flex: 0 0 30px; padding: 0; border-left: 1px solid rgba(255,255,255,.14); }
+.gs-ab small { color: #b4b2bd; font-size: 11.5px; line-height: 1.4; }
+.vr-menu, .gs-still { display: flex; flex-direction: column; gap: 1px; background: #0d0a12; border: 1px solid rgba(255,255,255,.2); padding: 6px; }
+.gs-still { border-color: #5ee6a0; margin: 6px 0 12px; } .gs-still .vr-lab { color: #5ee6a0; padding: 4px 8px 5px; } :is(.gs-still, .newpop) p { margin: 5px 8px 4px; color: var(--s-dim); font-size: 11.5px; line-height: 1.4; }
+.vr-r { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 8px; width: 100%; }
+.vr-r > i { width: 9px; height: 9px; flex: none; background: var(--k); } .vr-r > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.vr-r b { font: 600 13px var(--s-font); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .vr-r small { font: 11px var(--s-font); color: #a29fac; } .vr-r em { font: 12px var(--s-font); color: #b4b2bd; white-space: nowrap; } .nv-up { text-decoration: none; color: #fff; }
+.vr-r:hover, .vr-r.on { background: rgba(255,255,255,.08); } .vr-r:hover em { color: #fff; } .vr-r.still, .vr-r.still:hover { cursor: default; background: none; } .vr-r.still:hover em { color: #b4b2bd; }
+.vr-r.off { opacity: .4; cursor: default; } .vr-r.off:hover { background: none; }
+#fun-studio.slim.vr-old > [inert] { opacity: .3; }
+#fun-studio.slim.sl-empty > :is(#gs-ab, #gs-still) { display: none !important; }
+
+/* 1.82.0 – one button says which script plays and swaps it (the user's pick: "A, one button"; swap.js) */
+.sv-menu.sw-menu { width: 400px; padding: 6px; } .sw-h { display: flex; gap: 10px; align-items: baseline; padding: 5px 8px 7px; font: 700 13px var(--s-font); color: #fff; min-width: 0; } .sw-h em { margin-left: auto; font: 12px var(--s-font); color: #a29fac; white-space: nowrap; }
+.sw-w { display: flex; flex-wrap: wrap; align-items: stretch; } .sw-w .vr-r { flex: 1; width: auto; min-width: 0; } .sw-w .vr-r.on { box-shadow: inset 2px 0 0 var(--k); } .sw-w.open { background: rgba(255,255,255,.05); }
+.sw-dots { all: unset; box-sizing: border-box; cursor: pointer; width: 34px; display: grid; place-items: center; color: #a29fac; font: 700 15px/1 var(--s-font); } .sw-dots:hover { color: #fff; background: rgba(255,255,255,.08); }
+.sw-acts { flex: 1 0 100%; display: flex; align-items: center; gap: 8px; padding: 4px 8px 8px 27px; } .sw-acts button { all: unset; box-sizing: border-box; cursor: pointer; height: 28px; padding: 0 11px; display: flex; align-items: center; border: 1px solid rgba(255,255,255,.2); color: #e4dde9; font: 600 12px var(--s-font); } .sw-acts button:hover { color: #fff; border-color: #fff; }
+.sw-acts .del:hover { color: var(--s-error); border-color: var(--s-error); } .sw-acts span { color: #a29fac; font-size: 11.5px; } .sw-acts input { flex: 1; min-width: 0; height: 28px; padding: 0 8px; background: #060507; border: 1px solid rgba(255,255,255,.3); color: #fff; font: 13px var(--s-font); } :is(.sw-dots, .sw-acts button):focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.sw-menu > p { margin: 7px 8px 4px; color: #a29fac; font-size: 11.5px; line-height: 1.4; } .sw-menu kbd { font: 600 11px var(--s-font); border: 1px solid rgba(255,255,255,.25); padding: 0 5px; color: #d9d2df; }
+/* the player's bar is one calm row, or two on purpose (before, it broke wherever it was full, and jumped when Rest and Finish came):
+   first what plays with the volume and fullscreen, below it what you see and the live buttons. By the bar's own width */
+.ctrlrow { container: pc / inline-size; }
+/* (1.214.2, the user: "why are those buttons so far in the middle?") Rest, I'm close and Finish keep their place while they're hidden, so nothing jumps when they
+   come. In one row that place is now left of the others, where it's empty anyway: what you see stands beside the volume, and stays there */
+.ctrlrow :where(.grow ~ *) { order: 3; } .ctrlrow :where(#pl-live) { order: 1; margin-right: 6px; } .ctrlrow :where(#sv-other) { order: 2; } .ctrlrow :where(.pl-voln, #pl-full, #fun-lib) { order: 4; }
+@container pc (max-width: 1400px) { .is-vibe:not(.vc-on) .ctrlrow :is(#reveal, #sv-bar, #sv-other, #pl-mark) span { display: none; } }
+@container pc (max-width: 1180px) { .is-vibe:not(.vc-on) .ctrlrow .grow { order: 2; flex: 1 0 100%; height: 0; } .is-vibe:not(.vc-on) .ctrlrow .grow ~ * { order: 3; } .is-vibe:not(.vc-on) .ctrlrow :is(.pl-voln, #pl-full) { order: 1; } .is-vibe:not(.vc-on) .ctrlrow :is(#reveal, #sv-bar, #sv-other, #pl-mark) span { display: inline; } }
+@container pc (max-width: 900px) { .vc-on .ctrlrow :is(#reveal, #sv-bar, #sv-other) span { display: none; } } @container pc (max-width: 760px) { .vc-on .ctrlrow .vol { display: none; } }
+@container pc (max-width: 1520px) { .view:not(.is-vibe, #v-k4) .ctrlrow .grow { order: 2; flex: 1 0 100%; height: 0; } .view:not(.is-vibe, #v-k4) .ctrlrow .grow ~ * { order: 3; } .view:not(.is-vibe, #v-k4) .ctrlrow :is(.pl-voln, #pl-full) { order: 1; } }
+@container pc (max-width: 1120px) { #v-k4 .ctrlrow .grow { order: 2; flex: 1 0 100%; height: 0; } #v-k4 .ctrlrow .grow ~ * { order: 3; } #v-k4 .ctrlrow :is(.pl-voln, #pl-full) { order: 1; } }
+/* 1.84.0 (Next 57): a Funscript says what it's made for, with the tags' two icons (vibrator, stroker), the matching one lit */
+.scl-ak { display: inline-flex; gap: 3px; margin-left: 7px; vertical-align: -2px; flex: none; } .scl-ak svg { width: 13px !important; height: 13px !important; color: rgba(255,255,255,.22); } .scl-ak svg.on { color: #fff; }
+/* 1.84.0 (Next 56, the user's pick A "the line"): while a big video opens, a thin line in the script's colour along the picture's bottom edge and a few words. No spinner, nothing over the window */
+.st-open { position: absolute; left: 0; right: 0; bottom: 0; z-index: 9; pointer-events: none; }   /* (above the four cards' dim layer: the last clip's cards can still be up while the next one opens) */ .st-open > span { position: absolute; left: 16px; bottom: 14px; font: 12.5px var(--s-font); color: var(--s-fg-2); white-space: nowrap; text-shadow: 0 1px 6px #000; }
+.st-open b { color: #fff; font-weight: 600; } .st-open em { font-style: normal; } .st-open > i { display: block; height: 2px; background: rgba(255,255,255,.07); position: relative; overflow: hidden; }
+.st-open > i::after { content: ""; position: absolute; top: 0; bottom: 0; left: -22%; width: 22%; background: var(--acc); animation: st-open 2.6s cubic-bezier(.45,0,.55,1) infinite; } @keyframes st-open { to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .st-open > i::after { animation: none; left: 0; width: 100%; opacity: .5; } }
+
+/* ==== 1.88.0 vibe's column "Now & next" (No166, the user's pick C; vibecol.js) ==== */
+.v-col { display: none; }
+.app:not(.fs) #v-fun.is-vibe.mlib-on .v-col { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-left: 1px solid var(--s-line-strong); background: var(--s-surface); }
+.v-col > section { padding: 14px 16px; border-bottom: 1px solid var(--s-line); } .v-col .sx-gl { margin: 0 0 10px; }
+.vc-nm { display: flex; align-items: flex-start; gap: 8px; } .vc-nm .favbtn { flex: none; margin: -3px 0 0 -6px; } .vc-nm .np-copy { flex: none; margin: 0; }
+.vc-nm .nowplaying { flex: 1; min-width: 0; white-space: normal; overflow: visible; font-size: 0; } .vc-nm .np-do { display: none; }
+.vc-nm .np-n { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font: 700 17px/1.3 var(--s-font); color: #fff; }
+.vc-nm:has(> .nowplaying:empty) { display: block; } .vc-nm .nowplaying:empty::before { content: 'Pick a clip below.'; font: 13px var(--s-font); color: var(--s-dim); } .vc-nm:has(> .nowplaying:empty) .favbtn { display: none !important; }
+.vc-nm .np-4k { display: inline-block; margin-top: 8px; } .vc-nm .np-4k.hidden { display: none; }
+.vc-nm .np-kind { display: flex; flex-wrap: wrap; margin: 12px -34px 0; } .vc-nm .np-kind:is(.hidden, .gp-hide) { display: none; } .vc-nm .np-kind > i { display: none; } .vc-nm .np-kind > span { display: block; border-left: 1px solid var(--c); white-space: normal; }
+.vc-go:not(:has(> .hidden)) { margin-top: 10px; } .vc-go .np-gen { margin: 0; } .vc-go .np-gen:not(.np-make) { padding: 0; }
+.vc-th { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; } .v-col .vc-th .sx-gl { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; } .vc-th b { font: 600 13px var(--s-font); color: #fff; font-variant-numeric: tabular-nums; }
+.vc-connect { border: 0; background: none; padding: 0; color: var(--s-fg-2); font: 600 12px var(--s-font); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; } .vc-connect:hover { color: #fff; }
+.vc-lv { height: 6px; margin-bottom: 14px; background: rgba(255,255,255,.08); overflow: hidden; } .vc-lv i { display: block; height: 100%; background: var(--acc, var(--s-magenta)); transform: scaleX(0); transform-origin: 0 50%; }
+.vc-live .pl-live { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; } .vc-live .reveal-btn + .reveal-btn { margin-left: 0; }
+.vc-live .reveal-btn { height: 52px; min-width: 0; justify-content: center; padding: 0 2px; font-size: 13px; gap: 5px; } .vc-live .reveal-btn::after { content: attr(data-key); margin-left: 2px; padding: 0 5px; border: 1px solid var(--s-line-strong); font: 600 10.5px/16px var(--s-font); opacity: .75; }
+.vc-live .reveal-btn.on::after { border-color: currentColor; }
+/* 1.196.0 (TODO 288) Helper stands above the sidebar, on its left edge; under a low window of theirs vibe's column keeps Rest, I'm close and Finish */
+.pl-ht { display: inline-flex; align-items: stretch; gap: 4px; flex: none; } .np-side { display: flex; align-items: center; flex: none; box-sizing: border-box; }
+.np-ht.hidden { display: none; }
+.v-col.hw-tight > .vc-now { display: none; } .v-col.hw-tight .vc-live .pl-live { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .v-col.hw-tight .vc-live .reveal-btn { height: 36px; font-size: 12px; } .v-col.hw-tight .vc-live .reveal-btn::after, .v-col.hw-tight .vc-live .reveal-btn .i { display: none; } .vc-none { display: none; margin: 0; font: 12.5px var(--s-font); color: var(--s-dim); }
+#player.pl-none ~ .v-col :is(.vc-lv, .vc-live, .ol-foot, .vc-mix, #vc-num) { display: none; }
+/* (1.130.0, TODO 181) the mix: the music's hits and what's shown, while a steamyscript plays */
+.vc-mix { margin-top: 14px; } .vc-mix.hidden { display: none; }
+.vm-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.vm-back { background: none; border: 0; padding: 0; font: 12px var(--s-font); color: var(--s-dim); cursor: pointer; } .vm-back:hover { color: var(--s-text, #fff); }
+.vm-back.hidden { display: none; }
+.vm-r { display: grid; grid-template-columns: 56px 1fr 44px; align-items: center; gap: 8px; font: 12.5px var(--s-font); color: var(--s-dim); }
+.vm-r b { font-weight: 500; text-align: right; color: var(--s-text, #fff); font-variant-numeric: tabular-nums; }
+.vm-r input:disabled { opacity: .35; }
+.vc-still { display: grid; gap: 8px; margin-top: 12px; } .vc-still.hidden { display: none; } .vc-still p { margin: 0; font: 12.5px/1.45 var(--s-font); color: var(--s-fg-2); } .vc-still b { color: var(--s-fg); } .vc-still button { justify-self: start; }
+.vm-say { margin: 4px 0 0; font: 12px var(--s-font); color: var(--s-dim); } #player.pl-none ~ .v-col .vc-none { display: block; }
+.v-col > .vc-next { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 12px 0 0; border-bottom: 0; }
+.vc-nh { display: flex; align-items: center; gap: 8px; padding: 0 16px 10px; } .v-col .vc-nh .sx-gl { margin: 0; flex: 1; } .vc-nh .s-btn { height: 28px; padding: 0 10px; font-size: 12px; } .vc-lib { display: none; }
+.vc-next .ml-th { width: 88px; } .vc-next :is(.ml-dir, .ml-q) { margin-left: 16px; margin-right: 16px; } .vc-next :is(.ml-fl, .ml-so, .ml-ft) { padding-left: 16px; padding-right: 16px; } .vc-next .ml-v { padding-left: 14px; padding-right: 14px; }
+#fun-lib { display: none; margin-left: 4px; } #v-fun.is-vibe #fun-lib { display: inline-flex; }
+/* lights out: the level stays as a grey line */
+html.quiet #v-fun .v-col:not(.qt-up) .vc-lv:not(#q1#q2#q3#q4) i { background-color: #7d7a87 !important; }
+/* a low window: the three stay, the list keeps room for a few clips */
+@media (max-height: 860px) { .vc-live .reveal-btn { height: 40px; } .v-col > section { padding-top: 10px; padding-bottom: 10px; } }
+@media (max-width: 1249px) {
+  .app:not(.fs) #v-fun.is-vibe.mlib-on #f-play { grid-template-columns: minmax(0, 1fr) 280px !important; }
+  .vc-lib { display: inline-flex; margin-right: auto; } .vc-nh .sx-gl { display: none; } .vc-live .pl-live { grid-template-columns: 1fr; } .vc-live .reveal-btn { height: 40px; }
+  .v-col:not(.list) .vc-next .mlib { display: none !important; } .v-col:not(.list) > .vc-next { flex: none; } .v-col.list > :is(.vc-now, .vc-toy) { display: none; }
+}
+/* 1.109.0 the scripts steamytoy doesn't make any more: one quiet row under the cards (vers.js vrOldRows) */
+.gp-old { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; margin-top: 12px; font-size: 12.5px; color: var(--s-dim); } .gp-old .gp-v { width: auto; flex: none; }
+.gs-toy:disabled { cursor: default; opacity: .75; } .gs-toy:disabled:hover { color: var(--s-fg-2); border-color: var(--s-line-strong); }
+/* 1.112.0 – what Beat adds: one switch each, under "Watch the video" */
+.au-adds { display: grid; gap: 8px; }
+.au-adds .s-switch.off { opacity: .45; }
+/* 1.113.0 – the update button on top */
+.au-upd { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--s-line-soft); }
+.au-upd .s-btn { flex: 1; justify-content: center; }
+.au-upd-no { background: none; border: 0; color: var(--s-dim); font-size: 11.5px; text-decoration: underline; cursor: pointer; white-space: nowrap; }
+
+/* (1.116.0, TODO 133) Hero: placing the dot on the beat bar's ring (pick.js hdPlace), its sidebar part, its beats under the video */
+#hd-place { position: absolute; inset: 0; z-index: 30; cursor: none; }
+#hd-place .hd-say { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 8px 10px 8px 14px; background: rgba(10, 8, 14, .9); border: 1px solid #ff2d5e; font-size: 13px; color: #fff; white-space: nowrap; display: flex; align-items: center; gap: 12px; cursor: default; }
+#hd-place .hd-say b:not(.hq-t) { color: #ff2d5e; }
+#hd-place .hd-dot { position: absolute; display: none; transform: translate(-50%, -50%); border: 2.5px solid #ff2d5e; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); }
+#hd-place .hd-arrow { position: absolute; display: none; width: 34px; height: 14px; pointer-events: none; filter: drop-shadow(0 0 1px rgba(0, 0, 0, .8)); }
+#hd-place .hd-arrow::before { content: ''; position: absolute; left: 0; top: 6px; width: 24px; height: 2.5px; background: #ff2d5e; }
+#hd-place .hd-arrow::after { content: ''; position: absolute; right: 0; top: 0; border-left: 12px solid #ff2d5e; border-top: 7px solid transparent; border-bottom: 7px solid transparent; }
+#hd-place .hd-lane { position: absolute; display: none; height: 3px; margin-top: -1.5px; background: #ff2d5e; box-shadow: 0 0 0 1px rgba(0, 0, 0, .7), 0 0 8px rgba(255, 45, 94, .8); transform-origin: 0 50%; pointer-events: none; }
+body.hd-placing #scriptview canvas, body.hd-placing #hd-ticks { visibility: hidden; }
+#hd-place .hd-fix { position: absolute; display: none; transform: translate(-50%, -50%); border: 2px dashed rgba(255, 45, 94, .9); border-radius: 50%; pointer-events: none; }
+#hd-place .hd-say { cursor: default; white-space: normal; max-width: calc(100% - 28px); flex-wrap: wrap; row-gap: 6px; }
+#hq-card button:disabled { opacity: .4; cursor: default; }
+#hd-place .hd-dot::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #ff2d5e; }
+:is(#hd-sec, #ol) .hd-p { font-size: 12.5px; opacity: .8; margin: 6px 0 8px; }
+:is(#hd-sec, #ol) .hd-ends { display: flex; justify-content: space-between; font-size: 11px; opacity: .6; margin-top: 2px; }
+:is(#hd-sec, #ol) .hd-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+#hd-ticks { position: absolute; left: 0; right: 0; top: 0; height: 26px; z-index: 4; cursor: ew-resize; border-bottom: 1px solid rgba(255, 45, 94, .5); background: rgba(14, 6, 12, .88); }
+#hd-ticks.hidden { display: none; }
+#hd-ticks i { position: absolute; top: 4px; bottom: 4px; width: 3px; border-radius: 2px; margin-left: -1px; background: #ff2d5e; pointer-events: none; }
+#hd-ticks em { position: absolute; right: 8px; top: 6px; padding: 0 4px; background: rgba(14, 6, 12, .9); font-size: 11px; font-style: normal; color: #ff2d5e; pointer-events: none; }
+/* (1.116.1, the user: "it should strictly follow the cock hero") a steamyheroscript is one hit per beat; What Beat adds and Style stay (all off at first), Beat's music cards go */
+#fun-studio.is-hero .au-step:is([data-card="moves"], [data-card="parts"], [data-card="hitshape"], [data-card="listens"], [data-card="heard"]) { display: none !important; }
+/* (1.117.7) sound the window can't play: the bar on the video, bottom left, its text wraps */
+.stage-skip.stage-sound { z-index: 9; right: auto; left: 18px; max-width: min(620px, calc(100% - 36px)); }
+.stage-skip.stage-sound #stage-sound-t { flex: 1; font-weight: 500; line-height: 1.35; }
+
+/* 1.123.0 – + and − on Hero's line (TODO 141): a clean square in the wave's red on the white line; your hits have a white dot, a hit that
+   doesn't play is a dashed ghost */
+#hd-ticks i.a::after { content: ""; position: absolute; left: -2px; top: -5px; width: 7px; height: 7px; border-radius: 50%; background: #fff; }
+#hd-ticks i.g { background: transparent; border-left: 2px dashed rgba(180, 178, 189, .85); width: 0; }
+.hd-pm { position: absolute; top: 2px; z-index: 6; width: 22px; height: 22px; margin-left: -10px; padding: 0; display: grid; place-items: center; box-sizing: border-box;
+    background: rgba(14, 6, 12, .92); border: 1px solid #ff2d5e; color: #ff2d5e; font: 700 15px/1 var(--s-font); cursor: pointer; opacity: 0; transition: opacity .12s; }
+.hd-pm.minus { background: #ff2d5e; color: #14060b; }
+.hd-pm:hover { box-shadow: 0 0 0 1px #ff2d5e, 0 0 12px rgba(255, 45, 94, .5); }
+.hd-pm.hidden { display: none; }
+:hover > .hd-pm, .hd-pm:focus-visible { opacity: 1; }
+body.hd-placing .hd-pm { visibility: hidden; }
+/* 1.186.0 (TODO 253) Hero's steps show only Hero: nothing of the script from before; the bar has the beats found so far */
+body.hd-placing :is(#np-kind, #np-ftype, #sv-osd, .sw-spot) { display: none !important; } body.hd-placing .fun-right .timeline canvas { display: block !important; } body.hd-placing .fun-right .timeline .done { background: rgba(255, 255, 255, .1) !important; }
+/* (TODO 252) its Cancel looks like a button, in the top bar too */
+.bar #tm .tm-can:not(:disabled) { color: #fff; box-shadow: inset 0 0 0 1px var(--s-line-strong); }
+#hq-card :is([data-act=cancel], [data-act=halt]):not(.hq-x), .hq-line :is([data-act=cancel], [data-act=halt]) { border: 1px solid var(--s-line-strong); color: #fff; }
+.hd-mine { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--s-line); }
+.hd-mine .top { display: flex; justify-content: space-between; font-size: 12.5px; } .hd-mine .top b { color: #ff2d5e; font-weight: 600; }
+#hd-plays button.on { color: #fff; box-shadow: inset 0 -2px 0 #ff2d5e; }
+
+/* 1.125.0 – two buttons on every card (TODO 139): vibrator · stroker, the connected toy marked */
+:is(.gp-card, .vr-r) .gp-for { display: flex; gap: 6px; flex: none; margin-top: 2px; } .vr-r .gp-for { margin: 5px 0 4px; } .vr-r:has(.gp-for) > em { position: absolute; right: 8px; top: 5px; } .vr-r:has(.gp-for) { position: relative; }
+:is(.gp-card, .vr-r) .gp-for u { text-decoration: none; white-space: nowrap; font-size: 12px; color: #e8e4ee; border: 1px solid var(--s-line-strong); padding: 4px 9px; cursor: pointer; }
+:is(.gp-card, .vr-r) .gp-for u:hover { border-color: var(--k); color: #fff; }
+/* (1.169.0) your toy: a small dot, it looked picked before · both: a third button, the same size */
+:is(.gp-for u, .gp-mk).here::before, .gp-dot { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--s-ok, #5ee6a0); margin-right: 6px; vertical-align: middle; flex: none; }
+:is(.gp-for u, .gp-mk).asked { background: color-mix(in srgb, var(--k) 28%, transparent); border-color: var(--k); color: #fff; } .gp-dot { margin: 0 2px 0 4px; } .gp-card .gp-for { flex-wrap: wrap; } .gp-mk2 { flex-wrap: wrap; } .gp-mk2 .gp-mk { flex: 1 1 40%; } .gp-mk2 .gp-mk.both { flex: 1 1 100%; }
+:is(.gp-card, .vr-r) .gp-for u.off { opacity: .35; cursor: default; }
+
+/* 1.129.0 – vibe's column: Playlist | All videos (shared/playlist.js, the user's pick 1 in mockup/ideas (2026-12-18) tab 11) */
+.vc-next .pl-tabs { margin: 0 16px 8px; }
+#v-col:not(.pl-all) .vc-next .mlib, #v-col:not(.pl-all) .vc-next #np-random { display: none; }
+.v-col.pl-all .pl-box { flex: none; }
+.pl-box { display: flex; flex-direction: column; min-height: 0; flex: 1; position: relative; }
+.pl-head { position: relative; display: flex; align-items: center; gap: 8px; padding: 4px 14px 6px; }
+.pl-head small { font-size: 12px; color: var(--s-muted); white-space: nowrap; }
+.pl-sw { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
+.pl-sw span { overflow: hidden; text-overflow: ellipsis; } .pl-sw em { font-style: normal; opacity: .6; margin-left: 2px; } .pl-sw .i, .pl-sel .i { width: 15px; height: 15px; flex: none; }
+.pl-name { height: 30px; width: 170px; }
+.pl-tg { height: 28px; width: 30px; } .pl-tg.on { color: #fff; box-shadow: inset 0 -2px 0 var(--acc, var(--s-magenta)); }
+.pl-sel { position: absolute; z-index: 20; left: 14px; top: 40px; display: flex; flex-direction: column; min-width: 240px; padding: 4px; background: #14101a; border: 1px solid var(--s-line); box-shadow: 0 10px 30px rgba(0, 0, 0, .6); }
+.pl-sel.hidden { display: none; }
+.pl-sel .pl-o { display: flex; } .pl-sel .pl-o > button:first-child { flex: 1; }
+.pl-sel button { display: flex; align-items: center; gap: 9px; padding: 8px 10px; background: none; border: 0; color: var(--s-fg-2); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.pl-sel button:hover { background: rgba(255, 255, 255, .06); color: #fff; } .pl-sel .pl-o.on > button:first-child { color: #fff; box-shadow: inset 2px 0 0 var(--acc, var(--s-magenta)); }
+.pl-sel span { flex: 1; } .pl-sel em { font-style: normal; color: var(--s-muted); font-size: 12px; }
+.pl-sel .pl-ed { padding: 8px 7px; color: var(--s-muted); opacity: 0; } .pl-sel .pl-o:hover .pl-ed { opacity: 1; }
+.pl-sel .new { border-top: 1px solid var(--s-line); margin-top: 4px; color: var(--s-muted); } .pl-sel .new b { width: 15px; text-align: center; font-weight: 400; }
+.pl-ll { display: flex; flex-direction: column; gap: 2px; overflow: auto; padding: 4px 6px; min-height: 0; }
+.pl-v { display: grid; grid-template-columns: 12px 20px 64px 1fr 22px; align-items: center; gap: 8px; padding: 6px; color: var(--s-fg-2); cursor: pointer; user-select: none; }
+.pl-v:hover { background: rgba(255, 255, 255, .05); } .pl-v > b { text-align: center; font-size: 12.5px; color: var(--s-muted); font-weight: 600; }
+.pl-th { position: relative; height: 36px; background: var(--s-bg); overflow: hidden; } .pl-th img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.pl-v .nm { font-size: 13px; min-width: 0; overflow: hidden; } .pl-v .nm .cz { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pl-v small { display: block; font-size: 11.5px; color: var(--s-muted); }
+.pl-v.on { background: rgba(255, 255, 255, .07); color: #fff; box-shadow: inset 2px 0 0 var(--acc, var(--s-magenta)); } .pl-v.on > b, .pl-v.on small { color: var(--acc, var(--s-magenta)); } .pl-v.was { opacity: .5; }
+.pl-grip { font-style: normal; font-size: 11px; letter-spacing: -2px; color: var(--s-muted); opacity: 0; cursor: grab; } .pl-v:hover .pl-grip { opacity: 1; }
+.pl-x { width: 22px; height: 22px; display: none; place-items: center; background: none; border: 0; color: var(--s-muted); font-size: 15px; cursor: pointer; } .pl-v:hover .pl-x { display: grid; } .pl-x:hover { color: #fff; background: rgba(255, 255, 255, .1); } .pl-v.on .pl-x { visibility: hidden; }
+.pl-v.lift { background: color-mix(in srgb, var(--acc, var(--s-magenta)) 18%, transparent); outline: 1px dashed var(--acc, var(--s-magenta)); }
+.pl-end, .pl-empty { margin: 6px 16px 10px; font-size: 12px; color: var(--s-muted); line-height: 1.5; }
+.pl-add { margin: 0 14px 12px; align-self: flex-start; }
+.ml-v:has(.pl-plus) { position: relative; } .ml-v.pl-in .ml-n { opacity: .6; }
+.pl-plus { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); padding: 4px 9px; background: #14101a; border: 1px solid rgba(255, 255, 255, .3); color: #fff; font-size: 12px; }
+.pl-plus.in { border-color: transparent; background: none; color: #5ee6a0; } .pl-plus:not(.in):hover { border-color: var(--acc, var(--s-magenta)); background: var(--acc, var(--s-magenta)); color: #14060b; }
+@media (max-width: 1249px) { .v-col:not(.list) .vc-next :is(.pl-tabs, .pl-box) { display: none; } }
+
+/* 1.129.0 – Hero's dot and line lie on the video (the user's pick 1, mockup/ideas (2026-12-18) tab 10): drag the dot onto the ring,
+   pull the line's end to where the beats come from; the card top left ticks both */
+#hd-place.hp-one { cursor: crosshair; user-select: none; touch-action: none; }
+#hd-place.hp-one.grab { cursor: grab; } #hd-place.hp-one.dragging { cursor: grabbing; }
+#hd-place .hp-ring { position: absolute; width: 46px; height: 46px; border: 3px dashed #ff2d5e; border-radius: 50%; background: rgba(255, 45, 94, .12); box-sizing: border-box; pointer-events: none;
+    box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .75), inset 0 0 0 1.5px rgba(0, 0, 0, .5); }
+#hd-place .hp-ring::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #ff2d5e; }
+#hd-place .hp-ring.ok { border-style: solid; border-color: #5ee6a0; background: none; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .75), 0 0 16px rgba(94, 230, 160, .8); } #hd-place .hp-ring.ok::after { background: #5ee6a0; }
+/* (1.175.0, the user: "we are going to change the smaller dot into a triangle pointing towards the big dot") */
+#hd-place .hp-tail { position: absolute; width: 32px; height: 32px; margin: -16px 0 0 -16px; pointer-events: none; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000) drop-shadow(0 0 5px rgba(94, 230, 160, .7)); }
+#hd-place .hp-tail::before { content: ''; position: absolute; inset: 0; background: #5ee6a0; clip-path: polygon(8% 4%, 100% 50%, 8% 96%); }
+#hd-place .hp-line { position: absolute; display: none; height: 6px; margin-top: -3px; transform-origin: 0 50%; pointer-events: none; opacity: .75;
+    background: repeating-linear-gradient(90deg, #ff2d5e 0 12px, transparent 12px 22px); background-size: 22px 100%; animation: hp-run .5s linear infinite; filter: drop-shadow(0 0 1px #000); }
+#hd-place .hp-line.ok { opacity: 1; background-image: repeating-linear-gradient(90deg, #5ee6a0 0 12px, transparent 12px 22px); filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 4px rgba(94, 230, 160, .7)); }
+@keyframes hp-run { to { background-position-x: 22px; } }
+@media (prefers-reduced-motion: reduce) { #hd-place .hp-line { animation: none; } }
+#hq-card { top: 16px; left: 16px; transform: none; width: 330px; max-width: calc(100% - 32px); display: block; white-space: normal; padding: 14px 16px 12px; background: rgba(10, 8, 14, .94); }
+#hq-card .hq-t { display: block; font-size: 15px; margin-bottom: 10px; color: #fff; }
+#hq-card .hd-tx { margin: 8px 0 6px; font-size: 12px; line-height: 1.45; color: #b4b2bd; }
+#hq-card .hp-f { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; } #hq-card .hp-f .grow { flex: 1; }
+
+/* (1.131.0, TODO 187) Hero's How strong, Beat's On the beat?, Fun's what Fix would change */
+#gs-fun .gs-fx-l { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; opacity: .85; margin: 2px 0; }
+#gs-fun .gs-fx-l em { font-style: normal; opacity: .7; white-space: nowrap; }
+#gs-fun .gs-fx-n { display: block; margin: 0 0 4px; }
+
+/* (1.137.0, research 3·5) The beat: tap the tempo */
+:is(#tp-sec, #ol) .tp-in { display: grid; gap: 8px; padding: 2px 16px 12px; }
+:is(#tp-sec, #ol) .tp-big { display: flex; align-items: baseline; gap: 6px; } :is(#tp-sec, #ol) .tp-big b { font-size: 26px; font-weight: 700; color: #fff; } :is(#tp-sec, #ol) .tp-big span { color: var(--s-fg-2); font-size: 12px; }
+:is(#tp-sec, #ol) .tp-big em { font-style: normal; margin-left: auto; font-size: 12px; color: var(--s-fg-2); } :is(#tp-sec, #ol) .tp-big em.me { color: var(--acc); }
+:is(#tp-sec, #ol) .tp-dots { display: flex; gap: 5px; } :is(#tp-sec, #ol) .tp-dots i { width: 8px; height: 8px; background: var(--s-line-strong); } :is(#tp-sec, #ol) .tp-dots i.on { background: var(--acc); }
+:is(#tp-sec, #ol) .tp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } :is(#tp-sec, #ol) .tp-row .s-btn { height: 28px; padding: 0 10px; font-size: 12.5px; }
+:is(#tp-sec, #ol) .tp-tap { min-width: 84px; } :is(#tp-sec, #ol) .tp-tap .s-kbd { margin-left: 6px; } :is(#tp-sec, #ol) #tp-one.on { color: #fff; box-shadow: inset 0 0 0 1px var(--acc); }
+:is(#tp-sec, #ol) .tp-back { justify-self: start; background: none; border: 0; padding: 0; color: var(--s-fg-2); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+/* (1.137.0, research 3·9) pinned compare beside the script button */
+.pc-ctl { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; } .pc-ctl.hidden { display: none; }
+.pc-ctl button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; background: none; border: 0; box-shadow: inset 0 0 0 1px var(--s-line-strong); color: var(--s-fg-2); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.pc-ctl button:hover { color: #fff; } .pc-ctl .i { width: 13px; height: 13px; } .pc-ctl .pc-sw { color: #fff; } .pc-ctl .pc-sw.on { box-shadow: inset 0 0 0 1px #fff; border: 1px dashed transparent; }
+.pc-ctl .pc-x { padding: 0 8px; font-size: 14px; }
+/* (1.137.0, research 3·8) parts without a script: the four choices in vibe's column, hatched on the line */
+.vc-qp { display: grid; gap: 6px; margin-top: 12px; } .vc-qp.hidden { display: none; }
+.vc-qp .qp-h { display: flex; align-items: baseline; gap: 8px; } .vc-qp .qp-h em { font-style: normal; margin-left: auto; font-size: 11.5px; color: var(--s-fg-2); }
+.vc-qp .qp-seg { display: grid; grid-template-columns: repeat(4, 1fr); } .vc-qp.three .qp-seg { grid-template-columns: repeat(3, 1fr); } .vc-qp .qp-seg button { padding: 0 4px; font-size: 11.5px; white-space: nowrap; }
+.vc-qp .qp-say { color: var(--s-fg-2); font-size: 11.5px; }
+.timeline .qp-gap { display: none; }   /* (1.215.0: a break is an empty hole in the line, no stripes over it) */
+
+/* (1.139.0, research 13) Strength's two grips as numbers with − / ＋ */
+.au-nud2 { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; } .au-nud2 > i { color: var(--s-fg-2); font-style: normal; }
+.au-nud2 .nud { height: 22px; } .au-nud2 .nud > button { width: 20px; height: 20px; } .au-nud2 .nud > input { width: 34px; height: 20px; }
+
+/* (1.139.0, research 15) What it saw: one small blurred still and three words a finding; ■ measured · ~ guessed · ✎ set by you */
+.saw-card { padding: 0 16px 10px; }
+.saw-how { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; font: 600 10.5px var(--s-font); color: var(--s-fg-2); white-space: nowrap; }
+.saw-how.m { box-shadow: inset 0 0 0 1px var(--s-fg-2); color: #fff; } .saw-how.m::before { content: "■"; font-size: 7px; }
+.saw-how.g { outline: 1px dashed var(--s-dim); outline-offset: -1px; } .saw-how.g::before { content: "~"; }
+.saw-how.y { background: #fff; color: #08070b; } .saw-how.y::before { content: "✎"; }
+.saw-facts { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 8px 0 6px; font-size: 12px; color: var(--s-fg-2); } .saw-facts span { display: inline-flex; align-items: center; gap: 5px; } .saw-facts b { color: #fff; font-variant-numeric: tabular-nums; }
+.saw-list { display: grid; }
+.saw-row { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 48px 1fr auto auto; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid var(--s-line); font-size: 12px; color: var(--s-fg-2); }
+.saw-row b { color: #fff; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .saw-row:hover b, .saw-row.open b { text-decoration: underline; }
+.saw-row:focus-visible { outline: 2px solid #fff; outline-offset: 2px; } .saw-row.ok b::after { content: " ✓"; color: var(--s-green, #5ee6a0); }
+.saw-pic { display: block; width: 48px; aspect-ratio: 16 / 9; background: #15121a center / contain no-repeat; box-shadow: 0 0 0 1px var(--s-line-strong); }
+/* (1.186.0, TODO 248) every moment of a finding, a click goes there */
+.saw-all { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 6px; max-height: 232px; overflow: hidden auto; padding: 1px; }
+.saw-m { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 2px; font: 600 11px var(--s-font); color: var(--s-fg-2); text-align: center; font-variant-numeric: tabular-nums; } .saw-m .saw-pic { width: 100%; }
+.saw-m:hover { color: #fff; } .saw-m:hover .saw-pic { box-shadow: 0 0 0 1px #fff; } .saw-m:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.saw-open { display: grid; gap: 8px; padding: 4px 0 10px; font-size: 12px; } .saw-open em { font-style: normal; color: var(--s-fg-2); line-height: 1.45; }
+.saw-b { display: flex; flex-wrap: wrap; gap: 6px; } .saw-b .s-btn { height: 26px; padding: 0 10px; font-size: 12px; }
+:is(.cz-pics, .cz-player) .saw-pic { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.07) 0 5px, transparent 5px 10px) !important; }   /* censored mode: no still at all */
+
+/* 1.146.0 the blind test inside the script button (roadmap No26, the user's pick 1, `mockup/blind test (2026-12-19)`) */
+.bl-split { display: inline-flex; align-items: center; gap: 8px; margin: 0 6px; } .bl-tag { font: 700 11px var(--s-font); letter-spacing: .08em; text-transform: uppercase; color: var(--s-muted); }
+.bl-ab, .bl-ans { display: inline-flex; gap: 0; } .bl-ab .reveal-btn + .reveal-btn, .bl-ans .reveal-btn + .reveal-btn { margin-left: -1px; }
+.bl-ab .reveal-btn { min-width: 38px; justify-content: center; font-weight: 800; font-size: 13.5px; color: #fff; }
+.bl-ab .reveal-btn.on { background: var(--s-magenta); border-color: var(--s-magenta); color: #060507; position: relative; }
+.bl-ans .reveal-btn { justify-content: center; color: #fff; border-color: var(--s-line-strong); } .bl-ans .reveal-btn:hover { border-color: var(--s-magenta); background: color-mix(in srgb, var(--s-magenta) 16%, transparent); position: relative; }
+.bl-ans.off .reveal-btn { color: var(--s-dim, #6d6978); border-color: var(--s-line); cursor: default; background: none; }
+.bl-ans.big { display: grid; gap: 8px; grid-template-columns: 1fr 1fr 1fr; } .bl-ans.big .reveal-btn { margin: 0; height: 52px; font-size: 15px; font-weight: 700; border-color: var(--s-magenta); }
+.bl-ans.big.off .reveal-btn { border-color: var(--s-line); }
+.bl-kbd { font: 600 11px var(--s-font); border: 1px solid rgba(255,255,255,.25); padding: 0 5px; color: #d9d2df; }
+.bl-x { all: unset; cursor: pointer; font: 600 12px var(--s-font); color: var(--s-muted); } .bl-x:hover { color: #fff; } .bl-x:focus-visible { outline: 2px solid #fff; }
+.bl-btns { display: flex; flex-wrap: wrap; gap: 8px; } .bl-btns .s-btn { height: 32px; } .bl-no { opacity: .35; cursor: default; }
+.bl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bl-chip { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border: 1px solid var(--s-line); color: var(--s-muted); font: 600 12px var(--s-font); }
+.bl-chip i { width: 8px; height: 8px; background: var(--k); opacity: .35; } .bl-chip.on { border-color: #fff; color: #fff; } .bl-chip.on i { opacity: 1; } .bl-chip.on::after { content: "✓"; margin-left: 2px; }
+.bl-l { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 8px; border: 1px solid #fff; color: #fff; font: 800 11.5px var(--s-font); font-style: normal; }
+.bl-win { color: var(--s-magenta) !important; font: 700 12px var(--s-font) !important; } .bl-tally { text-decoration: none; color: #d9d2df; }
+.bl-bar { display: inline-flex; align-items: center; gap: 10px; margin-left: 10px; padding-left: 12px; border-left: 1px solid var(--s-line); white-space: nowrap; } .bl-qt { font: 600 12.5px var(--s-font); color: var(--s-fg-2); }
+.bl-door, .bl-form, .bl-after { margin: 6px 0 0; padding: 10px 8px 6px; border-top: 1px solid var(--s-line); display: flex; align-items: center; gap: 10px; }
+.bl-door span { flex: 1; display: flex; flex-direction: column; gap: 1px; } .bl-door b, .bl-form > b { font: 700 13px var(--s-font); color: #fff; } .bl-door small, .bl-form small, .bl-after small { font: 11.5px/1.4 var(--s-font); color: #a29fac; }
+.bl-door .s-btn { height: 28px; } .bl-form, .bl-after { flex-direction: column; align-items: stretch; gap: 9px; }
+.bl-askrow { padding: 6px 8px 4px; }
+/* while it runs nothing gives a script away: its name and colours, its line, the marks, the mix, gen's sidebar */
+html.bl-run #pl-repeat, html.bl-run #pl-loop, html.bl-run #pl-next, html.bl-run #pl-rate, html.bl-run .pb-split:has(> #pl-timer) { display: none; }
+html.bl-run #heat { filter: grayscale(1) brightness(.8); }
+html.bl-run #sview, html.bl-run .sv-zoom { visibility: hidden; }
+html.bl-run #scriptview::after { content: "The script line is hidden while the blind test runs"; position: absolute; inset: 0; display: grid; place-items: center; font: 600 11px var(--s-font); letter-spacing: .08em; text-transform: uppercase; color: var(--s-muted); pointer-events: none; }
+html.bl-run #vc-mix, html.bl-run #np-gen, html.bl-run .mk-ib { display: none !important; }
+html.bl-run #fun-studio { position: relative; } html.bl-run #fun-studio > * { visibility: hidden; }
+html.bl-run #fun-studio::after { content: "Hidden while the blind test runs"; position: absolute; inset: 40px 20px auto; color: var(--s-muted); font: 600 13px var(--s-font); }
+
+/* 1.163.0 – Hero asks (heroask.js): the questions on the video and the places in the sidebar (mockup/hero dots (2026-12-22), A + C's list) */
+#hd-place.hp-one { cursor: default; } #hd-place.hp-one.grab { cursor: grab; } #hd-place.hp-one.dragging { cursor: grabbing; } #hd-place.hp-one.aim:not(.grab):not(.dragging) { cursor: crosshair; }
+/* (1.175.0, the user's arrow from the card to the empty sidebar) Hero's steps in the sidebar: the path of making.css, the open step with its buttons */
+#hd-place .hp-ghost { position: absolute; border: 3px dashed #ff2d5e; border-radius: 50%; background: rgba(255, 45, 94, .12); box-sizing: border-box; pointer-events: none; opacity: .85; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .75), inset 0 0 0 1.5px rgba(0, 0, 0, .5); }   /* 1.187.1 the ring on the mouse until you press */
+#hd-place .hp-ghost::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #ff2d5e; } #hd-place .hp-ghost[hidden] { display: none; } #hd-place.hp-one.aim.ghost:not(.grab):not(.dragging) { cursor: none; }
+#hd-place.pass { pointer-events: none; } #hd-place.pass #hq-card { pointer-events: auto; } body.hd-placing.hd-aim #bigpause { display: none; }
+#hq-card.side { position: static; width: auto; max-width: none; padding: 0; border: 0; background: none; font-size: 13px; color: var(--s-fg-2); } .hq-slot { --acc: #ff2d5e; }
+#hq-card.side .hq-only { position: relative; padding: 18px 16px; }
+#hq-card.side .hq-t { font: 700 17px/1.25 var(--s-font); margin-bottom: 10px; } #hq-card.side .hd-tx { font-size: 13px; line-height: 1.5; padding: 0; } #hq-card.side .hx-do { font-size: 13px; }
+#hq-card.side .hx-do b, #hq-card.side .hx-from b, #hq-card.side .hd-tx b { display: inline-block; font-size: 12px; } #hq-card.side .hd-tx b { font-size: inherit; } #hq-card.side .hx-demo b { font-size: 0; }
+#hq-card.side .hq-x { top: -5px; right: -6px; } #hq-card.side .hp-f { margin-top: 14px; }
+#hq-card { width: 400px; }
+#hq-card .hq-x { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; padding: 0; background: none; border: 0; color: #b4b2bd; font-size: 17px; cursor: pointer; } #hq-card .hq-x:hover { color: #ff2d5e; } #hq-card .hq-x ~ .hq-t { padding-right: 22px; }
+/* 2026-12-30 more help on the picture (the user: "need to have more info about what you can do or have to do"): three steps, and a small line under each word */
+/* 1.214.0 Hero's steps in the sidebar, big; the next one glows */
+#hq-card .hx-st { display: grid; gap: 8px; margin: 4px 0 14px; } #hq-card .hx-st > div { display: flex; gap: 12px; padding: 11px 12px; border: 1px solid var(--s-line); color: #fff; font: 500 14px/1.35 var(--s-font); transition: border-color .15s, background .15s; } #hq-card .hx-st > .on { border-color: #ff2d5e; background: rgba(255, 45, 94, .09); }
+#hq-card .hx-st em { font-style: normal; font-weight: 700; color: #ff2d5e; } #hq-card .hx-st small { display: block; margin-top: 2px; color: #b4b2bd; font: 500 12.5px/1.4 var(--s-font); } #hq-card .hx-k { flex: none; width: 26px; height: 26px; box-sizing: border-box; display: grid; place-items: center; border: 1px solid #ff2d5e; font: 700 13px var(--s-font); } #hq-card .hx-k.pic { border-color: transparent; }
+#hq-card .hx-ring { width: 18px; height: 18px; box-sizing: border-box; border: 3px solid #5ee6a0; border-radius: 50%; } #hq-card .hx-tail { border: 10px solid transparent; border-right: 17px solid #5ee6a0; border-left: 0; }
+@media (max-height: 820px) { #hq-card .hx-st { gap: 5px; margin-bottom: 8px; } #hq-card .hx-st > div { padding: 6px 10px; font-size: 13px; } #hq-card :is(.hx-st > div:not(.on) small, .hx-demo:has(+ .hx-st), .hx-st + .hd-tx) { display: none; } }
+.hq-line .hq-soft { color: #b4b2bd; }
+#hq-card .hd-tx b { color: #fff; }
+#hq-card .hx-link { background: none; border: 0; padding: 0; color: var(--s-fg-2); font: 12px var(--s-font); text-decoration: underline dotted; cursor: pointer; align-self: center; text-align: left; }
+#hq-card .hx-link:hover { color: #fff; }
+#hq-card .hp-f { align-items: center; flex-wrap: wrap; }
+#hq-card .hp-f .s-btn { white-space: nowrap; }
+/* what a beat bar is: three dots slide into a ring */
+.hx-demo { position: relative; height: 34px; margin: 2px 0 8px; border: 1px solid rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .03); overflow: hidden; }
+.hx-demo::before { content: ''; position: absolute; left: 30px; right: 14px; top: 14px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .12); }
+.hx-demo b { position: absolute; left: 18px; top: 6px; width: 22px; height: 22px; box-sizing: border-box; border: 2.5px solid #fff; border-radius: 50%; animation: hx-hit .9s linear infinite; }
+.hx-demo i { position: absolute; right: 8px; top: 11px; width: 12px; height: 12px; border-radius: 50%; background: #ff8cc0; animation: hx-slide 2.7s linear infinite; }
+.hx-demo i:nth-child(2) { animation-delay: -.9s; } .hx-demo i:nth-child(3) { animation-delay: -1.8s; }
+@keyframes hx-slide { from { right: 8px; opacity: 0; } 10% { opacity: 1; } 96% { opacity: 1; } to { right: calc(100% - 36px); opacity: 0; } }
+@keyframes hx-hit { 0%, 80% { background: transparent; } 90% { background: #fff; } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .hx-demo i, .hx-demo b { animation: none; } }
+.hx-steps { display: flex; align-items: center; gap: 5px; margin-bottom: 8px; font-size: 11.5px; color: var(--s-fg-2); }
+.hx-steps i { width: 18px; height: 4px; background: rgba(255, 255, 255, .18); } .hx-steps i.ok { background: #5ee6a0; } .hx-steps i.on { background: #ff2d5e; } .hx-steps span { margin-left: 6px; }
+#hq-card .hx-do { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; align-items: center; margin: 2px 0 10px; font-size: 12.5px; line-height: 1.4; color: #d9d7e0; }
+#hq-card .hx-do b { padding: 1px 8px; border: 1px solid var(--s-line-strong); font-size: 11.5px; font-weight: 600; color: #fff; text-align: center; }
+.hx-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 10px; align-items: start; padding: 7px 0; border-top: 1px solid var(--s-line); }
+.hx-row b { display: block; font-size: 13px; color: #fff; font-weight: 600; } .hx-row span { display: block; font-size: 12px; color: var(--s-fg-2); margin-bottom: 6px; }
+.hx-row .s-btn { height: 28px; padding: 0 9px; font-size: 12px; border: 1px solid var(--s-line-strong); white-space: nowrap; }
+.hx-pic { width: 88px; height: 49.5px; padding: 0; border: 1px solid var(--s-line-strong); background: #000; cursor: pointer; display: block; } .hx-pic canvas { display: block; width: 100%; height: 100%; } .hx-pic:hover { border-color: #fff; }
+.hx-pic.q { display: grid; place-items: center; font: 700 18px var(--s-font); font-style: normal; color: var(--s-orange); border: 1px dashed var(--s-orange); background: none; cursor: default; box-sizing: border-box; }
+.hx-row.gap b { color: var(--s-orange); } .hx-row.gap .s-btn { border-color: var(--s-orange); color: #fff; }
+#hd-places > :not(.pcard-h) { margin-left: 16px; margin-right: 16px; } #hd-places .hd-p { font-size: 12.5px; opacity: .8; margin-top: 2px; margin-bottom: 8px; } #hd-places .hd-row { margin-top: 8px; margin-bottom: 12px; } #hd-places .hd-row .s-btn { border: 1px solid var(--s-line-strong); }
+.hx-pic { position: relative; overflow: hidden; } .hx-pic .saw-pic { width: 100%; height: 100%; aspect-ratio: auto; filter: none; box-shadow: none; } .hx-pic u { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; box-sizing: border-box; border: 2px solid #ff2d5e; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .7); }
+.cz-player .hx-pic .saw-pic { background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, .07) 0 5px, transparent 5px 10px) !important; }
+body.hd-placing #hd-places { opacity: .4; pointer-events: none; }
+.hx-row.gap.ok b { color: #b4b2bd; } .hx-row.gap.ok .hx-pic { color: #b4b2bd; border-color: var(--s-line-strong); }
+
+/* 1.181.0 – Hero stops and asks (mockup/hero stop and ask, final (2026-12-24)): beats of any shape, one arrow pulled along them, what the 5 seconds said, the answers */
+.hx-demo.hx-any i { background: none; border-radius: 0; width: auto; height: auto; top: 7px; font: 15px/1 var(--s-font); color: #ff8cc0; } .hx-demo.hx-any i:nth-child(2) { color: #39f3ff; } .hx-demo.hx-any i:nth-child(3) { color: #ffd166; }
+.hx-demo.hx-pull u { position: absolute; top: 7px; right: 12px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #5ee6a0; background: rgba(94, 230, 160, .25); animation: hx-pull 2.7s ease-in-out infinite reverse; }
+@keyframes hx-pull { 0%, 12% { right: 12px; opacity: 0; } 20% { right: 12px; opacity: 1; } 78% { right: calc(100% - 38px); opacity: 1; } 90%, 100% { right: calc(100% - 38px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hx-demo.hx-pull u { animation: none; } }
+#hq-card .hx-res { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; padding: 7px 10px; border: 1px solid var(--s-line-strong); font: 13px/1.4 var(--s-font); color: #fff; } #hq-card .hx-res.ok { border-color: #5ee6a0; color: #5ee6a0; } #hq-card .hx-res.bad { border-color: #ffd166; color: #ffd166; } .hx-res .hq-dot { flex: none; }
+#hq-card .hx-or { display: block; margin: 10px 0 6px; color: #fff; font: 700 14.5px/1.3 var(--s-font); }
+.hx-ans { display: grid; gap: 8px; margin: 12px 0 4px; }
+#hd-place #hq-card { display: block; } #hd-place #hq-card b { color: #fff; } #hd-place #hq-card .hx-steps { margin-bottom: 12px; }
+#hd-place #hq-card .hx-ans .s-btn, #hq-card.side .hx-ans .s-btn, #fun-studio #hq-card .hx-ans .s-btn { display: grid; gap: 2px; width: 100%; box-sizing: border-box; height: auto; min-height: 0; line-height: 1.35; padding: 11px 14px; text-align: left; justify-items: start; justify-content: stretch; white-space: normal; border: 1px solid var(--s-line-strong); }
+#hq-card .hx-ans .s-btn:hover { border-color: #ff2d5e; } #hd-place #hq-card .hx-ans .s-btn b, #hq-card .hx-ans .s-btn b { display: block; font-size: 14px; color: #fff; } .hx-ans .s-btn small { font-size: 12.5px; color: #b4b2bd; }
+#hd-place .hp-ring.hit { background: rgba(94, 230, 160, .75); }
+/* 1.185.0 – the cover hides the beats: said, with two ways out. The video shows for Hero only (`hq-see` on the stage, gone with it) */
+.cz-player .stage.hq-see #video { filter: none; } .cz-wedit #hd-place { visibility: hidden; }
+#hq-card .hx-hid { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; padding: 9px 10px; border: 1px solid #ffd166; } #hq-card .hx-hid p { flex: 1 0 100%; margin: 0; color: #ffd166; font: 13px/1.4 var(--s-font); } #hq-card .hx-hid .s-btn { flex: 1 1 auto; border: 1px solid var(--s-line-strong); }
+#hd-place .hq-big.line { z-index: 3; } .hq-big.line.up { place-items: start center; } .hq-big.line.up .hq-line { margin: 24cqh 0 0; }
+.hq-line.hx-warn { border-color: #ffd166; } .hq-line.hx-warn .hq-dot { background: #ffd166; } .hq-line span { color: #d9d7e0; font-variant-numeric: tabular-nums; } .hq-line .hx-link { color: #d9d7e0; }
+
+/* 1.176.0 – one line on the picture while the video stands or runs (the big first message went in 1.181.0, the user: "this first message is not needed") */
+.hq-big[hidden], .hq-hushed[hidden], #hq-card[hidden] { display: none !important; }
+#hd-place #hq-card { transform: none; }   /* (it stood half its width too far left on the video, half outside the window with the sidebar folded) */
+.hq-big { position: absolute; inset: 0; display: grid; place-items: center; container-type: size; pointer-events: none; --acc: #ff2d5e; }
+@keyframes hq-call { 0% { box-shadow: 0 0 0 0 rgba(255, 45, 94, .55); } 70%, 100% { box-shadow: 0 0 0 18px rgba(255, 45, 94, 0); } }
+.hq-big.line { place-items: end center; padding-bottom: 0; } .hq-line { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; box-sizing: border-box; max-width: calc(100cqw - 24px); margin-bottom: 24cqh; padding: 10px 12px 10px 16px; background: rgba(10, 8, 14, .92); border: 1px solid #ff2d5e; color: #fff; font: 14px var(--s-font); }
+.hq-line .s-btn-primary { background: #ff2d5e; border-color: #ff2d5e; color: #14060b; } .hq-dot { width: 10px; height: 10px; border-radius: 50%; background: #ff2d5e; animation: hq-call 1.4s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) { .hq-dot { animation: none; } }
+/* …and its little test plays without sound: said on the picture, in the step, and on the volume itself */
+.hq-hushed { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 9px 16px 9px 12px; background: rgba(10, 8, 14, .94); border: 1px solid #ffd166; color: #fff; pointer-events: none; white-space: nowrap; max-width: calc(100% - 24px); }
+.hq-hushed.low { top: auto; bottom: 14px; } .hq-hushed .i { width: 28px; height: 28px; flex: none; color: #ffd166; } .hq-hushed b { display: block; font: 700 15px/1.3 var(--s-font); } .hq-hushed small { display: block; font: 12.5px/1.35 var(--s-font); color: #d9d7e0; }
+.pl-voln .v-off { display: none; } body.hq-hush .pl-voln { pointer-events: none; } body.hq-hush .pl-voln .v-on { display: none; } body.hq-hush .pl-voln .v-off { display: inline-block; color: #ffd166; } body.hq-hush #pl-vol { opacity: .35; }
+
+/* 1.192.0 – Hero, harder every section (herosec.js; `mockup/hero sections (2026-12-26)`): the card in the sidebar */
+#hs-in { margin: 4px 16px 14px; display: grid; gap: 10px; }
+#hs-in > * { margin: 0 !important; }
+#hs-in .top { display: flex; justify-content: space-between; align-items: baseline; font-size: 12.5px; color: var(--s-fg-2); margin-bottom: 6px; }
+#hs-in .top b { color: #fff; font-weight: 600; }
+#hs-in .hs-name { font: 700 13px var(--s-font); color: #fff; }
+#hs-in .hs-say { font-size: 12px; color: var(--s-muted); margin-top: 6px; }
+#hs-in .hs-say b, #hs-in .hs-rule b { display: inline !important; color: var(--s-fg); font-weight: 600; }
+
+.hs-pic { position: relative; height: 108px; border: 1px solid var(--s-line); background: var(--s-bg); cursor: pointer; touch-action: none; }
+.hs-pic svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+.hs-pic .bg { fill: rgba(255, 255, 255, .045); }
+.hs-pic .on .bg { fill: color-mix(in srgb, var(--acc) 16%, transparent); }
+.hs-pic .tk { fill: var(--acc); opacity: .62; }
+.hs-pic .on .tk { opacity: 1; }
+.hs-pic .zz { fill: none; stroke: var(--acc); stroke-width: 1.6; stroke-linejoin: round; opacity: .7; }
+.hs-pic .on .zz { opacity: 1; stroke-width: 2; }
+.hs-pic .cl { stroke: #fff; stroke-width: 1.5; opacity: .55; }
+.hs-pic .on .cl { opacity: 1; }
+.hs-pic .own { fill: #fff; }
+.hs-pic .no { font: 600 9.5px var(--s-font); fill: var(--s-muted); text-anchor: middle; }
+.hs-pic .on .no { fill: #fff; }
+.hs-pic .lb { font: 700 10px var(--s-font); fill: #fff; text-anchor: middle; }
+.hs-pic .gd { stroke: rgba(255, 255, 255, .28); stroke-dasharray: 2 5; }
+.hs-pic .hd { fill: #fff; stroke: #0d0a14; } .hs-pic, .hs-pic.drag { cursor: ns-resize; }
+#hs-in .hs-by { margin-top: 6px; } #hs-in .hs-by[hidden] { display: none; } #hs-curve [hidden], #hs-inside[hidden] { display: none !important; }
+
+.hs-line { display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: 12.5px; color: var(--s-fg-2); }
+.hs-line b { margin-left: auto; color: #fff; font-weight: 600; white-space: nowrap; }
+.hs-line em { font: 700 10px var(--s-font); font-style: normal; letter-spacing: .06em; text-transform: uppercase; color: #000; background: #fff; padding: 1px 5px; }
+.hs-line button { height: 22px; padding: 0 7px; background: none; border: 1px solid var(--s-line-strong); color: var(--s-fg-2); font: 600 11.5px var(--s-font); cursor: pointer; white-space: nowrap; }
+.hs-line button:hover { color: #fff; border-color: var(--acc); }
+
+.hs-open { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0; background: none; border: 0; border-top: 1px solid var(--s-line); color: var(--s-fg-2); font: 600 12.5px var(--s-font); cursor: pointer; }
+.hs-open:hover { color: #fff; }
+.hs-open i { margin-left: auto; width: 6px; height: 6px; border: solid var(--s-dim); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.hs-open[aria-expanded="true"] i { transform: rotate(45deg); margin-top: -3px; }
+.hs-fine { display: grid; gap: 14px; padding-bottom: 4px; }
+.hs-fine[hidden] { display: none; }
+.hs-fine > * { margin: 0 !important; }
+.hs-fine .dual2 { margin: 2px 2px 0 !important; }
+.hs-fine .dual2 .dsel { background: var(--acc); }
+.hs-fine .hs-dim { opacity: .4; pointer-events: none; }
+.hs-fine .s-btn { border: 1px solid var(--s-line-strong); width: 100%; justify-content: center; }
+#hs-in .hs-rule { font-size: 12px; color: var(--s-muted); padding-top: 10px; border-top: 1px solid var(--s-line); }
+#hs-in .hs-rule b { color: var(--s-fg); font-weight: 600; }
+#hs-in .seg button:disabled { opacity: .45 !important; }
+
+/* ---- the sections above the time bar: a switch, off by default. The blocks are drawn (svg), so they stay when the lights go out */
+#hs-strip { position: relative; height: 26px; margin-bottom: -4px; flex: none; } #hs-strip.hidden { display: none; }
+#hs-strip .in { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; z-index: 5; transition: height .12s; }
+/* (1.193.0, the user: "There should be like a dragable handle on hover") pointed at, the blocks grow up over the script line: a handle on the top edge */
+#hs-strip:not(.fix):is(:hover, .drag) .in { height: 60px; background: rgba(7, 5, 8, .9); }
+#hs-strip svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; overflow: visible; }
+#hs-strip rect.r { fill: color-mix(in srgb, var(--acc) 50%, #0d0a14); stroke: #0d0a14; stroke-width: 1.5px; /* (1.192.1: sections without a break between them stay two) */ } #hs-strip rect.r.on { fill: var(--acc); } #hs-strip rect.t { fill: #fff; }
+#hs-strip button.r { position: absolute; top: 0; bottom: 0; min-width: 3px; padding: 0; border: 0; background: none; cursor: ns-resize; touch-action: none; } #hs-strip button.r:hover { background: rgba(255, 255, 255, .1); } #hs-strip button:focus-visible { outline: 1px solid #fff; }
+#hs-strip button.r .h { display: none; position: absolute; left: 50%; top: calc(var(--y) - 3px); width: clamp(10px, 60%, 28px); height: 6px; transform: translateX(-50%); background: #fff; box-shadow: 0 0 0 1px #0d0a14; pointer-events: none; }
+#hs-strip button.r em { display: none; position: absolute; left: 50%; bottom: calc(100% - var(--y) + 6px); transform: translateX(-50%); padding: 1px 5px; background: #0d0a14; color: #fff; font: 700 11px var(--s-font); white-space: nowrap; pointer-events: none; z-index: 2; }
+#hs-strip:not(.drag) button.r:hover :is(.h, em), #hs-strip button.r.pull :is(.h, em) { display: block; }
+#hs-strip button.r.mine::after { content: ""; position: absolute; right: 3px; bottom: 4px; width: 4px; height: 4px; background: #fff; pointer-events: none; }   /* (a height of yours) */
+/* (1.193.0, the user: "The grey is way too distracting. it needs to be only outlines") lights out: no filling, thin lines, the one that plays a bit brighter */
+html.quiet #v-fun .controls:not(.qt-up) #hs-strip rect.r { fill: none; stroke: rgba(255, 255, 255, .16); stroke-width: 1px; } html.quiet #v-fun .controls:not(.qt-up) #hs-strip rect.r.on { stroke: rgba(255, 255, 255, .42); } html.quiet #v-fun .controls:not(.qt-up) #hs-strip rect.t { fill: none; }
+html.quiet #v-fun .controls:not(.qt-up) #hs-strip button.r span { opacity: .4; } html.quiet #v-fun .controls:not(.qt-up) #hs-strip button.r.mine::after { opacity: 0; }
+#hs-strip button.r span { position: absolute; left: 4px; bottom: 1px; font: 700 9.5px var(--s-font); color: rgba(255, 255, 255, .92); pointer-events: none; }
+#hs-strip .g { position: absolute; top: 0; bottom: 0; width: 14px; padding: 0; border: 1px dashed rgba(255, 255, 255, .7); background: rgba(13, 10, 20, .75); color: #fff; font: 700 11px/1 var(--s-font); cursor: pointer; z-index: 2; } #hs-strip .g:hover { background: #fff; color: #000; }
+#hs-strip .cut { display: none; position: absolute; top: -4px; bottom: -2px; width: 0; border-left: 2px dashed #fff; pointer-events: none; z-index: 3; }
+#hs-strip.fix { height: 34px; margin-bottom: 0; outline: 1px solid #fff; outline-offset: 3px; } #hs-strip.fix button.r { cursor: col-resize; }
+#hs-strip .bar { position: absolute; right: 0; bottom: calc(100% + 10px); z-index: 6; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; background: var(--s-surface-2, #16131c); border: 1px solid #fff; font-size: 12.5px; color: var(--s-fg); white-space: nowrap; } #hs-strip .bar b { color: #fff; } #hs-strip .bar .s-btn { height: 26px; }
+/* 1.199.1 (TODO 304): picked in the library, on the way to the making: no cards, no big play button */
+#stage.nv-going > :is(#gpick, #stage-busy, .bigpause) { visibility: hidden; }
+#nv-go { z-index: 6; } #nv-go::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 300vw; height: 300vh; transform: translate(-50%, -50%); background: rgba(6,5,9,.88); }

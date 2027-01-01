@@ -1,0 +1,60 @@
+    <main class="view" id="v-hero">
+        <div class="ed-warn"><b>⚠ Experimental.</b> steamyhero makes Cock Hero videos and grows step by step. It gathers what the tabs before it made: your songs from the library, their beats from their scripts, their upscale copies. The climb, the clips, the look and making the video come next.</div>
+        <div class="hr-head">
+            <select class="s-select" id="hr-proj" aria-label="Project"></select>
+            <input class="s-input" id="hr-name" placeholder="Name of this Cock Hero" maxlength="80" aria-label="Name">
+            <span class="hr-saved" id="hr-saved"></span>
+            <div class="seg hr-views" id="hr-views"><button data-v="beats" class="on">Beats</button><button data-v="climb" disabled data-tip="Next step: how hard each round gets">Climb</button><button data-v="cut" disabled data-tip="Next step: your clips on the beat">Cut</button><button data-v="look" disabled data-tip="Next step: the beat bar, words and sounds">Look</button></div>
+            <span class="hr-gap"></span>
+            <span class="hr-total" id="hr-total"></span>
+            <button class="s-btn s-btn-ghost" id="hr-undo" disabled>Undo</button><button class="s-btn s-btn-ghost" id="hr-redo" disabled>Redo</button>
+            <span class="hr-makebox"><button class="s-btn s-btn-primary" id="hr-make" disabled>Make the video</button><span class="off-why">Comes in a later step</span></span>
+        </div>
+        <div class="hr-strip" id="hr-strip"></div>
+        <div class="hr-main">
+            <aside class="hr-lib">
+                <div class="head"><span class="s-label">steamylib</span><span class="note" id="hr-ln"></span></div>
+                <select class="s-select" id="hr-ldir" aria-label="Folder"></select>
+                <input class="s-input" id="hr-lq" type="search" placeholder="Search songs" aria-label="Search songs">
+                <div class="seg" id="hr-lf"><button data-f="">All</button><button data-f="s">With a script</button></div>
+                <div class="hr-lsc" id="hr-lsc"></div>
+                <div class="hr-lhint">Click a song or drag it to the middle. Each song is one round.</div>
+            </aside>
+            <section class="hr-centre" id="hr-centre">
+                <div class="hr-empty" id="hr-empty"><b>Pick your songs from the library</b><span>Click a song on the left, or drag it here – each one becomes a round. Its beats come from its script; without one, steamyhero listens itself.</span><span class="hr-small">A song that isn't in the library yet: add its folder in <b>library</b> first.</span></div>
+                <canvas id="hr-map"></canvas>
+                <span class="thumb hr-vbox hidden" id="hr-vbox" title="Click: bigger / smaller"><video id="hr-vid" muted playsinline preload="auto" disablepictureinpicture disableremoteplayback controlslist="nodownload noplaybackrate noremoteplayback"></video></span>
+                <div class="hr-tools">
+                    <button class="s-btn" id="hr-play">▶ Play</button>
+                    <button class="s-btn" id="hr-tap" data-tip="Plays the song – press Space on every beat, Enter keeps your taps, Esc throws them away">Tap the beat</button>
+                    <span class="hr-time" id="hr-time">0:00.0</span>
+                    <span class="hr-gap"></span>
+                    <button class="s-btn s-btn-ghost" id="hr-half-b" data-tip="Keep every other beat">½×</button>
+                    <button class="s-btn s-btn-ghost" id="hr-dbl-b" data-tip="A beat between every two">2×</button>
+                    <button class="s-btn s-btn-ghost" id="hr-early" data-tip="All beats 10 ms earlier">−10 ms</button>
+                    <button class="s-btn s-btn-ghost" id="hr-late" data-tip="All beats 10 ms later">+10 ms</button>
+                    <button class="s-btn s-btn-ghost" id="hr-again" data-tip="Takes the beats again from the song's script, or Beat listens again">Beats again</button>
+                    <button class="s-btn s-btn-ghost" id="hr-pro" data-tip="The AI's beat finder (Beat This!)">Beats from the AI</button>
+                </div>
+                <div class="hr-help" id="hr-help"></div>
+                <div class="hr-drop" id="hr-drop">Let go: a new round</div>
+            </section>
+            <aside class="hr-right">
+                <div class="head"><span class="s-label">Round</span><span class="note" id="hr-rno"></span></div>
+                <div class="hr-card" id="hr-card"></div>
+                <div class="hr-f"><span data-help="Where the bars start, so every 4th beat is the strong one. Shift it if the strong beats sit wrong.">Bar</span><div class="seg" id="hr-bar"><button data-v="3">3</button><button data-v="4">4</button></div><button class="s-btn s-btn-ghost" id="hr-shift" data-tip="Move the strong beat one beat on">Shift</button></div>
+                <div class="hr-f"><span data-help="The rest after this round, in seconds. The last round has none.">Break after</span><input class="s-input hr-num" id="hr-rbrk" type="number" min="0" max="300" step="5"><i>s</i></div>
+                <div class="head hr-sp"><span class="s-label">Words</span><button class="s-btn s-btn-ghost" id="hr-wadd" data-tip="A word at the playhead">+ Word</button></div>
+                <div class="hr-words" id="hr-words"></div>
+                <div class="head hr-sp"><span class="s-label">This Cock Hero</span></div>
+                <div class="hr-f"><span data-help="Horizontal for a TV or monitor, vertical for a phone. Both are made the same way.">Shape</span><div class="seg" id="hr-shape"><button data-v="h">Horizontal</button><button data-v="v">Vertical</button></div></div>
+                <div class="hr-f"><span data-help="How long the whole video should be. Only a goal: the songs decide.">Length</span><input class="s-input hr-num" id="hr-len" type="number" min="5" max="240" step="5"><i>min</i></div>
+                <div class="hr-f"><span data-help="How many rounds you plan. One song is one round.">Rounds</span><input class="s-input hr-num" id="hr-nr" type="number" min="1" max="40"><i>songs</i></div>
+                <div class="hr-f"><span data-help="The break after each round, where you rest. Each round can have its own.">Breaks</span><input class="s-input hr-num" id="hr-brk" type="number" min="0" max="300" step="5"><i>s</i></div>
+                <div class="hr-f"><span data-help="Songs faster than this get the offer to play every other beat. 174 BPM is too fast to stroke on every beat.">Half time above</span><input class="s-input hr-num" id="hr-half" type="number" min="80" max="240" step="5"><i>BPM</i></div>
+                <div class="hr-f"><span data-help="A click on every beat while the song plays here, so you hear if the beats sit right. The video's own beat sounds come with Look.">Click on beats</span><input type="checkbox" id="hr-click"><input type="range" class="rng" id="hr-vol" min="0" max="100" aria-label="Click volume"></div>
+                <div class="hr-row"><button class="s-btn s-btn-ghost" id="hr-new">New Cock Hero</button><button class="s-btn s-btn-ghost" id="hr-del">Remove</button></div>
+            </aside>
+        </div>
+        <audio id="hr-audio" preload="auto"></audio>
+    </main>

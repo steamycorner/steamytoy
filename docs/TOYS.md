@@ -16,7 +16,10 @@ Their firmware isn't written down yet. Windows 10 wasn't tried.
 
 ## Reported by users
 
-Nobody yet. You can be the first.
+| Toy | Kind | Good to know |
+|---|---|---|
+| **Sexverse BuCUE** | vibrates and thrusts | Both work, the thrusting only above a certain speed. Set *Starts at* in Settings → Toys. |
+| **JoyHub Firedragon** | vibrates and thrusts | Vibration works. The thrusting stopped by itself before 1.182.0; since then not tried again. |
 
 ## Untested
 
@@ -24,7 +27,8 @@ Nobody yet. You can be the first.
 |---|---|
 | About 170 other vibrators Buttplug knows | They should work. Every vibration motor is used, heating, lights and other functions stay off. |
 | About 12 other strokers Buttplug knows | They should work. Try them empty first, with a low speed limit. |
-| The air pump of the Lovense Max and Max 2 | Built in, off until you switch it on, and never tried with a real toy. |
+| The air pump of the Lovense Max and Max 2 | Built in, off until you switch it on. Tried with a real Max 2. |
+| About 90 other toys that vibrate and thrust | Both motors, the thrusting off until you switch it on. |
 | Toys that only rotate or thrust | steamytoy uses that function like a vibration. |
 
 **Doesn't work:** toys without Bluetooth, toys Buttplug doesn't know, and toys that only talk to their maker's app.

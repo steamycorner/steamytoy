@@ -58,10 +58,30 @@ impl ProtocolHandler for SvakomV3 {
       HardwareWriteCmd::new(
         &[feature_id],
         Endpoint::Tx,
-        [0x55, 0x08, 0x00, 0x00, speed as u8, 0xff].to_vec(),
+        [0x55, 0x08, 0x00, 0x00, speed.unsigned_abs() as u8, 0xff].to_vec(),
         false,
       )
       .into(),
     ])
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  // SteamyToy (F117): -10 used to become 246, nearly full speed
+  #[test]
+  fn backwards_is_not_full_speed() {
+    let handler = SvakomV3::default();
+    for (speed, want) in [(-10, 10), (10, 10), (0, 0)] {
+      let commands = handler
+        .handle_output_rotate_cmd(0, Uuid::nil(), speed)
+        .expect("a rotate command");
+      let HardwareCommand::Write(write) = &commands[0] else {
+        panic!("expected a write");
+      };
+      assert_eq!(write.data()[4], want, "{speed}");
+    }
   }
 }

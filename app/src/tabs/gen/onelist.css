@@ -1,0 +1,58 @@
+/* 1.197.0 – one list (onelist.js): every setting of gen in the sidebar, in six groups. What a row, a head and a slider look like: list.css */
+/* the settings' old cards: they still say what is there for this toy and script, and are never seen */
+#fun-studio#fun-studio#fun-studio.slim .ol-src { position: absolute !important; width: 0 !important; height: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; visibility: hidden !important; }
+/* the search and Changed, under the head */
+.ol-find { position: sticky; top: var(--ol-top, 60px); z-index: 3; display: flex; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--s-line); background: var(--s-bg); } .ol-find.hidden, .ol-find .hidden { display: none !important; }
+.ol-in { position: relative; flex: 1; min-width: 0; } .ol-in .s-input { width: 100%; height: 30px; padding-right: 28px; box-sizing: border-box; font-size: 12.5px; }
+#ol-x { all: unset; position: absolute; right: 2px; top: 2px; width: 26px; height: 26px; display: grid; place-items: center; color: var(--s-fg-2); cursor: pointer; font-size: 15px; } #ol-x:hover { color: #fff; }
+.ol-chg { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--s-line-strong); font: 600 12px var(--s-font); color: var(--s-fg-2); cursor: pointer; white-space: nowrap; }
+.ol-chg em { font-style: normal; color: #fff; font-variant-numeric: tabular-nums; } .ol-chg .sty-dot { opacity: .25; background: var(--acc); } .ol-chg.some .sty-dot { opacity: 1; } .ol-chg:hover { color: #fff; border-color: var(--acc); }
+.ol-chg.on { color: #fff; background: color-mix(in srgb, var(--acc) 24%, transparent); box-shadow: inset 0 -2px 0 var(--acc); } :is(.ol-chg, #ol-x, .ol-more):focus-visible { outline: 2px solid var(--acc); outline-offset: -1px; }
+.ol-none-t { margin: 12px 16px; font: 12.5px/1.5 var(--s-font); color: var(--s-dim); } .ol-none-t.hidden { display: none; }
+/* while you search or look at Changed, only that */
+#fun-studio#fun-studio.slim.ol-seek :is(#pc-feels, #hd-places, #gs-fun, #gen-fix > .gl-sec, #gs-ab, #gs-still, #au-upd) { display: none !important; }
+#fun-studio.slim.sl-work > :is(#ol, #ol-find, #ol-none) { display: none !important; }
+/* a group (the browser's own scroll anchor threw the head you clicked out of view) */
+#fun-studio.slim { overflow-anchor: none; }
+#ol { position: relative; } #ol .ol-no { display: none !important; }
+#ol .ol-h { cursor: grab; } #fun-studio#fun-studio.slim .ol-g > .ol-h em { color: var(--acc) !important; font-weight: 600 !important; }
+#fun-studio#fun-studio.slim .ol-g > :is(.ol-pin, .ol-rest) { display: block; margin: 0 !important; padding: 0 !important; }
+#fun-studio#fun-studio.slim .ol-g > .ol-ask { margin: -6px 16px 4px !important; padding: 0 !important; font: 11.5px/1.45 var(--s-font); color: var(--s-dim); }
+#fun-studio#fun-studio.slim .ol-g > .ol-line { height: 1px; margin: 4px 16px !important; padding: 0 !important; background: var(--s-line); }
+#fun-studio#fun-studio.slim .ol-g > .ol-more { all: unset; box-sizing: border-box; display: block; margin: 0 16px !important; padding: 3px 0 6px !important; font: 12px var(--s-font); color: var(--s-dim); cursor: pointer; } #fun-studio#fun-studio.slim .ol-g > .ol-more:hover { color: #fff; }
+#fun-studio#fun-studio.slim #ol:not(.ol-on) .ol-g:not(.ol-open) > :is(.ol-ask, .ol-line, .ol-rest), #fun-studio#fun-studio.slim .ol-g:is(.ol-open, .ol-none, .ol-all) > .ol-more, #fun-studio#fun-studio.slim #ol.ol-on :is(.ol-ask, .ol-line, .ol-more), #fun-studio#fun-studio.slim .ol-g:is(.ol-none, .ol-all) > .ol-line { display: none; }
+#fun-studio#fun-studio.slim #ol:not(.ol-on) .ol-g.pcard:not(.ol-open) { padding-bottom: 6px !important; } #fun-studio#fun-studio.slim #ol:not(.ol-on) .ol-g.pcard.ol-none:not(.ol-open) { padding-bottom: 0 !important; }
+#fun-studio#fun-studio.slim #ol:not(.ol-on) .ol-g:not(.ol-open) > .pcard-h::after { transform: rotate(-45deg); } #fun-studio#fun-studio.slim #ol.ol-on .ol-h { cursor: default; } #fun-studio#fun-studio.slim #ol.ol-on .ol-h::after { display: none; }
+.ol-shelf { margin: 10px 16px 0; padding: 0 0 4px; border-bottom: 1px solid var(--s-line); font: 700 11px var(--s-font); letter-spacing: .06em; text-transform: uppercase; color: var(--s-fg-2); }
+/* a row */
+#fun-studio#fun-studio.slim .ol-r { position: relative; margin: 0 16px; padding: 7px 0; } #fun-studio#fun-studio.slim .ol-r > *, #fun-studio#fun-studio.slim .ol-made > * { margin-left: 0 !important; margin-right: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
+#fun-studio#fun-studio.slim .ol-r > :is(.au-sl, .field, .s-switch, .ap-mix-row, .hint) { margin: 0 !important; padding: 0 !important; } #fun-studio#fun-studio.slim { scroll-padding: calc(var(--ol-top, 60px) + 54px) 0 64px; }   /* (1.198.0: a row scrolled into view stops under the search line, not behind it) */
+#fun-studio#fun-studio.slim .ol-r > .hint { padding-top: 4px !important; }
+#fun-studio#fun-studio.slim .ol-made > :not(.top):not(.hidden):not([hidden]) + * { margin-top: 6px; } #fun-studio.slim .ol-made > .top > .ol-v { margin-left: auto; font: 600 13px var(--s-font); font-style: normal; color: #fff; text-align: right; }
+#ol { margin-top: -8px; } .ol-seek > #ol { margin-top: 0; } #ol .ol-r .top { min-width: 0; justify-content: flex-start; } #ol .top > :is(b, .ol-v, .note, .au-nud2) { margin-left: auto; } #ol .top > .note + b { margin-left: 8px; } #ol .ol-g[data-g="clip"] .ol-shelf { display: none; }
+#fun-studio#fun-studio.slim .ol-made > .s-btn { justify-self: start; align-self: flex-start; padding: 0 12px !important; } #ol .top > .ol-v, #ol .top > b { flex: none; } #ol .ap-pick { margin-top: 6px; } #ol .ap-mpick { margin-bottom: 8px; } #ol .ol-sub { display: block; font-size: 11.5px; color: var(--s-dim); }
+#ol .toytime, #ol #tcheck { display: grid; } #ol .ol-r > .hidden, #ol .ol-made > .hidden { display: none !important; }
+#fun-studio#fun-studio.slim #ol #au-spec { box-sizing: border-box; height: 90px; padding: 10px 6px 21px !important; margin-top: 8px; } #ol #au-spec > :is(.sel, .hd) { bottom: 21px; } #fun-studio.slim #ol #au-spec + .au-ends { display: flex; justify-content: space-between; margin-top: 7px; opacity: .8; font-size: 10.5px; color: var(--s-dim); }
+#fun-studio.slim #ol .ap-over { display: block; width: 100%; margin: 2px 0 4px; }
+#ol .ba-now { margin: 0; } #ol.pure .pure-off { opacity: .45; } #ol .ol-r[inert] { opacity: .4; }
+#ol .ol-note:has(> :not(.hidden)) { padding-top: 10px; } #ol .ol-note .ft-pure { font: 12px/1.45 var(--s-font); color: var(--s-fg-2); } #ol .ol-note .s-btn { height: 26px; padding: 0 10px; margin-top: 6px; font-size: 12px; }
+/* whose it is (only where its shelf's name isn't over it), the pin, the way back */
+.ol-own { flex: none; margin-left: 2px; padding: 0 4px; border: 1px solid var(--s-line-strong); font: 700 9.5px/14px var(--s-font); font-style: normal; letter-spacing: .05em; text-transform: uppercase; color: var(--s-muted); } #ol:not(.ol-on) .ol-rest .ol-own { display: none; } .ol-rest .ol-own { display: none; }
+#fun-studio .s-switch > .ol-own { order: 1; }
+.pin-b { all: unset; display: inline-grid; place-items: center; width: 22px; height: 20px; vertical-align: middle; cursor: pointer; color: #fff; opacity: .28; transition: opacity .12s, color .12s; flex: none; }
+.pin-b svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+#ol .pin-b { margin: -3px 0 -3px 2px; } #ol .s-switch > .pin-b { order: 2; } .ol-r:hover .pin-b, .pin-b:focus-visible { opacity: .65; } .pin-b.pin-b:hover, .pin-b.pin-b.on { opacity: 1; color: var(--acc); } .pin-b.on svg { fill: currentColor; } .pin-b:focus-visible { outline: 2px solid var(--acc); outline-offset: -1px; }
+#ol .sl-back { all: unset; display: none; width: 22px; height: 20px; margin: -3px 0; place-items: center; color: var(--acc); cursor: pointer; flex: none; } #ol .sl-ch .sl-back { display: inline-grid; } #ol .sl-back:hover { color: #fff; } #ol .sl-back .sty-i { width: 13px; height: 13px; } #ol .s-switch > .sl-back { order: 2; }
+#ol .sl-ch::before { content: ''; position: absolute; left: -10px; top: 14px; width: 6px; height: 6px; border-radius: 50%; background: var(--acc); }
+.ol-new { animation: ol-new .6s; } @keyframes ol-new { from { background: color-mix(in srgb, var(--acc) 35%, transparent); } }
+/* a group you drag */
+#fun-studio#fun-studio.slim .ol-lift .ol-g > :not(.pcard-h) { display: none !important; } #fun-studio#fun-studio.slim #ol.ol-lift.ol-lift .ol-g.pcard.pcard { padding-bottom: 0 !important; }
+#fun-studio#fun-studio.slim #ol.ol-lift .ol-g.ol-drag { position: relative; z-index: 20; background: var(--s-surface-2, #15121f) !important; box-shadow: 0 12px 30px rgb(0 0 0 / .7), 0 0 0 1px var(--acc) !important; } .ol-dragging, .ol-dragging * { cursor: grabbing !important; }
+@media (prefers-reduced-motion: reduce) { .ol-new { animation: none; } }
+/* Helper: the column's foot, in gen and in vibe */
+.ol-foot { display: flex; align-items: center; gap: 10px; box-sizing: border-box; padding: 9px 16px; border-top: 1px solid var(--s-line-strong); background: var(--s-bg); } .ol-foot.hidden { display: none !important; }
+.ol-foot > span { font: 700 11px var(--s-font); letter-spacing: .06em; text-transform: uppercase; color: var(--s-dim); white-space: nowrap; } .ol-foot .pl-ht { margin-left: auto; gap: 6px; } .ol-foot > :is(.np-ht, .ed-helper) { margin-left: auto; }
+#fun-studio.slim > .ol-foot { position: sticky; bottom: 0; z-index: 6; order: 3; margin-top: auto; } .v-col > .ol-foot { flex: none; margin-top: auto; background: var(--s-surface); }
+/* edit's right column: under its own padding */
+.ed-panel > .ed-foot { position: sticky; bottom: -12px; z-index: 6; order: 99; margin: auto -12px -12px; background: var(--s-surface); flex: none; }
+@container (max-width: 330px) { .ol-foot > span { display: none; } }

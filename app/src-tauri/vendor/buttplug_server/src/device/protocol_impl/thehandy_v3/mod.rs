@@ -198,6 +198,24 @@ impl ProtocolHandler for TheHandyV3 {
     ))
   }
 
+  // SteamyToy: a stop halts the slider in the middle of a move. Without this a slow move ran on to its target.
+  fn handle_halt_cmd(&self) -> Vec<HardwareCommand> {
+    let payload = handy_rpc::RpcMessage {
+      r#type: handy_rpc::MessageType::Request as i32,
+      message: Some(handy_rpc::rpc_message::Message::Request(
+        handy_rpc::Request {
+          id: self.seq.fetch_add(1, Ordering::Relaxed),
+          params: Some(handy_rpc::request::Params::RequestHdspStop(
+            handy_rpc::RequestHdspStop {},
+          )),
+        },
+      )),
+    };
+    let mut buf = vec![];
+    payload.encode(&mut buf).expect("Infallible encode.");
+    vec![HardwareWriteCmd::new(&[THEHANDY_V3_PROTOCOL_UUID], Endpoint::Tx, buf, true).into()]
+  }
+
   fn handle_hw_position_with_duration_cmd(
     &self,
     _feature_index: u32,

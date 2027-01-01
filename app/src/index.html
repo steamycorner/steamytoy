@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" spellcheck="false" translate="no">
+<html lang="en" spellcheck="false" translate="no" class="fresh">
 <head>
 <meta charset="utf-8">
 <meta name="google" content="notranslate">
@@ -7,7 +7,30 @@
 <title>steamytoy</title>
 <link rel="icon" href="logo.svg">
 <link rel="stylesheet" href="steamy.css">
+<!-- 1.67.0: shared look first, then each tab's own (this order is part of the look) -->
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="shared/helpertray.css">
+<link rel="stylesheet" href="tabs/home/home.css">
+<link rel="stylesheet" href="tabs/vibe/vibe.css">
+<link rel="stylesheet" href="tabs/lib/lib.css">
+<link rel="stylesheet" href="shared/nopic.css">
+<link rel="stylesheet" href="shared/empty.css">
+<link rel="stylesheet" href="shared/backdrop.css">
+<link rel="stylesheet" href="shared/hidebar.css">
+<link rel="stylesheet" href="tabs/gen/gen.css">
+<link rel="stylesheet" href="tabs/gen/list.css">
+<link rel="stylesheet" href="tabs/gen/stylemenu.css">
+<link rel="stylesheet" href="tabs/gen/onelist.css">
+<link rel="stylesheet" href="tabs/gen/ownshape.css">
+<link rel="stylesheet" href="tabs/gen/making.css">
+<link rel="stylesheet" href="tabs/4k/4k.css">
+<link rel="stylesheet" href="tabs/edit/edit.css">
+<link rel="stylesheet" href="tabs/edit/ednew.css">
+<link rel="stylesheet" href="tabs/hero/hero.css">
+<link rel="stylesheet" href="tabs/export/export.css">
+<link rel="stylesheet" href="settings/settings.css">
+<link rel="stylesheet" href="settings/onboard.css">
+<link rel="stylesheet" href="settings/onboard-can.css">
 </head>
 <body class="s-page">
 
@@ -18,7 +41,10 @@
     <symbol id="i-gen" viewBox="0 0 24 24"><path d="M4.5 19v-6M8.5 19V6"/><path d="M14 3c-3.4 5-3.4 13 0 18M20 3c3.4 5 3.4 13 0 18" transform="translate(-1.5 0)"/></symbol>
     <symbol id="i-grind" viewBox="0 0 24 24"><path d="M8 2.5c-3.8 4.8-3.8 14.2 0 19M16 2.5c3.8 4.8 3.8 14.2 0 19"/><path d="M10.5 12h3"/></symbol>
     <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0 2 3 2 3"/></symbol>
-    <symbol id="i-stroke" viewBox="0 0 24 24"><path d="M12 2v20M8 6l4-4 4 4M8 18l4 4 4-4"/></symbol>
+    <!-- 1.206.1: the two toys and a Funscript, the same pictures as NV_SVG in tabs/gen/vers.js: change both -->
+    <symbol id="i-vib" viewBox="0 0 24 24"><g transform="scale(1.5)" stroke-width="1.6"><rect x="5.9" y="2.6" width="4.2" height="10.8" rx="2.1"/><path d="M3.3 5.6c-.9 1.5-.9 3.3 0 4.8M12.7 5.6c.9 1.5.9 3.3 0 4.8"/></g></symbol>
+    <symbol id="i-stroke" viewBox="0 0 24 24"><g transform="scale(1.5)" stroke-width="1.6"><rect x="5" y="4.9" width="6" height="6.2" rx="1.3"/><path d="M5.4 2.9 8 .9l2.6 2M5.4 13.1 8 15.1l2.6-2"/></g></symbol>
+    <symbol id="i-fun" viewBox="0 0 24 24"><g transform="scale(1.5)" stroke-width="1.6"><path d="M2.2 11.2 5.6 4.6l4 6 4.2-7"/><g fill="currentColor" stroke="none"><circle cx="2.2" cy="11.2" r="1.55"/><circle cx="5.6" cy="4.6" r="1.55"/><circle cx="9.6" cy="10.6" r="1.55"/><circle cx="13.8" cy="3.6" r="1.55"/></g></g></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 4h3v16H7zM14 4h3v16h-3z" fill="currentColor" stroke="none"/></symbol>
@@ -27,6 +53,7 @@
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-min" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
     <symbol id="i-side" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16"/><path d="M9 4v16"/></symbol>
+    <symbol id="i-side-r" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16"/><path d="M15 4v16"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/></symbol>
     <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></symbol>
@@ -35,14 +62,25 @@
     <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.3"/></symbol>
     <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h12M4 11h12M4 16h7M15 15l5 3-5 3z"/></symbol>
     <symbol id="i-sq" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/></symbol>
+    <filter id="bye-fx" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+        <feTurbulence id="bye-n" type="fractalNoise" baseFrequency="0 .02" numOctaves="1" seed="1" result="n"/>
+        <feColorMatrix in="n" type="matrix" values="3 0 0 0 -1  0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 1" result="m"/>
+        <feDisplacementMap id="bye-d" in="SourceGraphic" in2="m" scale="0" xChannelSelector="R" yChannelSelector="G" result="d"/>
+        <feColorMatrix in="d" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/><feOffset id="bye-r" dx="0" dy="0" result="r"/>
+        <feColorMatrix in="d" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/>
+        <feColorMatrix in="d" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0"/><feOffset id="bye-b" dx="0" dy="0" result="b"/>
+        <feBlend in="r" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="b" mode="screen"/>
+    </filter>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
     <symbol id="i-key" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
     <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4"/></symbol>
     <symbol id="i-start" viewBox="0 0 24 24"><path d="M5 5v14M18 19l-8-7 8-7"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M11 19 4 12l7-7M20 19l-7-7 7-7"/></symbol>
     <symbol id="i-fwd" viewBox="0 0 24 24"><path d="m13 19 7-7-7-7M4 19l7-7-7-7"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 9.5l6 6M21.5 9.5l-6 6"/></symbol>
     <symbol id="i-vol" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></symbol>
     <symbol id="i-full" viewBox="0 0 24 24"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.5s-8.5-5.2-8.5-11.2A4.6 4.6 0 0 1 12 6.6a4.6 4.6 0 0 1 8.5 2.7c0 6-8.5 11.2-8.5 11.2z"/></symbol>
     <symbol id="i-mark" viewBox="0 0 24 24"><circle cx="12" cy="9" r="4.5"/><path d="M12 3v1.5M12 13.5V21"/><path d="M9 21h6"/></symbol>
     <symbol id="i-ab" viewBox="0 0 24 24"><path d="M4 5v14M20 5v14"/><path d="M8 12h8"/><path d="M13 9l3 3-3 3"/><path d="M11 15l-3-3 3-3"/></symbol>
     <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></symbol>
@@ -68,1284 +106,167 @@
     <!-- ===== title bar ===== -->
     <header class="bar" id="bar">
         <div class="brand"><img src="logo-light.svg" alt=""><b>steamytoy</b><span class="brand-ver" id="brand-ver"></span></div>
+        <!-- 1.82.0 (the user's pick A, "Places, path, tool"): where you watch | the path of a script, 1 to 3 | the tool -->
         <nav class="tabs">
-            <button class="tab on" data-view="vibe"><small>01</small>steamyvibe</button>
-            <button class="tab" data-view="lib"><small>02</small>steamylib<span class="s-count tabcount" id="lib-count">0</span><span class="tab-prog hidden" id="tab-lib-prog"></span><svg class="i lock"><use href="#i-lock"/></svg></button>
-            <button class="tab" data-view="fun"><small>03</small>steamygen<svg class="i lock"><use href="#i-lock"/></svg><span class="tab-prog hidden" id="tab-gen-prog"></span></button>
-            <button class="tab" data-view="edit"><small>04</small>steamyedit<svg class="i lock"><use href="#i-lock"/></svg></button>
-            <button class="tab" data-view="k4"><small>05</small>steamy4k<span class="tab-prog hidden" id="tab-k4-prog"></span></button>
+            <div class="tb-g">
+                <button data-tip="steamyhome: your toy and your videos" class="tab on" data-view="home">home</button>
+                <button class="tab hidden" data-view="vibe">steamyvibe</button>
+                <button data-tip="steamylib: your videos" class="tab" data-view="lib">library<span class="tab-prog hidden" id="tab-lib-prog"></span><svg class="lk" viewBox="0 0 14 17" aria-hidden="true"><path class="lk-s" d="M3.6 9V5.2a3.4 3.4 0 0 1 6.8 0V9"/><path class="lk-b" d="M1 7.5h12V17H1z"/><path class="lk-h" d="M6 10.4h2v3.6H6z"/></svg></button>
+                <button data-tip="vibe: watch a clip, with or without a script" class="tab" data-view="play">vibe<svg class="lk" viewBox="0 0 14 17" aria-hidden="true"><path class="lk-s" d="M3.6 9V5.2a3.4 3.4 0 0 1 6.8 0V9"/><path class="lk-b" d="M1 7.5h12V17H1z"/><path class="lk-h" d="M6 10.4h2v3.6H6z"/></svg></button>
+            </div>
+            <i class="tb-sep"></i>
+            <div class="tb-g tb-path">
+                <span class="tb-cell"><button data-tip="steamygen: make a script" class="tab" data-view="fun">gen<span class="tab-prog hidden" id="tab-gen-prog"></span><svg class="lk" viewBox="0 0 14 17" aria-hidden="true"><path class="lk-s" d="M3.6 9V5.2a3.4 3.4 0 0 1 6.8 0V9"/><path class="lk-b" d="M1 7.5h12V17H1z"/><path class="lk-h" d="M6 10.4h2v3.6H6z"/></svg></button></span>
+                <span class="tb-cell"><button data-tip="steamyedit: change it by hand" class="tab" data-view="edit">edit<i class="tb-dirty" title="Changes that aren’t saved"></i><svg class="lk" viewBox="0 0 14 17" aria-hidden="true"><path class="lk-s" d="M3.6 9V5.2a3.4 3.4 0 0 1 6.8 0V9"/><path class="lk-b" d="M1 7.5h12V17H1z"/><path class="lk-h" d="M6 10.4h2v3.6H6z"/></svg></button></span>
+            </div>
+            <i class="tb-sep"></i>
+            <div class="tb-g">
+                <!-- 1.132.0 (TODO 185, the user: "What if we do a menu called "tools" for all kind of video tools"): upscale sits in its menu (shared/tools.js) -->
+                <button data-tip="Video tools: upscale" class="tab tb-tools" data-view="k4" aria-haspopup="menu"><span><span class="tb-vid">video </span>tools</span><svg class="tb-chev" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4"/></svg><span class="tab-prog hidden" id="tab-k4-prog"></span></button>
+                <button class="tab hidden" data-view="hero">steamyhero<span class="hr-exp">new</span></button>
+            </div>
         </nav>
         <div class="drag" id="dragzone"></div>
+        <!-- 1.132.0 (TODO 185 + 186, the user's picks: one Export, "the button say what you are exporting", one line): opens the export popup (export.js) -->
+        <button class="xb" id="xb" data-view="export"><i class="xb-dot"></i><b>Export</b><span class="xb-w" id="xb-w">nothing to export</span></button>
+        <div class="popwrap qpill empty" id="qpill"><button id="np-queue" aria-label="Playlist"><svg class="i"><use href="#i-queue"/></svg><span id="np-queue-t"></span></button>
+            <div class="pop queuebox hidden" id="queuebox"></div></div>
         <button class="updpill hidden" id="upd-pill"><svg class="i"><use href="#i-zap"/></svg><span id="upd-pill-t">Update</span></button>
-        <button class="tstat" id="hdr-toy"><i class="dot scan" id="hdr-dot"></i><span id="hdr-txt">Starting…</span></button>
+        <button class="tstat" id="hdr-toy"><i class="dot scan" id="hdr-dot"></i><span id="hdr-txt">Starting…</span><span class="hidden" id="hdr-drv"></span><i class="bat hidden" id="hdr-bat"><i></i></i><em class="hidden" id="hdr-pct"></em></button>
         <div class="popwrap cz-wrap">
             <button class="iconbtn" id="censor-btn" title="Censored mode" aria-label="Censored mode"><svg class="i"><use href="#i-eye"/></svg></button><button class="iconbtn cz-more" id="cz-more" title="Options for the censored mode" aria-label="Censored mode: options"><svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 1l4 4 4-4"/></svg></button>
             <div class="pop cz-pop hidden" id="cz-pop">
                 <div class="cz-head"><span class="s-label s-brand">Censored mode</span><label class="s-switch" data-set="censor.on"><i></i>On</label></div>
-                <div class="cz-row"><span>Look</span><div class="seg" data-cz="look"><button data-v="blur">Blur</button><button data-v="pixel">Pixels</button><button data-v="cover">Cover</button></div></div>
+                <div class="cz-row"><span>Look</span><div class="seg" data-cz="look"><button data-v="blur">Blur</button><button data-v="pixel">Pixels</button><button data-v="cover">Cover</button><button data-v="silk">Silk</button></div></div>
                 <div class="cz-row" id="cz-str"><span>Strength</span><input type="range" class="rng acc" data-setn="censor.strength" min="30" max="250" step="5" aria-label="Strength"><b data-setn-v="censor.strength" data-unit=" %"></b></div>
-                <div class="cz-row"><span>Colours</span><div class="seg" data-cz="color"><button data-v="real">Real</button><button data-v="grey">Grey</button><button data-v="steamy">steamy</button></div></div>
+                <div class="cz-row" id="cz-col"><span>Colours</span><div class="seg" data-cz="color"><button data-v="real">Real</button><button data-v="grey">Grey</button><button data-v="steamy">steamy</button></div></div>
                 <span class="s-label">What it covers</span>
                 <div class="cz-where">
-                    <label class="s-switch" data-set="censor.player"><i></i>The video (steamygen, steamyedit, steamy4k)</label>
-                    <label class="s-switch" data-set="censor.pictures"><i></i>The pictures in steamylib</label>
+                    <label class="s-switch" data-set="censor.player"><i></i>The video, on every tab</label>
+                    <label class="s-switch" data-set="censor.pictures"><i></i>The pictures in the library</label>
                     <label class="s-switch" data-set="censor.names"><i></i>Video names</label>
                     <label class="s-switch" data-set="censor.folders"><i></i>Folders, tags and file paths</label>
-                    <label class="s-switch" data-set="censor.ai"><i></i>What the AI saw (Pro)</label>
+                    <label class="s-switch" data-set="censor.ai"><i></i>What the AI saw</label>
                 </div>
                 <div id="cz-area">
                     <span class="s-label">On the video</span>
-                    <div class="seg" data-cz="area"><button data-v="all">The whole picture</button><button data-v="boxes">Only boxes</button></div>
+                    <div class="seg" data-cz="area"><button data-v="all">The whole picture</button><button data-v="boxes">Only boxes</button><button data-v="move">Body parts</button><button data-v="window">A window</button></div>
+                    <div id="cz-moverow"><div class="hint" id="cz-move-s"></div><label class="s-switch" data-set="censor.faces"><i></i>Faces too</label><div class="hint"><b>The AI can miss something.</b> Look through a recording before you show it to anyone.</div></div>
                     <div id="cz-boxrow"><div class="hint">For a screenshot: <b>pause</b> the video and draw a box over each spot. The boxes are only for that one picture – when it plays or you jump, the whole picture is covered again.</div>
-                        <div class="row wrap"><button class="s-btn s-btn-primary" id="cz-draw">Draw boxes</button><button class="s-btn" id="cz-find" data-tip="Pro's AI looks for bare body parts in this picture and puts a box on each.">Find them (Pro)</button><button class="s-btn s-btn-ghost" id="cz-clear">Remove all</button></div></div>
+                        <div class="row wrap"><button class="s-btn s-btn-primary" id="cz-draw">Draw boxes</button><button class="s-btn" id="cz-find" data-tip="The AI looks for bare body parts in this picture and puts a box on each.">Find them</button><button class="s-btn s-btn-ghost" id="cz-clear">Remove all</button></div></div>
+                    <div id="cz-winrow"><div class="hint">Covered with the look above, except <b>one window</b> you draw, for example over a Cock Hero's beat bar. It stays for this video, also while it plays.</div>
+                        <div class="row wrap"><button class="s-btn s-btn-primary" id="cz-wdraw">Draw the window</button><button class="s-btn s-btn-ghost" id="cz-wclear">Remove it</button></div>
+                        <div class="cz-row"><span>Darken</span><input type="range" class="rng acc" data-setn="censor.win_dark" min="0" max="100" step="5" aria-label="Darken"><b data-setn-v="censor.win_dark" data-unit=" %" data-zero="off"></b></div>
+                        <div class="hint">Darken makes what's behind a see-through bar darker. Look through a recording before you show it to anyone.</div></div>
                 </div>
-                <div class="hint">Look at every screenshot before you share it.</div>
+                <div class="cz-row"><span>On / off</span><button class="s-btn cz-key" data-w="toggle_key"></button></div>
+                <div class="cz-row"><span>A covered picture</span><button class="s-btn cz-key" data-w="key"></button></div>
+                <div class="hint">This key copies a picture of steamytoy with everything covered, also when this mode is off. Paste it where you like. Look at every picture before you share it.</div>
+                <div class="cz-row fb-only hidden"><span>Feedback picture</span><div class="seg fb-how"><button data-v="">Send at once</button><button data-v="1">Draw first</button></div></div>
+                <div class="cz-row fb-only hidden"><span>Its key</span><button class="s-btn cz-key" data-w="fb_key"></button></div>
             </div>
         </div>
+        <button class="iconbtn hidden" id="lk-quick" aria-label="Lock steamytoy now"><svg class="i"><use href="#i-lock"/></svg></button>
         <button class="iconbtn" id="gear" title="Settings" aria-label="Settings"><svg class="i"><use href="#i-gear"/></svg></button>
         <button class="panic" id="panic" data-tip="Stop the toy: these keys work everywhere, also in other apps"><svg class="i"><use href="#i-stop"/></svg>Stop</button>
         <div class="win">
-            <button id="w-min" aria-label="Minimise to tray" title="Minimise to tray"><svg class="i"><use href="#i-min"/></svg></button>
+            <button id="w-min" aria-label="Minimise" title="Minimise"><svg class="i"><use href="#i-min"/></svg></button>
             <button id="w-max" aria-label="Maximise"><svg class="i"><use href="#i-sq"/></svg></button>
             <button id="w-close" class="close" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
         </div>
     </header>
 
-    <!-- ===== 01 STEAMYVIBE: the toy on top (1.9.0: Connect your Toy was a tab of its own), the patterns below ===== -->
-    <main class="view on" id="v-vibe">
-        <section class="toybar">
-            <article class="panel active" id="active">
-                <div class="a-top">
-                    <div class="pic" id="a-pic"><svg class="i"><use href="#i-bt"/></svg></div>
-                    <div class="grow">
-                        <div class="s-title" id="a-name">Searching…</div>
-                        <div class="a-state"><i class="dot scan" id="a-dot"></i><span id="a-state">Looking for it</span><span class="s-pill hidden" id="a-tested">Tested</span><span class="s-pill hidden" id="a-untested">Untested</span></div>
-                    </div>
-                </div>
-                <ol class="steps hidden" id="a-steps">
-                    <li><b>1</b>Switch your toy on</li>
-                    <li><b>2</b>steamytoy finds it, no pairing in Windows</li>
-                    <li><b>3</b>Or try the patterns first, without a toy</li>
-                </ol>
-                <div class="a-meta" id="a-meta">
-                    <div><span id="m1l">Battery</span><b id="m1">–</b></div>
-                    <div><span>Timing</span><b id="m3">–</b></div>
-                    <div><span>Connected</span><b id="m4">–</b></div>
-                </div>
-                <div class="a-actions" id="a-actions">
-                    <button class="s-btn" id="a-test"><svg class="i"><use href="#i-zap"/></svg>Test</button>
-                    <button class="s-btn" id="a-sync"><svg class="i"><use href="#i-sync"/></svg>Sync & speed test</button>
-                    <button class="s-btn s-btn-ghost" id="a-disc">Disconnect</button>
-                </div>
-                <div class="a-actions">
-                    <button class="s-btn hidden" id="a-why">Why wasn’t it found?</button>
-                    <button class="s-btn s-btn-ghost" id="a-more" aria-expanded="false">Toys & connection</button>
-                    <button class="s-btn s-btn-primary hidden" id="a-again"><svg class="i"><use href="#i-bt"/></svg><span id="a-again-t">Connect my toy</span></button>
-                </div>
-                <div class="indet" id="a-indet"><b></b></div>
-            </article>
-            <div class="notice hidden" id="notice">
-                <svg class="i muted"><use href="#i-bt"/></svg>
-                <span class="grow" id="notice-txt"></span>
-                <button class="s-btn" id="n-yes">Switch</button>
-                <button class="s-btn s-btn-ghost" id="n-no">Not now</button>
-            </div>
-        </section>
+    <script src="parts.js" data-part="tabs/home/home.html"></script>
+    <script src="parts.js" data-part="tabs/vibe/vibe.html"></script>
 
-        <section class="panel stack">
-            <div class="head" style="margin:0"><span class="s-label" id="vb-title">Intensity</span><span class="note" id="vb-toy"></span></div>
-            <div class="seg" id="vb-mode"><button data-m="patterns">Patterns</button><button data-m="sound">Sound</button></div>
-            <div class="gauge">
-                <svg viewBox="0 0 100 100">
-                    <defs><linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#9b3bff"/><stop offset="1" stop-color="#ff3df2"/></linearGradient></defs>
-                    <circle cx="50" cy="50" r="43" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="5" stroke-dasharray="202.6 270.2"/>
-                    <circle id="g-arc" cx="50" cy="50" r="43" fill="none" stroke="url(#g1)" stroke-width="5" stroke-dasharray="0 270.2"/>
-                </svg>
-                <div class="num"><div><b id="g-num">0</b><span id="g-sub">% · stopped</span></div></div>
-            </div>
-            <button class="s-btn s-btn-primary startbtn" id="vb-start"><svg class="i"><use href="#i-play"/></svg>Start</button>
-            <div class="vb-note hidden" id="vb-note">No toy yet, so it only moves here on the screen. <button class="lnk" id="vb-connect">Connect my toy</button></div>
-            <div class="field no-snd"><div class="top"><span id="vb-int-l">Intensity</span><b id="vb-int-v"></b></div><input type="range" class="rng acc" id="vb-int" min="0" max="100"></div>
-            <div class="field only-str has-toy"><div class="top">Stroke range<b id="vb-range-v"></b></div>
-                <div class="dual2" id="vb-range"><div class="dtrack"><i class="dsel" id="vb-dsel"></i></div><input type="range" id="vb-lo" min="0" max="100" aria-label="Lowest point"><input type="range" id="vb-hi" min="0" max="100" aria-label="Highest point"></div></div>
-            <div class="field only-str no-snd"><div class="top"><span data-help="How the toy turns around at both ends: sharp, or eased like a wave.">Smoothness</span><b id="vb-smooth-v"></b></div><input type="range" class="rng" id="vb-smooth" min="0" max="100"></div>
-            <div class="field has-toy"><div class="top"><span id="vb-cap-l" data-help="The toy never goes above this, whatever plays. It's kept for this toy.">Max cap</span><b id="vb-cap-v"></b></div><input type="range" class="rng" id="vb-cap" min="5" max="100"></div>
-            <div class="field no-snd"><div class="top"><span data-help="How long the toy takes to get to full strength after Start.">Ramp-up</span><b id="vb-ramp-v"></b></div><input type="range" class="rng" id="vb-ramp" min="0" max="3000" step="100"></div>
-            <div class="field no-snd"><div class="top"><span data-help="Stops the toy by itself after this time.">Session timer</span><b id="vb-sess-v"></b></div><input type="range" class="rng" id="vb-sess" min="0" max="60"></div>
-        </section>
+    <script src="parts.js" data-part="tabs/lib/lib.html"></script>
 
-        <section class="vibe-mid snd-only" id="sound-mid">
-            <div class="panel stack">
-                <div class="head" style="margin:0"><span class="s-label">Listen to</span><span class="note" id="snd-dev">not listening</span></div>
-                <div class="seg" id="snd-src"><button data-v="system">What the PC plays</button><button data-v="mic">Microphone</button></div>
-                <select class="s-select" id="snd-devsel"></select>
-                <div class="hint" id="snd-hint">Press Start, then play something. The volume doesn't matter – steamytoy adapts to it.</div>
-            </div>
-            <div class="panel stack snd-main">
-                <div class="head" style="margin:0"><span data-help="Only sounds in this range move the toy. The bars show what plays right now, the pink ones count.|Bass: 20–90 Hz, the kick drum, below most voices|Bass+kick: 20–200 Hz, also the low end of voices|Voice: 300–3000 Hz|All: 20–4000 Hz" class="s-label">What moves the toy</span><b class="note" id="snd-freq-v"></b></div>
-                <div class="seg au-pre" id="snd-pre"><button data-lo="20" data-hi="90">Bass</button><button data-lo="20" data-hi="200">Bass+kick</button><button data-lo="300" data-hi="3000">Voice</button><button data-lo="20" data-hi="4000">All</button></div>
-                <div class="spec live" id="snd-spec"></div>
-                <div class="snd-grid">
-                    <div class="field"><div class="top">From<b id="snd-flo-v"></b></div><input type="range" class="rng" id="snd-flo" min="0" max="100"></div>
-                    <div class="field"><div class="top">To<b id="snd-fhi-v"></b></div><input type="range" class="rng" id="snd-fhi" min="0" max="100"></div>
-                    <div class="field"><div class="top"><span data-help="Low: only the loud parts count. High: quiet sounds move the toy too.">Sensitivity</span><b id="snd-sens-v"></b></div><input type="range" class="rng" id="snd-sens" min="0" max="100"></div>
-                    <div class="field only-vib"><div class="top"><span data-help="How strong the loudest moments get.">Strength</span><b id="snd-str-v"></b></div><input type="range" class="rng acc" id="snd-str" min="5" max="100"></div>
-                    <div class="field only-vib"><div class="top"><span data-help="How quickly the vibration fades after a sound.">Calm down</span><b id="snd-smooth-v"></b></div><input type="range" class="rng" id="snd-smooth" min="0" max="100"></div>
-                    <div class="field only-str"><div class="top"><span data-help="Low: only clear beats with room between them. High: every little beat. Each one is a stroke.">Beats</span><b id="snd-beats-v"></b></div><input type="range" class="rng acc" id="snd-beats" min="0" max="100"></div>
-                </div>
-            </div>
-        </section>
-
-        <section class="vibe-mid only-vib">
-            <div class="panel">
-                <div class="head"><span class="s-label">Patterns</span><span class="note has-toy">click to choose · triggers use them too</span><div class="seg vkind no-toy" role="group" aria-label="Patterns for"><button data-k="vibrate">Vibrator</button><button data-k="stroke">Stroker</button></div></div>
-                <div class="patterns" id="patterns"></div>
-            </div>
-            <div class="panel editor">
-                <div class="head" style="margin:0"><span class="s-label" id="ed-title">Pattern editor</span><span class="note" id="ed-hint">draw with the mouse</span></div>
-                <div class="bars" id="bars"></div>
-                <div class="ed-row">
-                    <input class="s-input name" id="ed-name" placeholder="Name">
-                    <span class="hint">Step</span><select class="s-select" id="ed-step" style="width:auto"></select>
-                    <span class="hint">Steps</span><select class="s-select" id="ed-count" style="width:auto"></select>
-                    <label class="s-switch" id="ed-loop"><i></i>Loop</label>
-                    <div class="grow"></div>
-                    <span class="note">saved automatically</span>
-                    <button class="s-btn s-btn-ghost" id="ed-del"><svg class="i"><use href="#i-trash"/></svg>Delete</button>
-                    <button class="s-btn s-btn-ghost" id="ed-reset">Reset</button>
-                    <button class="s-btn" id="ed-new">Duplicate</button>
-                </div>
-            </div>
-        </section>
-
-        <section class="vibe-mid only-str" id="stroke-mid">
-            <div class="panel">
-                <div class="head"><span class="s-label">Stroke patterns</span><span class="note has-toy">click to choose · triggers use them too</span><div class="seg vkind no-toy" role="group" aria-label="Patterns for"><button data-k="vibrate">Vibrator</button><button data-k="stroke">Stroker</button></div></div>
-                <div class="patterns" id="spatterns"></div>
-            </div>
-            <div class="panel editor">
-                <div class="head" style="margin:0"><span class="s-label" id="sed-title">Stroke editor</span><span class="note">click: add a point · drag: move · double-click: remove · the line is the toy's path</span></div>
-                <div class="sed-wrap">
-                    <svg class="sed" id="sed"></svg>
-                    <div class="rail mini" id="sed-rail"><span class="end top">top</span><i class="knob" id="sed-knob"></i><span class="end bottom">bottom</span></div>
-                </div>
-                <div class="ed-row">
-                    <input class="s-input name" id="sed-name" placeholder="Name">
-                    <span data-help="How long one round takes. Changing it stretches or squeezes the whole pattern." class="hint">Length</span><span class="sed-lenbox"><input class="s-input sed-len" id="sed-len" type="number" min="0.3" max="20" step="0.1"><span class="hint">s</span></span>
-                    <label class="s-switch" id="sed-loop"><i></i>Loop</label>
-                    <div class="grow"></div>
-                    <span class="note">saved automatically</span>
-                    <button class="s-btn s-btn-ghost" id="sed-del"><svg class="i"><use href="#i-trash"/></svg>Delete</button>
-                    <button class="s-btn s-btn-ghost" id="sed-reset">Reset</button>
-                    <button class="s-btn" id="sed-dup">Duplicate</button>
-                </div>
-            </div>
-        </section>
-
-        <section class="panel stack">
-            <div class="head" style="margin:0"><span class="s-label">Triggers</span><span class="note">also while minimised</span></div>
-            <div id="triggers" class="stack" style="gap:8px"></div>
-            <button class="s-btn s-btn-ghost" id="tr-add" style="justify-content:flex-start"><svg class="i"><use href="#i-plus"/></svg>Add trigger</button>
-            <div class="head" style="margin:4px 0 0"><span class="s-label">Live output</span></div>
-            <div class="meter"><canvas id="meter"></canvas></div>
-            <div class="grow"></div>
-            <button class="bigpanic" id="panic2">Stop · Pause key</button>
-        </section>
-
-        <!-- Toys & connection: takes the place of the three columns -->
-        <section class="toymore" id="toymore">
-            <div class="tm-head"><h2 class="s-title">Toys & connection</h2><button class="s-btn" id="a-back">Back to the patterns</button></div>
-            <article class="panel findhelp hidden" id="findhelp">
-                <div class="fh-head">
-                    <div class="grow">
-                        <span class="s-label">Why wasn't my toy found?</span>
-                        <p class="fh-lead" id="fh-lead"></p>
-                    </div>
-                    <button class="s-btn" id="fh-search"><svg class="i"><use href="#i-bt"/></svg>Connect my toy</button>
-                </div>
-                <ol class="fh-steps">
-                    <li data-k="bt"><b>1</b><div><strong>Bluetooth is on</strong>Windows Settings → Bluetooth &amp; devices: Bluetooth on, Airplane mode off. Still nothing? Switch Bluetooth off, wait 10 seconds, switch it on again.</div></li>
-                    <li data-k="toy"><b>2</b><div><strong>The toy is on and ready</strong>Charged and switched on. <em>Lovense:</em> the light blinks while it waits for a connection – a steady light means it's already connected to something else. <em>The Handy:</em> press and hold the Action button to switch it to Bluetooth mode – it leaves Bluetooth mode whenever a connection ends, also when steamytoy closes.</div></li>
-                    <li data-k="held"><b>3</b><div><strong>Nothing else is holding it</strong>A toy talks to only one app at a time. Close Lovense Remote / Connect, Intiface, Handyverse and games or browser tabs that use the toy – and switch your phone's Bluetooth off.</div></li>
-                    <li data-k="paired"><b>4</b><div><strong>Not paired in Windows</strong>steamytoy connects without pairing. If the toy is listed under Settings → Bluetooth &amp; devices → Devices, choose <em>Remove device</em>. Same on your phone.</div></li>
-                    <li data-k="near"><b>5</b><div><strong>Close enough</strong>Keep the toy within a few metres, without walls in between. A USB Bluetooth stick works best on a short USB extension cable (a USB 2 port if you can), not plugged in right behind the PC.</div></li>
-                    <li data-k="driver"><b>6</b><div><strong>The adapter and its driver</strong>Built-in Bluetooth without an antenna is often weak – a USB Bluetooth LE stick (4.0 or 5.0) helps. Device Manager → Bluetooth → your adapter → Properties → Driver → Driver Details should show <code>BTHUSB.SYS</code>; a maker's own Bluetooth driver can hide toys from apps.</div></li>
-                </ol>
-                <div class="fh-more">
-                    <div><strong>Lovense renamed?</strong> Lovense toys are recognised by their original name (it starts with <code>LVS-</code>). If you renamed yours in Lovense Remote: Toys → your toy → Settings → Toy name → leave it blank → Save.</div>
-                    <div><strong>The Handy on firmware 4?</strong> If it still isn't found, try <em>Legacy Bluetooth mode</em>: hold the UP button, then long-press the Action button while still holding UP – the light turns blue.</div>
-                </div>
-            </article>
-            <div class="two">
-                <div class="panel">
-                    <div class="head"><span class="s-label">My toys</span><span class="note">remembered</span><button class="s-btn s-btn-ghost log-rep" id="rescan"><svg class="i"><use href="#i-refresh"/></svg>Search again</button></div>
-                    <div id="mytoys"></div>
-                    <div class="a-uses hidden" id="a-uses"></div>
-                </div>
-                <div class="panel">
-                    <div class="head"><span class="s-label">Connection</span></div>
-                    <div class="opts">
-                        <label class="s-switch" data-set="connection.auto_reconnect"><i></i>Auto-reconnect</label>
-                        <label class="s-switch" data-set="connection.buzz_on_connect"><i></i><span id="hello-l">Short buzz on connect</span></label>
-                    </div>
-                    <div class="works">
-                        <span class="s-label">Works with</span>
-                        <div><svg class="i"><use href="#i-wave"/></svg><span>Vibrators: Gush 2 (tested) and ~170 more</span></div>
-                        <div><svg class="i"><use href="#i-stroke"/></svg><span>Strokers: Handy 2 Pro (tested) and ~12 more</span></div>
-                    </div>
-                </div>
-            </div>
-            <div class="panel log">
-                <div class="head"><span class="s-label">Log</span><span class="note">this session</span><button class="s-btn s-btn-ghost log-rep" id="log-report">Problem report…</button></div>
-                <ol id="log"></ol>
-                <div class="btseen" id="bt-seen">Bluetooth: waiting for the first signals…</div>
-            </div>
-        </section>
-    </main>
-
-    <!-- ===== 02 STEAMYLIB ===== -->
-    <main class="view" id="v-lib">
-        <div class="subbar">
-            <div class="libtools">
-                <button class="s-btn s-btn-icon treebtn on" id="lib-treebtn" title="Folders" aria-label="Folders"><svg class="i"><use href="#i-folder"/></svg></button>
-                <div class="search"><svg class="i"><use href="#i-search"/></svg><input class="s-input" id="lib-q" placeholder="Search videos"></div>
-                <select class="s-select" id="lib-sort"><option value="added">Recently added</option><option value="name">Name</option><option value="duration">Length</option><option value="plays">Most played</option><option value="last">Last played</option><option value="intensity">Intensity</option></select><button class="s-btn s-btn-icon sortdir" id="lib-dir" aria-label="Reverse the order"><span>↓</span></button>
-                <select class="s-select hidden" id="lib-src"><option value="">All folders</option></select>
-                <select class="s-select" id="lib-kind"><option value="">Everything</option><option value="real">With a funscript</option><option value="auto">steamyscripts</option><option value="none">No script yet</option><option value="new">Not played yet</option><option value="hidden">Hidden</option></select>
-                <div class="popwrap"><button class="s-btn" id="lib-more" aria-haspopup="true"><svg class="i"><use href="#i-filter"/></svg><span>Filters</span><b class="badge hidden" id="lib-more-n"></b></button>
-                    <div class="pop libfilters hidden" id="lib-filters"></div></div>
-                <div class="grow"></div>
-                <input type="range" class="rng libsize" id="lib-size" min="140" max="320" step="10" title="Size of the pictures" aria-label="Tile size">
-                <div class="seg viewseg" id="lib-view"><button data-v="grid" class="on" title="Tiles" aria-label="Tiles"><svg class="i"><use href="#i-grid"/></svg></button><button data-v="list" title="List" aria-label="List"><svg class="i"><use href="#i-list"/></svg></button></div>
-                <span class="synced" id="lib-synced"></span>
-                <button class="s-btn" id="lib-batch" title="Make steamyscripts"><svg class="i"><use href="#i-wave"/></svg><span>Make steamyscripts</span><b class="badge hidden" id="lib-batch-n"></b></button>
-                <button class="s-btn" id="lib-check" data-tip="Check scripts: finds scripts that can't belong to their video, files that are gone and scripts used twice"><svg class="i"><use href="#i-search"/></svg><span>Check scripts</span></button>
-                <button class="s-btn" id="lib-resync" title="Resync library"><svg class="i"><use href="#i-refresh"/></svg><span>Resync library</span></button>
-                <button class="s-btn surprise" id="lib-random" title="Surprise me: a random video from what steamylib shows"><svg class="i"><use href="#i-shuffle"/></svg><span>Surprise me</span></button>
-            </div>
-        </div>
-        <div class="libbody">
-        <aside class="libtree" id="lib-tree" tabindex="0" role="tree" aria-label="Folders"></aside>
-        <div class="lib-grip" id="lib-grip"></div>
-        <div id="f-lib">
-                <div class="libsync hidden" id="lib-sync"><div class="s-progress s-progress-indeterminate"><b></b></div><span><b>Syncing your library…</b> <span id="lib-sync-t">starting</span></span></div>
-                <div id="grid"></div>
-                <div class="empty hidden" id="lib-empty"></div>
-                <div class="libfoot" id="lib-foot"></div>
-            </div>
-        <div class="lib-bars">
-            <div class="lib-bar hidden" id="lib-files"><span class="lf-w">Moving</span><span id="lf-t"></span><span class="grow"></span><button class="s-btn" id="lf-stop">Stop</button><i id="lf-b"></i></div>
-            <div class="lib-bar hidden" id="lib-selbar"><span id="ls-t"></span><span class="grow"></span>
-                <button class="s-btn" id="ls-play"><svg class="i"><use href="#i-play"/></svg>Play</button>
-                <button class="s-btn" id="ls-move"><svg class="i"><use href="#i-folder"/></svg>Move to…</button>
-                <button class="s-btn" id="ls-lq"><svg class="i"><use href="#i-wave"/></svg>Make steamyscripts</button>
-                <button class="s-btn" id="ls-more"><svg class="i"><use href="#i-more"/></svg>More</button>
-                <button class="s-btn s-btn-ghost s-btn-icon" id="ls-x" title="Select nothing (Esc)" aria-label="Select nothing"><svg class="i"><use href="#i-x"/></svg></button></div>
-        </div>
-        <aside class="k4-col lq" id="lq">
-            <div class="k4-h">Make steamyscripts <span class="k4-n" id="lq-n"></span><span class="grow"></span><button class="s-btn s-btn-ghost" id="lq-x" title="Hide the queue: if it runs, it goes on">✕</button></div>
-            <div class="lq-set">
-                <div class="lq-row" id="lq-kinds"><label class="s-switch" data-lk="vibrate"><i></i>For vibrators</label><label class="s-switch" data-lk="stroke"><i></i>For strokers</label></div>
-                <div class="lq-row" id="lq-eng"><label class="s-switch" data-le="classic"><i></i><span data-help="Classic, from the music: a few seconds per video.">steamyscript</span></label><label class="s-switch" data-le="pro"><i></i><span data-help="Pro, the AI watches the whole video: that takes a while, so let it run overnight.">steamyproscript</span></label></div>
-                <div class="hint" id="lq-hint"></div>
-            </div>
-            <div class="k4-list" id="lq-list"></div>
-            <div class="k4-drop lq-drop" id="lq-drop"><span>Drag videos here – from steamylib or from Explorer</span><button class="s-btn s-btn-ghost" id="lq-view"></button></div>
-            <div class="k4-foot"><span class="k4-tot" id="lq-tot"></span><span class="grow"></span><button class="s-btn s-btn-ghost" id="lq-clear">Clear finished</button></div>
-            <div class="k4-foot"><label class="s-switch" id="lq-shut"><i></i><span data-help="When the whole queue is done, Windows shuts down after 60 seconds. You can still cancel it.">Shut down when done</span></label><span class="grow"></span><span class="lq-awake"><span data-help="Windows doesn't go to sleep while the queue runs. The screen may still turn off.">☾ PC stays awake</span></span></div>
-            <div class="k4-foot"><button class="s-btn" id="lq-stop">■ Stop</button><span class="grow"></span><button class="s-btn s-btn-primary" id="lq-go">▶ Start the queue</button></div>
-        </aside>
-        </div>
-    </main>
-    <div class="lq-ghost hidden" id="lq-ghost"></div>
-    <div class="lib-band hidden" id="lib-band"></div>
-
-    <div class="pop tilemenu hidden" id="tilemenu"></div>
-
-    <!-- ===== 04 STEAMYFUN ===== -->
-    <main class="view" id="v-fun" data-sub="player">
-        <div class="subbar">
-            
-            <button class="s-btn s-btn-ghost s-btn-icon sidebtn" id="fun-side" aria-label="Hide the sidebar" title="Hide the sidebar (S)"><svg class="i"><use href="#i-side"/></svg></button>
-            <button class="favbtn" id="np-fav" title="Favorite"><svg class="i"><use href="#i-star"/></svg></button>
-            <div class="nowplaying" id="nowplaying"></div>
-            <button class="np-copy hidden" id="np-copy" title="Copy the name" aria-label="Copy the name"><svg class="i"><use href="#i-copy"/></svg><span>Copied</span></button>
-            <div class="grow"></div>
-            <div class="popwrap"><button class="s-btn s-btn-ghost" id="np-queue"><svg class="i"><use href="#i-queue"/></svg><span>Queue</span><b class="badge hidden" id="np-queue-n"></b></button>
-                <div class="pop queuebox hidden" id="queuebox"></div></div>
-            <button class="s-btn surprise" id="np-random" title="Surprise me: a random video from what steamylib shows"><svg class="i"><use href="#i-shuffle"/></svg><span>Surprise me</span></button>
-        </div>
-        <div class="fun-body">
-            
-            <div class="sub" id="f-play">
-                <aside class="fun-left s-cards">
-                    <div class="side-lock" id="side-lock">
-                        <svg class="i"><use href="#i-lock"/></svg>
-                        <b>Connect a toy to use these</b>
-                        <span>The video plays without one. Script, steamyscript and fine-tuning unlock as soon as a toy is found.</span>
-                        <button class="s-btn" id="side-connect"><svg class="i"><use href="#i-bt"/></svg>Connect your Toy</button>
-                    </div>
-                    <section class="fsec-video ppane pcard" data-card="video">
-                        <button class="pcard-h" data-fold="video"><span>Video</span><em id="tab-video-s"></em><i class="chev"></i></button>
-                        <div class="pp-title">This video</div>
-                        <div class="script">
-                            <div class="ic"><svg class="i"><use href="#i-file"/></svg></div>
-                            <div><b id="sc-name">No video</b><span class="hint" id="sc-state">Drop a video here or pick one in the Library.</span></div>
-                        </div>
-                        <div class="sc-choice hidden" id="sc-choice">
-                            <div class="seg"><button data-c=""><svg class="i"><use href="#i-wave"/></svg>Funscript</button><button data-c="steamy">steamyscript</button></div>
-                            <span class="hint">This video has both – steamytoy keeps your choice for it</span>
-                        </div>
-                        <button class="s-btn s-btn-ghost sc-also hidden" id="sc-fill" data-tip="Where the funscript does nothing for a while, the toy plays along with the music, a bit softer. The file stays as it is."><svg class="i"><use href="#i-wave"/></svg><span id="sc-fill-t">Fill silent parts</span></button>
-                        <button class="s-btn s-btn-ghost sc-also hidden" id="sc-vib" data-tip="Turns this funscript’s strokes into vibration and saves that as a second file. The funscript stays as it is."><svg class="i"><use href="#i-wave"/></svg>Save a version for vibrators…</button>
-                        <button class="s-btn s-btn-ghost sc-also hidden" id="sc-also"><svg class="i"><use href="#i-wave"/></svg>+ Make a steamyscript too</button>
-                        <div class="toyline"><b id="fun-toy">–</b><span id="fun-toy-how"></span></div>
-                        <div class="hint">Or drop a .funscript onto the player to use that instead.</div>
-                    </section>
-                    <section class="fsec ppane pcard" id="fsec-feel" data-card="feel">
-                        <button class="pcard-h" data-fold="feel"><span>Toy feel</span><em id="tab-feel-s"></em><i class="chev"></i></button>
-                        <div class="pp-title">Toy feel<small id="ft-note">saved for this toy · all videos</small></div>
-                        <div class="ft-pure shaped hidden" id="ft-shaped"><b>This funscript plays with your feel settings.</b> The file stays as it was made. <button class="s-btn s-btn-ghost" id="ft-asmade">Play it as made</button></div>
-                        <div class="ft-pure hidden" id="ft-pure"><b>This funscript plays exactly as it was made.</b> Strength, curve, smoothing, quiet below and stroke shape stay off for it – your range, speed limit and the switches still apply. Change one of them and steamytoy makes a steamyscript for this video, where your changes apply.</div>
-                        <div class="fsec-body">
-                            <div class="fgroup only-str"><span class="fg-t">Movement</span>
-                        <div class="field only-str"><div class="top">Lowest point<b id="ft-lo-v"></b></div><input type="range" class="rng" id="ft-lo" min="0" max="100"></div>
-                        <div class="field only-str"><div class="top">Highest point<b id="ft-hi-v"></b></div><input type="range" class="rng" id="ft-hi" min="0" max="100"></div>
-                        <div class="field only-str"><div class="top"><span data-help="The toy never moves faster than this.">Speed limit</span><b id="ft-spd-v"></b></div><input type="range" class="rng" id="ft-spd" min="5" max="100"></div>
-                        <div class="field only-str"><div class="top"><span data-help="Moves smaller than this are left out, so the toy only turns around at real turns. Less shaking with busy scripts.">Ignore small moves</span><b id="ft-minmove-v"></b></div><input type="range" class="rng" id="ft-minmove" min="2" max="20"></div>
-                        <div class="field pure-off only-str"><div class="top"><span data-help="How the toy moves between two points.|Straight: Every move exactly as the script has it|Round: Soft at both ends of every longer stroke, like a wave|Peak: Builds up to a sharp top, eases out at the bottom">Stroke shape</span></div><div class="seg" id="ft-shape"><button data-v="straight">Straight</button><button data-v="round">Round</button><button data-v="peak">Peak</button></div>
-                            <div class="hint">For strokes of half a second or longer – fast strokes stay straight.</div></div>
-                            </div>
-                            <div class="fgroup only-vib"><span class="fg-t">Vibration</span>
-                        <div class="field only-vib"><div class="top"><span data-help="What in the script makes it strong.|The line: Strength = height of the script line|The speed: Strength = how fast the line moves|Both: Whichever is stronger: the height of the line or how fast it moves">Vibration follows</span></div><div class="seg" id="ft-follow"><button data-v="line">The line</button><button data-v="speed">The speed</button><button data-v="both">Both</button></div></div>
-                        <label class="s-switch only-vib hidden" id="ft-fit"><i></i><span data-help="On: this script's fastest moves vibrate at full strength. Off: one fixed scale for every script, so calm ones stay weak.">Fastest moves = full strength</span></label>
-                        <div class="field pure-off only-vib"><div class="top">Strength<b id="ft-str-v"></b></div><input type="range" class="rng" id="ft-str" min="0" max="100"></div>
-                        <div class="field pure-off only-vib"><div class="top"><span data-help="What happens between weak and strong.|Soft: the middle gets weaker, only the peaks stay strong|Linear: as the script has it|Punchy: the middle gets stronger">Curve</span></div><div class="seg" id="ft-curve"><button data-v="soft">Soft</button><button data-v="linear">Linear</button><button data-v="punchy">Punchy</button></div></div>
-                        <div class="field pure-off only-vib"><div class="top"><span data-help="Weak parts get weaker, strong parts stronger. The timing stays the same.">Contrast</span><b id="ft-con-v"></b></div><input type="range" class="rng" id="ft-con" min="0" max="100"></div>
-                        <div class="field pure-off only-vib"><div class="top"><span data-help="Takes the edge off sudden jumps. With a lot of it, quick hits blur into each other.">Smoothing</span><b id="ft-smo-v"></b></div><input type="range" class="rng" id="ft-smo" min="0" max="90"></div>
-                        <div class="field pure-off only-vib"><div class="top"><span data-help="While the script moves, the vibration never goes below this.">Always a little</span><b id="ft-base-v"></b></div><input type="range" class="rng" id="ft-base" min="0" max="30"></div>
-                        <div class="field pure-off only-vib"><div class="top"><span data-help="Strong parts throb about 4 times a second instead of a steady buzz.">Pulse when strong</span><b id="ft-pulse-v"></b></div><input type="range" class="rng" id="ft-pulse" min="0" max="100"></div>
-                        <div class="field pure-off only-vib"><div class="top"><span data-help="Parts weaker than this turn the toy off, so they feel like real pauses.">Quiet below</span><b id="ft-quiet-v"></b></div><input type="range" class="rng" id="ft-quiet" min="0" max="50" step="1"></div>
-                        <label class="s-switch only-vib" id="ft-skip"><i></i>Skip long holds (stay quiet)</label>
-                        <div class="field only-vib" id="ft-hold-f"><div class="top">…when the line stays level longer than<b id="ft-hold-v"></b></div><input type="range" class="rng" id="ft-hold" min="1" max="15"></div>
-                            </div>
-                            <div class="fgroup"><span class="fg-t">Playback</span>
-                        <div class="sw2">
-                            <label class="s-switch" id="ft-inv"><i></i><span data-help="Up becomes down, strong becomes weak.">Invert</span></label>
-                            <label class="s-switch pure-off" id="ft-fill"><i></i><span data-help="For scripts that only use a part of it: their own lowest and highest point become your whole range.">Use the full range</span></label>
-                            <label class="s-switch" data-set="playback.stop_on_pause"><i></i>Stop on pause</label>
-                        </div>
-                            </div>
-                        <button class="s-btn s-btn-ghost" id="ft-reset" style="align-self:flex-start">Reset to defaults</button>
-                        </div>
-                    </section>
-                    <section class="ppane pcard" data-card="timing" id="fsec-timing">
-                        <button class="pcard-h" data-fold="timing"><span>Timing</span><em id="tab-timing-s"></em><i class="chev"></i></button>
-                        <div class="pp-title">Timing<small>when the toy moves, compared to the picture</small></div>
-                        <div class="toytime"><div class="grow"><span class="s-label">Toy timing</span><b id="tt-v">–</b><small id="tt-name"></small></div>
-                            <button class="s-btn" id="tt-cal"><svg class="i"><use href="#i-sync"/></svg>Sync test</button></div>
-                        <div class="hint">For every video with this toy – the sync test finds it.</div>
-                        <div class="field"><div class="top">Timing for this video<span class="note">on top of the toy timing · −: earlier</span></div>
-                            <div class="stepper"><button class="s-btn" id="off-m">−</button><div class="val" id="off-v">0 ms</div><button class="s-btn" id="off-p">+</button></div></div>
-                        <div class="hint">Only when this one video is off (a video that starts late, a script made for another cut).</div>
-                        <div class="tcheck hidden" id="tcheck">
-                            <button class="s-btn" id="tc-run">Check the timing with the music</button>
-                            <div class="tc-res hidden" id="tc-res"></div>
-                        </div>
-                    </section>
-                </aside>
-                <section class="fun-right" id="player">
-                    <div class="stage" id="stage">
-                        <div class="gen-badge hidden" id="gen-badge"></div>
-                        <video id="video" class="hidden" crossorigin="anonymous" preload="metadata" disablepictureinpicture disableremoteplayback controlslist="nodownload noplaybackrate noremoteplayback"></video>
-                        <div class="cz-boxes hidden" id="cz-boxes"></div>
-                        <div class="tm-fx hidden" id="tm-fx"><canvas class="tm-glitch hidden" id="tm-glitch"></canvas><canvas class="tm-beat hidden" id="tm-beat"></canvas><b class="tm-spot" id="tm-spot"></b><b class="tm-edge" id="tm-edge"></b><b class="tm-screen" id="tm-screen"></b></div>
-                        <div class="tmark hidden" id="tmark">
-                            <svg class="tm-svg" id="tm-svg"><line id="tm-l" x1="0" y1="0" x2="0" y2="0"/></svg>
-                            <div class="tm-ghosts" id="tm-ghosts"></div>
-                            <b class="tm-glow" id="tm-glow"></b>
-                            <b class="tm-ring" id="tm-ring"></b>
-                            <b class="tm-dot" id="tm-dot"></b>
-                            <b class="tm-flash" id="tm-flash"></b>
-                            <i class="tm-h" id="tm-a"></i>
-                            <i class="tm-h tm-top" id="tm-b"></i>
-                        </div>
-                        <div class="stage-busy hidden" id="stage-busy" role="status"><span class="au-spin"></span><span id="stage-busy-t"></span><button class="sb-x hidden" id="stage-busy-x">Cancel</button></div>
-                        <div class="stage-busy stage-calm hidden" id="stage-calm" role="status"><svg class="i"><use href="#i-calm"/></svg><span id="stage-calm-t"></span></div>
-                        <div class="stage-skip hidden" id="stage-skip" role="status"><span id="stage-skip-t"></span><button class="s-btn s-btn-ghost" id="stage-skip-no">Don't skip</button><button class="s-btn s-btn-primary" id="stage-skip-go">Skip now</button></div>
-                        <div class="stage-skip stage-timer hidden" id="stage-timer" role="status"><span id="stage-timer-t"></span><button class="s-btn s-btn-ghost" id="stage-timer-more">5 min more</button></div>
-                        <button class="bigpause hidden" id="bigpause" aria-label="Paused – click to play"><svg class="i"><use href="#i-pause"/></svg></button>
-                        <div class="msgbox" id="stage-msg">
-                            <div class="drop">
-                                <svg class="i big"><use href="#i-film"/></svg>
-                                <div class="s-title-sm">Drop a video here</div>
-                                <div class="muted">Drag one in from Explorer, or pick one in the Library. The funscript with the same name is found automatically.</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="scriptview" id="scriptview"><div class="sv-grip" id="sv-grip"></div><canvas id="sview"></canvas><div class="sv-zoom"><button id="sv-layers-b" title="What the script view shows">☰</button><button id="sv-zout" title="Zoom out">−</button><span id="sv-span">10 s</span><button id="sv-zin" title="Zoom in">+</button></div><div class="sv-menu hidden" id="sv-menu"></div></div>
-                    <div class="controls">
-                        <div class="timeline" id="timeline"><canvas id="heat"></canvas><div class="ab hidden" id="abmark"></div><div class="done" id="done"></div><i class="tl-head" id="tl-head"></i><span class="tl-tip" id="tl-tip"></span></div>
-                        <div class="ctrlrow">
-                            <button class="play" id="pl-play" aria-label="Play"><svg class="i"><use href="#i-play"/></svg></button>
-                            <button class="s-btn s-btn-ghost s-btn-icon" id="pl-start" aria-label="Back to the start" title="Back to the start (Home)"><svg class="i"><use href="#i-start"/></svg></button>
-                            <button class="s-btn s-btn-ghost s-btn-icon" id="pl-back" aria-label="Back 5 s"><svg class="i"><use href="#i-back"/></svg></button>
-                            <button class="s-btn s-btn-ghost s-btn-icon" id="pl-fwd" aria-label="Forward 5 s"><svg class="i"><use href="#i-fwd"/></svg></button>
-                            <span class="time" id="pl-time">0:00 / 0:00</span>
-                            <button class="s-btn s-btn-ghost s-btn-icon" id="pl-repeat" aria-label="Loop the video" title="Loop the video (R)"><svg class="i"><use href="#i-loop"/></svg></button>
-                            <button class="s-btn s-btn-ghost s-btn-icon" id="pl-loop" aria-label="A–B loop" title="Loop one part: A–B (L)"><svg class="i"><use href="#i-ab"/></svg></button>
-                            <button class="s-btn s-btn-ghost s-btn-icon" id="pl-next" aria-label="Next drop" title="Next drop or build-up"><svg class="i"><use href="#i-next"/></svg></button>
-                            <button class="s-btn s-btn-ghost" id="pl-rate" style="height:32px;padding:0 10px">1.0×</button>
-                            <span class="pb-split"><button class="s-btn s-btn-ghost s-btn-icon pl-timer" id="pl-timer" aria-label="Soft start and timer" title="Soft start and timer"><svg class="i"><use href="#i-clock"/></svg><b id="pl-timer-t"></b></button></span>
-                            <span class="msg" id="pl-msg"></span>
-                            <div class="grow"></div>
-                            <button class="reveal-btn" id="reveal"><svg class="i"><use href="#i-eyeoff"/></svg><span>Script hidden</span></button><button class="reveal-btn sv-wave-btn" id="sv-wave"><svg class="i"><use href="#i-wave"/></svg><span>Sound</span></button><button class="reveal-btn" id="pl-mark" title="steamyhelper: shows on the video how the toy moves"><svg class="i"><use href="#i-mark"/></svg><span>Helper</span></button>
-                            <svg class="i muted" style="margin-left:8px"><use href="#i-vol"/></svg>
-                            <input type="range" class="rng vol" id="pl-vol" min="0" max="100">
-                            <button class="s-btn s-btn-ghost s-btn-icon" id="pl-full" aria-label="Fullscreen"><svg class="i"><use href="#i-full"/></svg></button>
-                        </div>
-                        <div class="keys fun-keys" id="fun-keys">
-                            <span><span class="s-kbd">Space</span>play</span><span><span class="s-kbd">←</span><span class="s-kbd">→</span>5 s</span><span><span class="s-kbd">Home</span>start</span>
-                            <span><span class="s-kbd">[</span><span class="s-kbd">]</span>speed</span><span><span class="s-kbd">,</span><span class="s-kbd">.</span>offset ±10 ms</span>
-                            <span><span class="s-kbd">H</span>show script</span><span><span class="s-kbd">F</span>fullscreen</span><span><span class="s-kbd">R</span>loop</span><span><span class="s-kbd">S</span>sidebar</span><span><span class="s-kbd">L</span>A–B loop</span><span><span class="s-kbd">N</span>next drop</span><span><span class="s-kbd">Esc</span>library</span>
-                        </div>
-                    </div>
-                </section>
-                <aside class="fun-studio s-cards" id="fun-studio">
-                    <!-- 1.3.18 (user: "let me quickswap between the funscript and steamyscript and steamyproscript above the
-                         sidebar") – what plays, one click to another; only what this video has -->
-                    <div class="qswap hidden" id="qswap" role="tablist">
-                        <button data-q="fun">Funscript</button>
-                        <button data-q="classic">steamyscript</button>
-                        <button data-q="pro">steamy<b>pro</b>script</button></div>
-                    <div class="gen-mode" id="gen-mode" role="tablist">
-                        <button data-gm="classic" class="on" role="tab" data-tip="Makes the script from the music, in seconds and without AI. Best for music videos (PMVs)."><span class="nm">Classic</span><small>from the music</small></button>
-                        <button data-gm="pro" role="tab" data-tip="A local AI watches the video and makes the script from that and the music. For normal videos too. Free, and it runs on your PC."><span class="nm"><b class="pro-w">Pro</b><span class="gm-info" id="gm-info" title="What is Pro?">ⓘ</span></span><small>from the video</small></button>
-                    </div>
-                    <div class="gq hidden" id="gq" role="status"><div><b id="gq-t"></b><span id="gq-s"></span></div><button class="s-btn" id="gq-go"></button><i><u id="gq-p"></u></i></div>
-                    <div class="gen-for hidden" id="gen-for"><span>Script for</span><em id="gen-for-tag"></em>
-                        <div class="gf-seg" role="group" aria-label="Script for">
-                            <button data-for-k="vibrate"><svg class="i"><use href="#i-wave"/></svg>Vibrator</button><button data-for-k="stroke"><svg class="i"><use href="#i-stroke"/></svg>Stroker</button>
-                        </div></div>
-                    <div class="gen-for-note hidden" id="gen-for-note"></div>
-                    <div class="b2-rail" id="b2-rail">
-                        <button class="b2-rail-open" id="b2-open" title="Open the panel (S)">‹</button>
-                        <button data-b2r="video" class="b-only">Video</button>
-                        <button data-b2r="story" class="g-only">Story</button>
-                        <button data-b2r="feel">How it feels</button>
-                        <button data-b2r="ai">AI</button>
-                        <button data-b2r="timing">Timing</button>
-                        <button data-gch="ai" class="gen-r">AI</button><button data-gch="toy" class="gen-r">Toy</button><button data-gch="snd" class="gen-r">Sound</button>
-                        <button class="b2-rail-make hidden" id="b2-rail-make" title="Make a steamyscript from the music"><svg class="i"><use href="#i-wave"/></svg></button>
-                    </div>
-                    <div class="b2-lockslot" id="b2-lockslot"></div>
-                    <div class="b2-tabs" id="b2-tabs">
-                        <button class="b2-min" id="b2-min" title="Hide the panel (S)">›</button>
-                        <button data-b2="video" class="b-only">Video<small id="b2-s-video"></small></button>
-                        <button data-b2="story" class="g-only">Story<small id="b2-s-story"></small></button>
-                        <button data-b2="feel">How it feels<small id="b2-s-feel"></small></button>
-                        <button data-b2="ai" class="g-only">AI<small id="b2-s-ai"></small></button>
-                        <button data-b2="timing">Timing<small id="b2-s-timing"></small></button>
-                    </div>
-                    <div class="b2-pane" data-b2p="video" id="b2-video"></div>
-                    <div class="b2-pane" data-b2p="feel" id="b2-feel">
-                        <div class="b2-own hidden" id="b2-own">
-                            <div class="b2-own-h">Make it your own<em>optional</em></div>
-                            <button class="s-btn s-btn-primary" id="b2-make"><svg class="i"><use href="#i-wave"/></svg>Make a steamyscript for it</button>
-                            <button class="s-btn" id="b2-change">Change how the funscript plays</button>
-                            <span class="hint">The file is never changed. A steamyscript shows up right here, under your toy.</span>
-                        </div>
-                    </div>
-                    <div class="b2-pane" data-b2p="timing" id="b2-timing"></div>
-                    <div class="b2-pane" data-b2p="story" id="b2-story"></div>
-                    <div class="b2-pane" data-b2p="ai" id="b2-ai"></div>
-                    <section class="s-seccard s-acc-magenta studio-card" id="fsec-auto">
-                        <div class="studio-head"><span class="s-label s-brand" id="au-name">steamyscript</span><span class="au-state hidden" id="au-state"><i></i><span id="au-state-t">saved</span></span></div>
-                        <div class="hint hidden" id="au-ver"></div>
-                        <div class="fsec-body">
-                            <div class="au-ask hidden" id="au-ask">
-                                <b>This video has no script yet.</b>
-                                <span>steamytoy can write a <em>steamyscript</em> for it from the music: it finds the tempo, the build-ups, the breaks and the drops and turns them into moves – in a few seconds, saved next to the video. You can tune it while it plays.</span>
-                                <div class="snd-tip hidden" id="snd-tip"></div>
-                                <button class="s-btn s-btn-primary" id="au-make"><svg class="i"><use href="#i-wave"/></svg><span id="au-make-t">Make a steamyscript</span></button>
-                                <small class="au-noai">No AI: plain sound analysis, done on your PC. Nothing is uploaded.</small>
-                            </div>
-                        <div class="gr-why hidden" id="gr-why"></div>
-                        <div class="au-step pcard gen-only" data-card="gn-how">
-                            <button class="pcard-h" data-fold="gn-how"><span>How it's made</span><em id="tab-gnhow-s"></em><i class="chev"></i></button>
-                            <div class="au-sl"><div class="top">Balance<b id="gn-bal-v"></b></div><input type="range" class="rng" id="gn-bal" min="0" max="100"><div class="au-ends"><span>♪ the music</span><span>〰 the bodies</span></div></div>
-                            <label class="s-switch" id="gn-beatai"><i></i><span data-help="A beat tracker (Beat This!) on your graphics card finds the beat for the music parts. It also keeps up when the tempo changes. Off: steamygen's own beat.">Beats from the AI (Beat This!)</span></label>
-                            <label class="s-switch" id="gn-lock"><i></i><span data-help="Where she moves to the song, her swings land right on its beat. Without a clear beat they stay as the AI saw them.">Lock the bodies onto the beat</span></label>
-                            <div class="hint" id="gn-how-h">Action parts follow the bodies, dancing, teasing and fast cuts the beat. Without a steady beat it's the bodies all the way.</div>
-                        </div>
-                        <div class="au-step pcard gen-only" data-card="gn-parts">
-                            <button class="pcard-h" data-fold="gn-parts"><span>This video</span><em id="tab-gnparts-s"></em><i class="chev"></i></button>
-                            <div class="gn-list" id="gn-list"></div>
-                        </div>
-                        <div class="au-busy hidden" id="au-busy" role="status" aria-live="polite">
-                            <div class="au-busy-top"><span class="au-spin"></span><b id="au-busy-t">Making the steamyscript…</b><span class="au-busy-pc" id="au-busy-pc"></span></div>
-                            <div class="au-bar" id="au-bar"><b id="au-prog"></b></div>
-                            <ol class="au-busy-steps" id="au-busy-steps"></ol>
-                            <small class="au-busy-note" id="au-busy-note"></small>
-                        </div>
-                        <div class="hint au-status" id="au-status"></div>
-                        <div class="hidden" id="au-ctrl">
-
-                            <div class="au-step au-heard pcard" data-card="heard">
-                                <button class="pcard-h" data-fold="heard"><span>What it heard</span><em id="tab-heard-s"></em><i class="chev"></i></button>
-                                <div class="au-h"><span class="n">1</span><span class="t">What it heard</span><span class="q" id="au-map-q">click a part to jump there</span></div>
-                                <div class="au-note" id="au-note"></div>
-                                <div class="au-cuts hidden" id="au-cuts"></div>
-                                <div class="au-map hidden" id="au-map"></div>
-                                <div class="au-legend" id="au-legend"></div>
-                                <div class="au-line"><span class="tag">around the playhead</span><canvas id="au-line"></canvas><i class="ph"></i></div>
-                            </div>
-
-                            <div class="au-step pcard" data-card="feels">
-                                <button class="pcard-h" data-fold="feels"><span>Style</span><em id="tab-feels-s"></em><i class="chev"></i></button>
-                                <div class="au-pick"><select class="s-select" id="au-pick" aria-label="Style"></select><button class="au-star" id="au-star">★</button><button class="s-btn" id="au-lib-open">Styles…</button></div>
-                                <div class="au-chips-hidden"><div class="au-styles" id="au-styles">
-                                    <button data-s="gentle">Gentle<small>soft, every other beat</small></button>
-                                    <button data-s="balanced">Balanced<small>the default</small></button>
-                                    <button data-s="intense">Intense<small>every kick, hard</small></button>
-                                    <button data-s="bass">Bass hits<small>kick &amp; boom only</small></button>
-                                    <button data-s="voice">Voice<small>moans, talking</small></button>
-                                    <button data-s="custom" class="custom" disabled>Custom<small>you changed it</small></button>
-                                </div>
-                                <div class="au-own hidden" id="au-own"></div></div>
-                                <div class="au-keep hidden" id="au-keep">
-                                    <div class="au-ver" id="au-ver"></div>
-                                    <div class="au-keep-btns"><button class="s-btn s-btn-primary" id="au-style-over"></button><button class="s-btn" id="au-style-save">Save as new preset</button></div>
-                                    <div class="au-namebox hidden" id="au-namebox">
-                                        <input class="s-input" id="au-name" maxlength="60" placeholder="Name, e.g. My PMVs">
-                                        <button class="s-btn s-btn-primary" id="au-name-ok">Save</button>
-                                        <button class="s-btn s-btn-ghost hidden" id="au-name-over"></button>
-                                        <button class="s-btn s-btn-ghost" id="au-name-cancel">Cancel</button>
-                                    </div>
-                                </div>
-                                <div class="au-sl"><div class="top"><span><span class="for-vib">Strength</span><span class="for-str">Stroke range</span></span><b id="au-range-v"></b></div>
-                                    <div class="dual2" id="au-range"><div class="dtrack"><i class="dsel" id="au-dsel"></i></div><input type="range" id="au-floor" min="0" max="100" aria-label="Lowest point"><input type="range" id="au-depth" min="0" max="100" aria-label="Highest point"></div>
-                                    <div class="au-ends"><span class="for-str">lowest point</span><span class="for-str">highest point</span><span class="for-vib">weakest</span><span class="for-vib">strongest</span></div></div>
-                                <div class="au-sl"><div class="top">Dynamics<b id="au-dyn-v"></b></div><input type="range" class="rng acc" id="au-dyn" min="0" max="100"><div class="au-ends"><span>all moves the same size</span><span>loud = big, soft = small</span></div></div>
-                            </div>
-
-                            <div class="au-fine" id="au-fine">
-                                <div class="au-step pcard" data-card="moves">
-                                    <button class="pcard-h" data-fold="moves"><span>How it moves</span><em id="tab-moves-s"></em><i class="chev"></i></button>
-                                    <div class="au-h"><span class="n">3</span><span class="t">How it moves</span><span class="q">the pattern and how busy</span></div>
-                                    <label class="s-switch au-edge" id="au-edge"><i></i><span data-help="For edging: it goes quiet where the 1st, 3rd, 5th … drop should hit, then only the groove plays. The last drop always hits.">Edge mode – every other drop is held back</span></label>
-                                    <div class="au-shape" id="au-shape">
-                                        <button data-v="rhythm"><svg viewBox="0 0 100 22" preserveAspectRatio="none"><path d="M0 20 L4 20 L6 12 L10 20 L18 20 L20 12 L24 20 L34 20 L36 20 L46 20 L48 2 L52 20 L60 20 L62 2 L66 20 L74 20 L76 2 L80 20 L88 20 L90 2 L94 20 L100 20"/></svg>On the beat<small>hits every beat, drops hit hardest</small></button>
-                                        <button data-v="sound"><svg viewBox="0 0 100 22" preserveAspectRatio="none"><path d="M0 20 L8 3 Q16 8 24 18 L30 20 L36 5 Q44 10 52 19 L60 20 L66 2 Q76 9 88 19 L100 20"/></svg>Follow the sound<small>rises with a boom, fades with its tail</small></button>
-                                        <button data-v="beats"><svg viewBox="0 0 100 22" preserveAspectRatio="none"><path d="M0 20 L10 2 L20 20 L32 2 L42 20 L54 2 L64 20 L76 2 L86 20 L100 2"/></svg>One per beat<small>a full up &amp; down for each hit</small></button>
-                                    </div>
-                                    <div class="au-sl"><div class="top">Detail<b id="au-dens-v"></b></div><input type="range" class="rng" id="au-dens" min="0" max="100"><div class="au-ends"><span id="au-dens-l">smooth outline</span><span id="au-dens-r">every wiggle</span></div></div>
-                                    <div class="au-sl" id="au-sens-f"><div class="top">Quiet sounds<b id="au-sens-v"></b></div><input type="range" class="rng" id="au-sens" min="0" max="100"><div class="au-ends"><span>ignored – only loud parts move</span><span>everything moves</span></div></div>
-                                </div>
-                                <div class="au-step pcard ap-rhythm" data-card="recipe">
-                                    <button class="pcard-h" data-fold="recipe"><span>How the song plays</span><em id="tab-recipe-s"></em><i class="chev"></i></button>
-                                    <div class="ap-recipes" id="ap-recipes">
-                                        <button data-recipe="heard"><b>As heard</b><small>every part as the music has it</small></button>
-                                        <button data-recipe="burn"><b>Slow burn</b><small>calm start, late build-ups, a big finale</small></button>
-                                        <button data-recipe="drops"><b>Big drops</b><small>soft grooves, drops slam in</small></button>
-                                        <button data-recipe="steady"><b>Steady</b><small>every part about the same</small></button>
-                                        <button data-recipe="coaster"><b>Rollercoaster</b><small>accents, fills, bursts, variety</small></button>
-                                        <button data-recipe="edging"><b>Edging</b><small>drops held back, calm moments</small></button>
-                                    </div>
-                                    <div class="hint" id="ap-recipe-why">A recipe sets the cards below – fine-tune them there.</div>
-                                </div>
-                                <div class="au-step pcard ap-rhythm" data-card="parts" data-folded>
-                                    <button class="pcard-h" data-fold="parts"><span>Song parts</span><em id="tab-parts-s"></em><i class="chev"></i></button>
-                                    <div class="ap-mix">
-                                        <div class="ap-mix-head"><span></span><span>strength</span><span></span><span>speed</span></div>
-                                        <div class="ap-mix-row" data-part="groove"><span class="ap-mix-l"><span data-help="A steady beat, not as hard as a drop.|½×: every other beat|1×: every beat|2×: double time">Groove</span></span><input type="range" class="rng" data-ap="mix_groove" min="0" max="100" aria-label="Groove strength"><b data-apv="mix_groove"></b><div class="seg ap-seg ap-spd" data-ap-seg="spd_groove" data-num><button data-v="0.5">½×</button><button data-v="1">1×</button><button data-v="2">2×</button></div></div>
-                                        <div class="ap-mix-row" data-part="build"><span class="ap-mix-l"><span data-help="The music winds up to a drop.|½×: every other beat|1×: every beat|2×: double time">Build-up</span></span><input type="range" class="rng" data-ap="mix_build" min="0" max="100" aria-label="Build-up strength"><b data-apv="mix_build"></b><div class="seg ap-seg ap-spd" data-ap-seg="spd_build" data-num><button data-v="0.5">½×</button><button data-v="1">1×</button><button data-v="2">2×</button></div></div>
-                                        <div class="ap-mix-row" data-part="drop"><span class="ap-mix-l"><span data-help="The bass comes in hard.|½×: every other beat|1×: every beat|2×: double time">Drop</span></span><input type="range" class="rng" data-ap="mix_drop" min="0" max="100" aria-label="Drop strength"><b data-apv="mix_drop"></b><div class="seg ap-seg ap-spd" data-ap-seg="spd_drop" data-num><button data-v="0.5">½×</button><button data-v="1">1×</button><button data-v="2">2×</button></div></div>
-                                        <div class="ap-mix-row" data-part="break"><span class="ap-mix-l"><span data-help="The beat stops for a moment.">Break</span></span><input type="range" class="rng" data-ap="mix_break" min="0" max="100" aria-label="Break strength"><b data-apv="mix_break"></b><span class="ap-spd-none"></span></div>
-                                    </div>
-                                    <div class="au-sl"><div class="top">Build-ups wind up<b data-apv="build_ramp"></b></div><input type="range" class="rng" data-ap="build_ramp" min="0" max="100"><div class="au-ends"><span>late – calm for long</span><span>early – racing to the drop</span></div></div>
-                                    <div class="au-sl"><div class="top"><span data-help="|Hit: a hard hit on its first beat|Soft: no extra hit – it just starts|Burst: a quick burst on its first beat|Slam: the beat before goes quiet – then all at once">The drop comes in</span></div><div class="ap-pick" data-ap-seg="drop_impact"><button data-v="hit"><svg viewBox="0 0 60 26" preserveAspectRatio="none"><path d="M2 24 H14 V3 H20 L26 20 H58"/></svg><span>Hit</span></button><button data-v="soft"><svg viewBox="0 0 60 26" preserveAspectRatio="none"><path d="M2 24 H14 V9 H20 L26 20 H58"/></svg><span>Soft</span></button><button data-v="burst"><svg viewBox="0 0 60 26" preserveAspectRatio="none"><path d="M2 24 H14 V3 L17 12 L20 3 L23 12 L26 3 L29 12 L32 20 H58"/></svg><span>Burst</span></button><button data-v="slam"><svg viewBox="0 0 60 26" preserveAspectRatio="none"><path d="M2 14 L8 16 H14 V24 H20 V3 H32 L38 20 H58"/></svg><span>Slam</span></button></div></div>
-                                    <div class="au-sl"><div class="top"><span data-help="|Auto: as the song does it|Silent: nothing moves|Waves: slow waves|Hold: a steady level">Breaks</span></div><div class="ap-pick" data-ap-seg="breaks"><button data-v="auto"><svg viewBox="0 0 60 26" preserveAspectRatio="none"><path d="M2 12 L10 20 H58"/></svg><span>Auto</span></button><button data-v="silent"><svg viewBox="0 0 60 26" preserveAspectRatio="none"><path d="M2 24 H58"/></svg><span>Silent</span></button><button data-v="waves"><svg viewBox="0 0 60 26" preserveAspectRatio="none"><path d="M2 20 Q16 4 30 20 T58 20"/></svg><span>Waves</span></button><button data-v="hold"><svg viewBox="0 0 60 26" preserveAspectRatio="none"><path d="M2 14 H58"/></svg><span>Hold</span></button></div></div>
-                                    <svg class="ap-over" id="ap-over" viewBox="0 0 300 50" preserveAspectRatio="none"></svg><div class="au-sl"><div class="top">Over the video<b data-apv="progression"></b></div><input type="range" class="rng" data-ap="progression" min="0" max="100"><div class="au-ends"><span>the same all through</span><span>calm start, big finale</span></div></div>
-                                    <div class="au-sl"><div class="top"><span data-help="|Never: no calm moments|3 min: 20 s calmer every 3 minutes|5 min: 20 s calmer every 5 minutes|10 min: 20 s calmer every 10 minutes">A calm moment</span></div><div class="seg ap-seg " data-ap-seg="rest_min" data-num><button data-v="0">Never</button><button data-v="3">3 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div></div>
-                                </div>
-                                <div class="au-step pcard ap-rhythm" data-card="groove" data-folded>
-                                    <button class="pcard-h" data-fold="groove"><span>Groove</span><em id="tab-groove-s"></em><i class="chev"></i></button>
-                                    <div class="au-sl"><div class="top">Accents<b data-apv="accent"></b></div><input type="range" class="rng" data-ap="accent" min="0" max="100"><div class="au-ends"><span>every beat the same</span><span>beat 1 of a bar stands out</span></div></div>
-                                    <div class="au-sl"><div class="top">Timing feel<b data-apv="push_ms"></b></div><input type="range" class="rng" data-ap="push_ms" min="0" max="100"><div class="au-ends"><span>earlier – eager</span><span>later – laid back</span></div></div>
-                                    <div class="au-sl"><div class="top"><span data-help="|Off: no fills|4 bars: a quick roll at the end of every 4 bars|8 bars: a quick roll at the end of every 8 bars">Fills</span></div><div class="seg ap-seg " data-ap-seg="fills" data-num><button data-v="0">Off</button><button data-v="4">4 bars</button><button data-v="8">8 bars</button></div></div>
-                                    <div class="au-sl"><div class="top">Variety<b data-apv="variety"></b></div><input type="range" class="rng" data-ap="variety" min="0" max="100"><div class="au-ends"><span>exactly the same</span><span>a little different every beat</span></div></div>
-                                    <div class="au-sl"><div class="top">Feel the cuts<b data-apv="cut_accent"></b></div><input type="range" class="rng" data-ap="cut_accent" min="0" max="100"><div class="au-ends"><span>off</span><span>every cut in the picture hits harder</span></div></div>
-                                </div>
-                                <div class="au-step pcard ap-rhythm" data-card="hitshape" data-folded>
-                                    <button class="pcard-h" data-fold="hitshape"><span>Hit shape</span><em id="tab-hitshape-s"></em><i class="chev"></i></button>
-                                    <div class="ap-vib"><div class="ap-pick ap-mpick"><button data-ap-set='{"hit_soft":0,"tail":0.5}'><svg viewBox="0 0 60 26" preserveAspectRatio="none"><path d="M2 24 H14 V3 H18 L22 24 H58"/></svg><span>Sharp</span></button><button data-ap-set='{"hit_soft":0.8,"tail":0.5}'><svg viewBox="0 0 60 26" preserveAspectRatio="none"><path d="M2 24 H8 L16 3 H20 L30 24 H58"/></svg><span>Swell</span></button><button data-ap-set='{"hit_soft":0,"tail":0.9}'><svg viewBox="0 0 60 26" preserveAspectRatio="none"><path d="M2 24 H14 V3 H18 C30 10 40 22 58 24"/></svg><span>Ring out</span></button></div></div><div class="ap-vib"><div class="au-sl"><div class="top">Hits<b data-apv="hit_soft"></b></div><input type="range" class="rng" data-ap="hit_soft" min="0" max="100"><div class="au-ends"><span>sharp</span><span>swell into the beat</span></div></div></div>
-                                    <div class="ap-vib"><div class="au-sl"><div class="top">Ring-out<b data-apv="tail"></b></div><input type="range" class="rng" data-ap="tail" min="0" max="100"><div class="au-ends"><span>short</span><span>long</span></div></div></div>
-                                    <div class="ap-str"><div class="ap-pick ap-mpick"><button data-ap-set='{"stroke_tilt":0.7}'><svg viewBox="0 0 60 26" preserveAspectRatio="none"><path d="M2 3 L12 23 L40 3 L50 23 L58 15"/></svg><span>Fast down</span></button><button data-ap-set='{"stroke_tilt":0}'><svg viewBox="0 0 60 26" preserveAspectRatio="none"><path d="M2 3 L16 23 L30 3 L44 23 L58 3"/></svg><span>Even</span></button><button data-ap-set='{"stroke_tilt":-0.7}'><svg viewBox="0 0 60 26" preserveAspectRatio="none"><path d="M2 3 L28 23 L34 3 L58 23"/></svg><span>Slow down</span></button></div></div><div class="ap-str"><div class="au-sl"><div class="top">Strokes<b data-apv="stroke_tilt"></b></div><input type="range" class="rng" data-ap="stroke_tilt" min="0" max="100"><div class="au-ends"><span>slow down, fast up</span><span>fast down, slow up</span></div></div></div>
-                                    <div class="ap-str au-sl"><div class="top"><span data-help="|Every other beat: long strokes, half as many|Every beat, shorter: a stroke on every beat – shorter, so it stays within your speed">Fast songs</span></div><div class="seg ap-seg " data-ap-seg="short_fast" data-num><button data-v="0">Every other beat</button><button data-v="1">Every beat, shorter</button></div></div>
-                                </div>
-                                <div class="au-step pcard" data-card="listens">
-                                    <button class="pcard-h" data-fold="listens"><span>What it listens to</span><em id="tab-listens-s"></em><i class="chev"></i></button>
-                                    <div class="au-h"><span class="n">4</span><span class="t">What it listens to</span><b class="q" id="au-freq-v"></b></div>
-                                    <div class="seg au-pre" id="au-pre"><button data-lo="20" data-hi="90">Bass</button><button data-lo="20" data-hi="200">Bass+kick</button><button data-lo="300" data-hi="3000">Voice</button><button data-lo="20" data-hi="4000">All</button></div>
-                                    <div class="spec au-spec" id="au-spec" tabindex="0" aria-label="Frequency range – click or drag across the bars"></div>
-                                    <div class="au-ends"><span>bar height = how loud this video is there</span><span>pink = moves the toy</span></div>
-                                    <div class="hint au-spec-help">Click a bar or drag across bars to pick them · drag a white edge to fine-tune · drag the pink middle to shift it</div>
-                                    <div class="ap-sound ap-layers">
-                                        <label class="s-switch" id="ap-layers"><i></i>Layers – kick, snare and voices, each with its own weight</label>
-                                        <div class="ap-layer-sl">
-                                            <div class="au-sl"><div class="top">Kick<b data-apv="layer_kick"></b></div><input type="range" class="rng" data-ap="layer_kick" min="0" max="100"><div class="au-ends"><span>off</span><span>full</span></div></div>
-                                            <div class="au-sl"><div class="top">Snare<b data-apv="layer_snare"></b></div><input type="range" class="rng" data-ap="layer_snare" min="0" max="100"><div class="au-ends"><span>off</span><span>full</span></div></div>
-                                            <div class="au-sl"><div class="top">Voices<b data-apv="layer_voice"></b></div><input type="range" class="rng" data-ap="layer_voice" min="0" max="100"><div class="au-ends"><span>off</span><span>full</span></div></div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <details class="au-adv">
-                                <summary>More · file name, reset, delete</summary>
-                                <div class="stack" style="gap:8px;padding-top:10px">
-                                    <div class="hint">Saved as <b style="color:#fff" id="au-fname">“video name steamyscript vibe”</b> next to the video. Rename it in Settings → Library.</div>
-                                    <div class="row"><button class="s-btn s-btn-ghost" id="au-reset">Back to the default</button><button class="s-btn s-btn-ghost" id="au-again" data-tip="Makes a new one with the default settings. The old one is put aside, not deleted for good.">Start over – make it again</button><span class="grow"></span><button class="s-btn s-btn-ghost s-btn-danger" id="au-del">Delete this steamyscript</button></div>
-                                </div>
-                            </details>
-
-                            <div class="au-foot">
-                                <button class="s-btn" id="au-undo" data-tip="Back to how this video's steamyscript was when you opened it.">↶ Undo</button>
-                                <span style="flex:1"></span>
-                                <span class="note">this video saves itself</span>
-                            </div>
-                        </div>
-                        </div>
-                    </section>
-                </aside>
-            </div>
-        </div>
-    </main>
-    <!-- 1.3.20 – steamy4k (user: "Let's build steamy4k but included with the funscript viewer and the video controls") -->
-    <main class="view" id="v-k4">
-        <aside class="k4-col k4-q">
-            <div class="k4-h">Queue <span class="k4-n" id="k4-n"></span><span class="grow"></span><button class="s-btn s-btn-ghost" id="k4-addcur">+ The open video</button></div>
-            <div class="k4-list" id="k4-list"></div>
-            <div class="k4-drop">Right-click a video in steamylib → <b>Add to steamy4k</b></div>
-            <div class="k4-foot"><span class="k4-tot" id="k4-tot"></span><span class="grow"></span><label class="s-switch" id="k4-shut"><i></i><span data-help="When the whole queue is done, Windows shuts down after 60 seconds. You can still cancel it.">Shut down when done</span></label></div>
-            <div class="k4-foot"><button class="s-btn" id="k4-stop">■ Stop</button><span class="grow"></span><button class="s-btn s-btn-primary" id="k4-go">▶ Start the queue</button></div>
-        </aside>
-        <section class="k4-mid">
-            <div class="k4-bar"><button class="s-btn" id="k4-ba-b">⇆ Before / after</button><span class="k4-ba-st" id="k4-ba-st">Pause on a spot and compare – one frame takes a second or two</span></div>
-            <div class="k4-player" id="k4-player"><div class="k4-none" id="k4-none"><b>Pick a video from the queue</b><span>It plays here with its script – pause anywhere and compare before and after.</span></div></div>
-        </section>
-        <aside class="k4-col k4-set" id="k4-set">
-            <div class="k4-h">Settings <span class="k4-n" id="k4-set-n">for the picked video</span></div>
-            <div class="k4-f"><div class="t">Size<em id="k4-size-n">up to 4K</em></div><div class="seg" id="k4-size"><button data-v="x2">×2</button><button data-v="1080">1080p</button><button data-v="1440">1440p</button><button data-v="2160">4K</button></div>
-                <div class="k4-out" id="k4-out"></div>
-                <div class="hint">×2 looks the most natural. <b>4K is the top</b> – bigger would take far too long and look no better on a normal screen.</div></div>
-            <div class="k4-f"><div class="t">Look</div><div class="k4-looks" id="k4-look">
-                <button data-v="natural"><b>Natural</b><span>skin and texture stay real</span></button>
-                <button data-v="sharp"><b>Sharp</b><span>crisper edges, a bit painted</span></button>
-                <button data-v="clean"><b>Clean</b><span>for blocky, compressed videos</span></button></div></div>
-            <div class="k4-f"><div class="t">Where it goes</div><div class="seg" id="k4-dest"><button data-v="">Next to it</button><button data-v="pick">A folder…</button></div><div class="hint" id="k4-dest-n"></div></div>
-            <div class="k4-f"><div class="t">File size<em>smaller ↔ better</em></div><input type="range" class="rng acc" id="k4-q" min="0" max="100"><div class="hint" id="k4-q-n">encoded on your graphics card</div></div>
-            <div class="k4-f"><label class="s-switch s-on" id="k4-scripts"><i></i>The scripts come along (funscript, steamyscripts)</label>
-                <label class="s-switch" id="k4-hide"><i></i>Hide the original in steamylib once the copy is there</label></div>
-            <div class="k4-f k4-model" id="k4-model"></div>
-            <div class="k4-cap"><b>Above 4K?</b> Not offered – a 15-minute 4K video would take most of a day and look no different on a normal screen.</div>
-        </aside>
-    </main>
-    <main class="view" id="v-edit">
-        <div class="ed-warn" id="ed-warn"><b>⚠ Experimental.</b> Back up your funscripts and steamyscripts before you edit them – keep your own copies. steamyedit puts a copy of a funscript in steamytoy's folder before it saves over it, and never saves over a steamyscript.</div>
-        <div class="ed-main">
-            <div class="ed-video" id="ed-video">
-                <div class="ed-none" id="ed-none"><b>No video open</b><span>Open a video in steamylib (or play one in steamygen), then come back – steamyedit works on the video that's open.</span><button class="s-btn" id="ed-golib">Open steamylib</button></div>
-            </div>
-            <aside class="ed-panel">
-                <div class="ed-ph"><span class="s-label s-brand">steamyedit</span><span class="ed-exp">experimental</span><span class="grow"></span><span class="ed-toy" id="ed-toy"></span></div>
-                <div class="ed-card"><div class="ed-ch">Start from<em id="ed-src-note"></em></div>
-                    <div class="ed-cb"><div class="seg ed-src" id="ed-src"><button data-src="fun">Funscript</button><button data-src="steamy">steamyscript</button><button data-src="empty">Empty</button></div></div></div>
-                <div class="ed-card"><div class="ed-ch"><span data-help="Each button puts a point where the playhead is. The numpad does the same: 0 to 9, and / for 100.">Place points</span><em id="ed-place-note">at the playhead</em></div>
-                    <div class="ed-cb">
-                        <div class="ed-numpad" id="ed-numpad">
-                            <button data-v="100" class="w3">100</button>
-                            <button data-v="90">90</button><button data-v="80">80</button><button data-v="70">70</button>
-                            <button data-v="60">60</button><button data-v="50">50</button><button data-v="40">40</button>
-                            <button data-v="30">30</button><button data-v="20">20</button><button data-v="10">10</button>
-                            <button data-v="0" class="w3">0</button>
-                        </div>
-                        <div class="ed-hitrow"><button class="s-btn" id="ed-hit" data-tip="Puts a vibrator hit on the playhead: a quick rise, 100 on the spot, then it fades. (H)">⚡ Hit</button><button class="s-btn" id="ed-hitsoft" data-key="Shift+H">Soft hit</button></div>
-                        <div class="seg ed-mode" id="ed-mode"><button data-m="normal" class="on">Normal</button><button data-m="alt" data-tip="Press any number in the rhythm: it goes bottom, top, bottom, top.">Alternate</button></div>
-                        <div class="ed-alt hidden" id="ed-alt">
-                            <div class="field"><div class="top">Bottom<b id="ed-alo-v">10</b></div><input type="range" class="rng acc" id="ed-alo" min="0" max="100" value="10"></div>
-                            <div class="field"><div class="top">Top<b id="ed-ahi-v">90</b></div><input type="range" class="rng acc" id="ed-ahi" min="0" max="100" value="90"></div>
-                        </div>
-                    </div></div>
-                <div class="ed-card hidden" id="ed-part"><div class="ed-ch">Fill a part<em id="ed-part-t"></em></div>
-                    <div class="ed-cb">
-                        <div class="seg ed-ptab" id="ed-ptab"><button data-tab="pat" class="on">Pattern</button><button data-tab="auto">steamyscript</button></div>
-                        <div class="ed-auto hidden" id="ed-auto">
-                            <select class="s-select" id="ed-astyle" aria-label="Style"></select>
-                            <div class="seg ed-ashape" id="ed-ashape"><button data-v="rhythm">On the beat</button><button data-v="sound">The sound</button><button data-v="beats">Per beat</button></div>
-                            <div class="ed-asl"><span>Detail</span><input type="range" class="rng" id="ed-adens" min="0" max="100"><b id="ed-adens-v"></b></div>
-                            <div class="ed-asl"><span>Dynamics</span><input type="range" class="rng" id="ed-adyn" min="0" max="100"><b id="ed-adyn-v"></b></div>
-                            <div class="ed-asl"><span>Quiet sounds</span><input type="range" class="rng" id="ed-asens" min="0" max="100"><b id="ed-asens-v"></b></div>
-                            <div class="ed-asl ed-afreq-row"><span>Listens to</span><div class="seg ed-afreq" id="ed-afreq"><button data-lo="20" data-hi="90">Bass</button><button data-lo="20" data-hi="200">Bass+kick</button><button data-lo="300" data-hi="3000">Voice</button><button data-lo="20" data-hi="4000">All</button></div></div>
-                        </div>
-                        <div class="ed-pat" id="ed-pat"><button data-pat="every" class="on">Every beat</button><button data-pat="other">Every other</button><button data-pat="double">Double time</button><button data-pat="speedup">Speed up</button><button data-pat="waves">Slow waves</button><button data-pat="hold">Hold</button><button data-pat="tease">Tease</button></div>
-                        <div class="field"><div class="top">Lowest<b id="ed-plo-v">10</b></div><input type="range" class="rng acc" id="ed-plo" min="0" max="100" value="10"></div>
-                        <div class="field"><div class="top">Highest<b id="ed-phi-v">90</b></div><input type="range" class="rng acc" id="ed-phi" min="0" max="100" value="90"></div>
-                        <div class="row" style="gap:6px"><button class="s-btn s-btn-primary" id="ed-fill">Fill this part</button><button class="s-btn s-btn-ghost" id="ed-part-x">Close</button></div>
-                        <span class="hint" id="ed-part-hint">Replaces the points in this part, on the beat – Undo brings them back. Then fine-tune by hand.</span>
-                    </div></div>
-                <div class="ed-card"><div class="ed-ch">Check<em id="ed-check-note"></em></div><div class="ed-cb" id="ed-check"></div></div>
-                <div class="ed-foot">
-                    <button class="s-btn s-btn-icon" id="ed-undo" title="Undo (Ctrl+Z)">↶</button><button class="s-btn s-btn-icon" id="ed-redo" title="Redo (Ctrl+Y)">↷</button>
-                    <span class="grow"></span>
-                    <button class="s-btn" id="ed-saveas">Save as…</button>
-                    <button class="s-btn s-btn-primary" id="ed-save">Save</button>
-                </div>
-            </aside>
-        </div>
-        <div class="ed-tl">
-            <div class="ed-tbar" id="ed-tbar">
-                <button class="s-btn s-btn-icon" id="ed-play" title="Play / pause (Space)">▶</button><span class="ed-time" id="ed-time">0:00.0</span>
-                <span class="ed-sep"></span><span class="muted">Snap</span><div class="seg ed-snap" id="ed-snap"><button data-snap="1">Beat</button><button data-snap="2">½</button><button data-snap="4">¼</button><button data-snap="0">Off</button></div>
-                <span class="ed-sep"></span><span class="muted">Zoom</span><button class="s-btn s-btn-icon" id="ed-zout" title="Zoom out (−)">−</button><button class="s-btn s-btn-icon" id="ed-zin" title="Zoom in (+)">+</button>
-                <span class="ed-sep"></span><span class="muted">Speed</span><button class="s-btn s-btn-icon" id="ed-slower" title="Slower (Num −)">−</button><span class="ed-rate" id="ed-rate">1.0×</span><button class="s-btn s-btn-icon" id="ed-faster" title="Faster (Num +)">+</button>
-                <span class="ed-sep"></span><label class="ed-grida"><span data-help="How strong the lines for single frames are. They show when you zoom in far." class="muted">Frame lines</span><input type="range" class="rng" id="ed-grid-a" min="0" max="100" value="50"></label><button class="s-btn ed-wavebtn on" id="ed-wave">〰 Sound</button>
-                <span class="ed-sep"></span><button class="s-btn ed-rec" id="ed-rec" data-tip="The video plays, you move the mouse up and down or press 0–9, and the toy plays along. Press again to stop. ½× and ¾× play it slower, which is easier. (Q)">● Record</button><div class="seg ed-recspeed" id="ed-recspeed"><button data-r="0.5">½×</button><button data-r="0.75" class="on">¾×</button><button data-r="1">1×</button></div>
-                <span class="ed-sep"></span><span class="ed-helper" id="ed-helper-slot"></span>
-                <span class="grow"></span><span class="muted" id="ed-grid-note"></span><button class="s-btn hidden" id="ed-findbeats">Find the beats</button>
-            </div>
-            <div class="ed-selbar" id="ed-selbar">
-                <span class="ed-sel-t">Selection</span><span class="ed-sel-n" id="ed-sel-note">nothing picked</span>
-                <span class="ed-sep"></span><button class="s-btn" data-ed="copy" data-key="Ctrl+C">Copy</button><button class="s-btn" data-ed="paste" data-key="Ctrl+V">Paste</button><button class="s-btn" data-ed="repeat">Repeat →</button><button class="s-btn" data-ed="mirror" data-key="M">Mirror ⇅</button>
-                <span class="ed-sep"></span><button class="s-btn" data-ed="softer">Softer −</button><button class="s-btn" data-ed="stronger">Stronger +</button><button class="s-btn" data-ed="loud" data-tip="Deeper where the music is loud, shallower where it's quiet. Needs at least 3 points.">From loudness</button>
-                <span class="ed-sep"></span><button class="s-btn" data-ed="snap" data-tip="Moves every picked point onto the nearest beat line.">Snap to beat</button><button class="s-btn" data-ed="smooth" data-tip="Rounds off the corners.">Smooth</button><button class="s-btn" data-ed="simplify" data-tip="Takes tiny wiggles out, the real turns stay.">Simplify</button>
-                <span class="ed-sep"></span><button class="s-btn danger" data-ed="delete" data-key="Del">Delete</button>
-                <span class="ed-sep"></span><button class="s-btn" data-ed="half" data-tip="Every stroke takes the time of two. The hits stay on the beat.">Half tempo</button><button class="s-btn" data-ed="double" data-tip="Every stroke twice in the same time.">Double</button><button class="s-btn" data-ed="even" data-tip="All strokes get the same height.">Even out</button>
-                <span class="ed-sep"></span><button class="s-btn" data-ed="fillsel">Fill…</button><button class="s-btn" data-ed="autosel" data-tip="Makes a steamyscript for the picked part, with the same settings as in steamygen.">Auto-script…</button><button class="s-btn" data-ed="pattern" data-tip="Plays this part in a loop in steamyvibe, without a video.">To steamyvibe</button>
-                <span class="grow"></span><span class="ed-sel-hint">click a point · Ctrl+click for more · drag for a range · Shift+click: a new point</span>
-            </div>
-            <canvas id="ed-canvas"></canvas>
-            <canvas id="ed-mini"></canvas>
-            <div class="keys ed-keys"><span><span class="s-kbd">Num 0</span><span class="s-kbd">9</span>point 0–90 · <span class="s-kbd">/</span>100</span><span><span class="s-kbd">←</span><span class="s-kbd">→</span>a frame · <span class="s-kbd">Ctrl</span>6</span><span><span class="s-kbd">↑</span><span class="s-kbd">↓</span>point to point</span><span><span class="s-kbd">Shift</span>+arrows: move picked</span><span><span class="s-kbd">Alt</span><span class="s-kbd">←</span><span class="s-kbd">→</span>a beat</span><span><span class="s-kbd">H</span>hit</span><span><span class="s-kbd">Space</span>play</span><span><span class="s-kbd">Num +</span><span class="s-kbd">−</span>speed</span><span>Shift+click: a point here</span><span>drag: pick · middle-drag: scrub</span><span>wheel: zoom · Shift+wheel: frames</span><span><span class="s-kbd">E</span>even <span class="s-kbd">I</span>invert <span class="s-kbd">R</span>isolate</span><span><span class="s-kbd">Home</span>repeat stroke <span class="s-kbd">End</span>point to here</span><span><span class="s-kbd">Del</span>delete</span><span><span class="s-kbd">Ctrl</span><span class="s-kbd">Z</span>undo</span><span><span class="s-kbd">L</span>loop <span class="s-kbd">F</span>fit <span class="s-kbd">Q</span>record</span></div>
-        </div>
-    </main>
+    <script src="parts.js" data-part="tabs/gen/gen.html"></script>
+    <script src="parts.js" data-part="tabs/gen/fix.html"></script>
+    <script src="parts.js" data-part="tabs/4k/4k.html"></script>
+    <script src="parts.js" data-part="tabs/edit/edit.html"></script>
+    <script src="parts.js" data-part="tabs/hero/hero.html"></script>
 </div>
 
-<!-- ===== steamygen Pro – what it is (0.30.0) ===== -->
-<div class="pro-pop" id="pro-pop" role="dialog" aria-modal="true" aria-labelledby="pp-title">
-    <div class="pp-box">
-        <div class="pp-top"><h3 id="pp-title"><span class="g">steamygen Pro</span> – an AI watches the video</h3>
-            <p id="pp-lead">Classic listens to the music. Pro also <b>watches the video</b>: it sees how the bodies move and what's happening, and writes the script from that – on the beat where the music leads.</p>
-            <div class="pp-best" id="pp-best"><span><b>Classic</b> works best with <b>music videos</b> (PMVs).</span><span><b>Pro</b> works with <b>normal porn videos</b> – and with music videos too, because it combines both.</span></div></div>
-        <div class="pp-mid">
-            <div class="pp-facts" id="pp-facts">
-                <div class="pp-fact"><span class="ic">👀</span><b>What it does</b><span>Follows thrusts, riding and dancing, knows the scene (oral, sex, finish …) and builds with the action.</span></div>
-                <div class="pp-fact"><span class="ic">🔒</span><b>It stays on your PC</b><span>The AI runs on your own graphics card. Nothing is uploaded, no account, no internet after the download.</span></div>
-                <div class="pp-fact free"><span class="ic">♥</span><b>Free – not a paid version</b><span>Pro costs nothing. It's called Pro because it wants <strong>pro-level hardware</strong>.</span></div>
-            </div>
-            <div class="pp-pc" id="pp-pc"></div>
-            <div class="pp-bad hidden" id="pp-bad"></div>
-            <div class="pp-dl hidden" id="pp-dl"></div>
-            <div class="pp-speed hidden" id="pp-speed"></div>
-            <details class="pp-src" id="pp-src-box"><summary>What gets downloaded – and from where <em id="pp-src-sum"></em></summary><div id="pp-src"></div></details>
-        </div>
-        <div class="pp-bot"><button class="pp-hide" id="pp-hide" data-tip="Hides the Pro tab, the AI view and every word about AI. Settings → Playback brings it back.">Hide everything about Pro</button><span class="grow"></span>
-            <button class="pp-hide hidden" id="pp-anyway">Download anyway and test</button>
-            <button class="s-btn s-btn-ghost hidden" id="pp-stop">Stop</button>
-            <button class="s-btn s-btn-ghost" id="pp-stay">Stay with Classic</button>
-            <button class="s-btn pp-go" id="pp-go">Use Pro</button></div>
-    </div>
-</div>
+<script src="parts.js" data-part="popups/popups-1.html"></script>
+<script src="parts.js" data-part="settings/settings.html"></script>
 
-<!-- ===== who turns you on (1.16.0) ===== -->
-<div class="pro-pop tn-pop" id="turn-pop" role="dialog" aria-modal="true" aria-labelledby="turn-title">
-    <div class="tn-box">
-        <h3 id="turn-title">Who turns you on?</h3>
-        <p>Your toy gets stronger when the AI sees a naked body. Pick whose body that should be.</p>
-        <div class="tn-pick" id="turn-pick"></div>
-        <div class="tn-say" id="turn-say" aria-live="polite"></div>
-        <details class="tn-fine" id="turn-fine"><summary>Choose each part yourself<em id="turn-own"></em></summary><div id="turn-rows"></div></details>
-        <div class="tn-bot"><small>Nobody else sees this. You can change it in Settings.</small><button class="s-btn pp-go" id="turn-go">Continue</button></div>
-    </div>
-</div>
-
-<!-- 1.17.0: one question with a few answers (askPop in gen-pro.js): Classic or Pro, a long first video -->
-<div class="pro-pop tn-pop" id="ask-pop" role="dialog" aria-modal="true" aria-labelledby="ask-title">
-    <div class="tn-box"><h3 id="ask-title"></h3><div id="ask-body"></div><div class="tn-pick ask-pick" id="ask-pick"></div><div class="tn-bot"><small id="ask-note"></small><span id="ask-btns"></span></div></div>
-</div>
-
-<!-- ===== SETTINGS ===== -->
-<div class="modal" id="modal">
-    <div class="settings s-window">
-        <header><span class="s-title-sm">Settings</span><button class="s-btn s-btn-ghost s-btn-icon" id="closeset" aria-label="Close settings"><svg class="i"><use href="#i-x"/></svg></button></header>
-        <nav class="snav" id="snav">
-            <button data-p="toys" class="on">Toys</button>
-            <button data-p="library">Library</button>
-            <button data-p="playback">Playback</button>
-            <button data-p="hotkeys">Hotkeys</button>
-            <button data-p="backup">Backup</button>
-            <button data-p="privacy">Privacy &amp; data</button>
-            <button data-p="about">About</button>
-        </nav>
-        <div class="spage on" data-p="toys">
-            <div class="sgroup"><span class="s-label">My toys</span><div id="set-toys"></div></div>
-        </div>
-        <div class="spage" data-p="library">
-            <div class="sgroup">
-                <span class="s-label s-brand">steamylib</span>
-                <label class="s-switch" data-set="library.continue_watching" id="set-cw"><i></i>Show “Continue watching” – a row with videos you stopped halfway</label>
-                <label class="s-switch" data-set="library.one_click"><i></i><span data-help="Off: one click selects a video, a double click opens it, like in Explorer.">Open a video with one click</span></label>
-            </div>
-            <div class="sgroup">
-                <span class="s-label s-brand">steamyedit</span>
-                <div class="hint">Where <b>Save as…</b> starts for a new script of a video in a normal folder – next to the video, or a folder of yours. You can still pick any place when you save. (Videos in Eagle: see <i>In Eagle</i> below.)</div>
-                <div class="seg ed-dir-seg" data-edir><button data-d="video">Next to the video</button><button data-d="pick">A folder of mine…</button></div>
-                <div class="path ed-dir-path"></div>
-            </div>
-            <div class="sgroup hidden" id="set-eagle-dest">
-                <span class="s-label s-brand">In Eagle</span>
-                <div class="hint">Videos in an Eagle library keep their scripts in Eagle – named like the video, so steamylib pairs them.</div>
-                <div class="field"><div class="top">Edited funscripts (steamyedit) go to</div><select class="s-select" id="set-eagle-script"></select></div>
-                <div class="field"><div class="top">steamyscripts go to</div><select class="s-select" id="set-eagle-auto"></select></div>
-            </div>
-            <div class="sgroup" id="set-ss">
-                <span class="s-label s-brand">steamyscripts</span>
-                <div class="hint">Where they go and how they're named. steamytoy knows its steamyscripts by what's inside – the name is only a label.</div>
-                <div class="ss-form" data-ssf="set"></div>
-                <div class="ss-prevline" id="ss-prevline"></div>
-                <div class="ss-old hidden" id="ss-old"></div>
-            </div>
-            <div class="sgroup">
-                <span class="s-label">Folders</span>
-                <div class="hint">Folders with your videos and their funscripts (same name). Subfolders are included.</div>
-                <div id="set-folders" class="stack" style="gap:6px"></div>
-                <div class="eftree hidden" id="ef-tree"></div>
-                <div class="row"><button class="s-btn" id="set-addf"><svg class="i"><use href="#i-plus"/></svg>Add folder</button><div class="grow"></div><button class="s-btn" id="set-resync"><svg class="i"><use href="#i-refresh"/></svg>Resync library</button></div>
-            </div>
-            <div class="sgroup">
-                <span class="s-label" id="set-orph-t">Scripts without a video</span>
-                <div class="hint">These funscripts have no video with the same name next to them.</div>
-                <div class="orphans" id="set-orph"></div>
-            </div>
-        </div>
-        <div class="spage" data-p="playback">
-            <div class="sgroup">
-                <span class="s-label">Player</span>
-                <label class="s-switch" data-set="playback.stop_on_pause"><i></i>Stop the toy when the video pauses</label>
-                <label class="s-switch" data-set="playback.show_script"><i></i>Show the script view (heatmap, what's coming)</label>
-                <label class="s-switch" data-set="playback.show_keys"><i></i>Show the key hints under the player</label>
-                <label class="s-switch" data-set="playback.k4_auto_add"><i></i><span data-help="The video that's open in steamygen or steamyedit goes into steamy4k's queue when you go there. Nothing starts until you press Start.">steamy4k: add the open video by itself</span></label>
-                <label class="s-switch" data-set="playback.reset_feel"><i></i><span data-help="On: what you change in steamygen's sidebar is for that video only. Off: it's kept for your toy, for every video.">Every new video starts with the default feel</span></label>
-                <label class="s-switch" data-set="playback.dblclick_fullscreen"><i></i>Double-click on the video switches to fullscreen</label>
-                <div class="hint">Timing is saved per toy: Settings · Toys, or the Sync test on the Connect tab.</div>
-            </div>
-            <div class="sgroup">
-                <span class="s-label">Screen</span>
-                <div class="field"><div class="top">Interface size<span class="note">100 % is the normal size</span></div>
-                    <div class="seg" id="set-zoom"><button data-v="1">100 %</button><button data-v="1.25">125 %</button><button data-v="1.5">150 %</button><button data-v="1.75">175 %</button><button data-v="2">200 %</button></div></div>
-                <div class="hint">Everything gets bigger, the layout stays the same – handy on a big or 4K screen.</div>
-                <label class="s-switch" data-set="playback.tooltips"><i></i>Tooltips – when the mouse rests on a button without words, or on a name with a dotted line</label>
-            </div>
-            <div class="sgroup">
-                <span class="s-label s-brand">steamygen Pro</span>
-                <label class="s-switch s-on" id="set-pro-show"><i></i>Show Pro – the optional local AI that watches the video (steamygen's second tab)</label>
-                <div class="hint">Off: no Pro tab, no AI view, no AI anywhere – steamygen is Classic only. Nothing is deleted.</div>
-                <div id="set-turn">
-                    <div class="field"><div class="top">Who turns you on</div><div class="seg" id="set-turn-seg"></div></div>
-                    <div class="hint">Used for new scripts. Make an older one again to change it, that takes seconds.</div>
-                </div>
-            </div>
-            <div class="sgroup">
-                <span class="s-label">Start and end of a video</span>
-                <div class="field"><div class="top">Soft start<b data-setn-v="playback.soft_start" data-unit=" s" data-zero="off"></b></div><input type="range" class="rng" data-setn="playback.soft_start" min="0" max="10"></div>
-                <div class="hint">After Play the toy fades in over this time, so a script you don't know can't start at full strength. Not in steamyedit.</div>
-                <div class="field"><div class="top">Stop after<b data-setn-v="playback.timer_min" data-unit=" min" data-zero="off"></b></div><input type="range" class="rng" data-setn="playback.timer_min" min="0" max="120" step="5"></div>
-                <div class="hint">Counts while a script plays, also over several videos. Then the toy fades out and the video pauses. Both are also behind the clock in the player.</div>
-            </div>
-            <div class="sgroup">
-                <span class="s-label">Parts without action</span>
-                <label class="s-switch" data-set="playback.fill_gaps"><i></i>Fill a funscript's long silent parts with the music</label>
-                <div class="hint">Where a funscript does nothing for a while, the steamyscript engine plays along with the music (a bit softer) and hands back when the script starts again. The video's sound is read once for that.</div>
-                <label class="s-switch" data-set="playback.skip_gaps"><i></i>Skip long parts without action (with a countdown)</label>
-                <div class="field"><div class="top">Counts as long from<b data-setn-v="playback.gap_secs" data-unit=" s"></b></div><input type="range" class="rng" data-setn="playback.gap_secs" min="5" max="60"></div>
-            </div>
-        </div>
-        <div class="spage" data-p="hotkeys">
-            <div class="sgroup">
-                <span class="s-label">Stop the toy</span>
-                <div class="hint">Works everywhere, also while steamytoy is minimised.</div>
-                <label class="s-switch" id="hk-pause"><i></i><span class="s-kbd">Pause</span>&nbsp;key</label>
-                <label class="s-switch" id="hk-esc"><i></i><span class="s-kbd">Esc</span>&nbsp;pressed twice quickly</label>
-            </div>
-            <div class="sgroup"><div class="hint">steamyvibe triggers (keys and mouse buttons) are set up in the steamyvibe tab.</div></div>
-        </div>
-        <div class="spage" data-p="backup">
-            <div class="sgroup">
-                <span class="s-label">Saved automatically</span>
-                <div class="hint">Everything is saved the moment you change it and stays after a PC restart:</div>
-                <div class="path" id="set-paths"></div>
-            </div>
-            <div class="sgroup">
-                <span class="s-label">Export</span>
-                <div class="hint">One file with your toys, caps, patterns, triggers, library folders and switches.</div>
-                <label class="s-switch s-on" id="exp-video"><i></i>Include per-video settings (offset, range, strength)</label>
-                <div class="row"><button class="s-btn s-btn-primary" id="exp"><svg class="i"><use href="#i-down"/></svg>Export settings</button><span class="note" id="exp-note"></span></div>
-            </div>
-            <div class="sgroup">
-                <span class="s-label">Import</span>
-                <div class="hint">Loads an exported file and replaces your current settings with it.</div>
-                <div class="row"><button class="s-btn" id="imp"><svg class="i"><use href="#i-up"/></svg>Import settings…</button><span class="note" id="imp-note"></span></div>
-            </div>
-        </div>
-        <div class="spage" data-p="privacy">
-            <div class="sgroup">
-                <div class="pv-hero"><svg class="i"><use href="#i-lock"/></svg><div><b>No data is collected.</b> steamytoy has no tracking, no analytics, no account and no server of its own. Everything it remembers is stored <b>only on this PC</b> – nothing is uploaded or shared.</div></div>
-                <div class="hint">steamytoy only talks to your toy (Bluetooth)<span id="pv-eagle" class="hidden"> and, for your Eagle library, to Eagle on this same PC</span>. It works without internet. It only goes online when you ask it to: the update check if you switch it on (Settings → About)<span id="pv-pro">, steamygen Pro's model download when you start it</span>, and links you click – they open in your browser.</div>
-            </div>
-            <div class="sgroup">
-                <div class="pv-head"><span class="s-label">Stored on this PC</span><span class="note" id="pv-total"></span></div>
-                <div class="pv-list" id="pv-list"></div>
-                <div class="row wrap"><button class="s-btn" id="pv-backup"><svg class="i"><use href="#i-down"/></svg>Export a backup first</button><button class="s-btn s-btn-danger" id="pv-all"><svg class="i"><use href="#i-trash"/></svg>Delete all steamytoy data</button><button class="s-btn s-btn-ghost" id="pv-folder"><svg class="i"><use href="#i-folder"/></svg>Open data folder</button></div>
-                <div class="hint"><b>Never touched by steamytoy:</b> your videos and scripts, steamyscripts saved next to a video (their names end in your steamyscript name, see Library), and settings files you exported.</div>
-                <div class="hint"><b>Removing steamytoy completely:</b> click “Delete all” above, close steamytoy and delete the app. Or delete these two folders by hand: <span class="path">%APPDATA%\steamytoy</span> and <span class="path">%LOCALAPPDATA%\com.steamycorner.steamytoy</span></div>
-            </div>
-            <div class="sgroup">
-                <span class="s-label">Censored mode</span>
-                <div class="hint">For SFW screenshots: covers videos, pictures and names. You choose how it looks, how strong it is and what it covers – the bigger something is on screen, the stronger it's covered.</div>
-                <label class="s-switch" data-set="censor.on"><i></i>Censored mode</label>
-                <div class="row"><button class="s-btn" id="cz-open">How it looks and what it covers…</button></div>
-                <div class="hint">Quick switch: the eye button in the title bar, its options are on the ▾ next to it.</div>
-            </div>
-        </div>
-        <div class="spage" data-p="about">
-            <div class="sgroup">
-                <div class="ab-head"><img src="logo-light.svg" alt=""><div><b>steamytoy</b><span id="about-ver">Version</span></div></div>
-                <div class="promise"><span>Free and open source</span><span>No ads, no tracking, no account</span><span>Everything stays on your PC</span><span>Works offline</span><span>A fan-made hobby project</span></div>
-                <div class="hint">Made by steamycorner as a hobby – designed by a designer, the code written with AI (Claude) and tested before every release. Questions, bugs, ideas or just saying hi – the Discord is the place.</div>
-                <div class="row wrap"><button class="s-btn" id="ab-new"><svg class="i"><use href="#i-zap"/></svg>What's new</button><button class="s-btn" id="ab-report" data-tip="Your version, PC, toy and the last log lines as text, to show someone who helps you."><svg class="i"><use href="#i-file"/></svg>Problem report…</button></div>
-                <div class="row wrap" id="ab-links">
-                    <button class="s-btn" data-link="discord"><svg class="i"><use href="#i-zap"/></svg>Join the Discord</button>
-                    <button class="s-btn hidden" data-link="github"><svg class="i"><use href="#i-file"/></svg>Source code</button>
-                    <button class="s-btn s-btn-ghost" data-link="steamy34">steamy34 – the rule34.xxx userscript</button>
-                </div>
-            </div>
-            <div class="sgroup">
-                <span class="s-label">Updates</span>
-                <label class="s-switch" data-set="updates.check"><i></i>Check for new versions (at the start and once a day)</label>
-                <div class="hint">Asks GitHub when steamytoy starts and once a day which steamytoy version is the newest – a new one shows a short notice (with <i>Don't show again</i>) and an <b>Update</b> button at the top. Nothing about you, your toys or your videos is sent. Off: steamytoy doesn't go online by itself. Updating stays your choice: steamytoy only shows a notice and opens the download page.</div>
-                <div class="row wrap"><button class="s-btn" id="upd-now"><svg class="i"><use href="#i-refresh"/></svg>Check now</button><button class="s-btn hidden" id="upd-get"><svg class="i"><use href="#i-zap"/></svg>Get the new version</button><span class="hint" id="upd-status"></span></div>
-            </div>
-            <div class="sgroup">
-                <span class="s-label">Safety</span>
-                <div class="hint">For adults (18+), in private, with people who agreed. Start with low limits. The big Stop button, the <span class="s-kbd">Pause</span> key and <span class="s-kbd">Esc</span> twice stop everything at once – also while steamytoy is minimised. If the connection drops, switch the toy off on the toy itself.</div>
-                <div class="row ab-guides"><button class="s-btn s-btn-ghost" id="ab-welcome">Show the first-start screen again</button><button class="s-btn s-btn-ghost" id="ab-toysetup">Toy setup again</button></div>
-            </div>
-            <div class="sgroup">
-                <span class="s-label">Open source</span>
-                <div class="hint">steamytoy is open source under the <b>MIT License</b>, provided “as is”, without warranty. It is built with <b>Buttplug</b> (BSD-3-Clause, Nonpolynomial), <b>Tauri</b> (MIT / Apache-2.0), <b>cpal</b> (Apache-2.0) and over 350 other open-source libraries – each keeps its own license and credit.</div>
-                <div class="row"><button class="s-btn" id="ab-lic"><svg class="i"><use href="#i-file"/></svg>Licenses and credits</button></div>
-                <div class="hint">steamytoy isn't made by, endorsed by or connected to Lovense, The Handy, Buttplug / Intiface or any toy maker. Their names only say what works with it.</div>
-            </div>
-            <div class="sgroup">
-                <span class="s-label">Developer</span>
-                <div class="field"><div class="top">Simulated toy (testing without a real toy · this session only, never saved)</div>
-                    <select class="s-select" id="dev-sim"><option value="">Off</option><option value="vibrate">Simulated vibrator</option><option value="stroke">Simulated stroker</option></select></div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- ===== LICENSES ===== -->
-<div class="modal" id="licwin">
-    <div class="settings licbox s-window">
-        <header><span class="s-title-sm">Licenses and credits</span><button class="s-btn s-btn-ghost s-btn-icon" id="lic-close" aria-label="Close licenses"><svg class="i"><use href="#i-x"/></svg></button></header>
-        <pre class="lic-text" id="lic-text">Loading…</pre>
-    </div>
-</div>
-
-<!-- ===== PROBLEM REPORT (1.8.0) ===== -->
-<div class="modal" id="repwin">
-    <div class="settings licbox repbox s-window">
-        <header><span class="s-title-sm">Problem report</span><button class="s-btn s-btn-ghost s-btn-icon" id="rep-close" aria-label="Close the report"><svg class="i"><use href="#i-x"/></svg></button></header>
-        <div class="rep-top"><b>Nothing is sent.</b> This is everything that’s in it. Take out what you don’t want to share, copy it and paste it on Discord or GitHub. Video names, folders and other Bluetooth devices around you are left out.</div>
-        <textarea id="rep-text" spellcheck="false"></textarea>
-        <div class="rep-foot"><button class="s-btn s-btn-primary" id="rep-copy"><svg class="i"><use href="#i-file"/></svg>Copy</button><button class="s-btn" data-link="discord">Open the Discord</button><button class="s-btn hidden" data-link="github">Open GitHub</button></div>
-    </div>
-</div>
-
-<!-- ===== FIRST START ===== -->
-<div class="modal" id="ssetup">
-    <div class="settings welbox s-window ssbox">
-        <div class="wel-body">
-            <div class="ab-head"><img src="logo-light.svg" alt=""><div><b>Your <span class="ss-g">steamyscripts</span></b><span>How steamytoy saves the scripts it makes – all of it can be changed later in Settings → Library.</span></div></div>
-            <div class="ss-cols"><div class="ss-form" data-ssf="setup"></div><div class="ss-prev"><div class="ss-ph">Your folder <span>an example</span></div><div id="ss-prev"></div>
-                <div class="ss-legend"><span><b class="k fun">FUNSCRIPT</b>a real one</span><span><b class="k cl">STEAMY</b>steamyscript</span><span><b class="k pro">PRO</b>steamyproscript</span><span><b class="k all">ALL PLAYERS</b>other players load it</span></div></div></div>
-            <div class="row wel-foot"><button class="s-btn s-btn-ghost" id="ss-skip">Later – keep it as it is</button><span class="grow"></span><button class="s-btn s-btn-primary" id="ss-done">Done</button></div>
-        </div>
-    </div>
-</div>
-<div class="modal" id="ssren">
-    <div class="settings welbox s-window ssbox">
-        <div class="wel-body">
-            <div class="ab-head"><div><b id="ssren-h">Rename steamyscripts?</b><span>Every old name and its new one – nothing happens before you press Rename.</span></div></div>
-            <div class="ssren-list" id="ssren-list"></div>
-            <div class="row wel-foot"><span class="hint">A list of the old names is kept – <b>Undo</b> in Settings → Library puts them back.</span><span class="grow"></span><button class="s-btn" id="ssren-x">Cancel</button><button class="s-btn s-btn-primary" id="ssren-go">Rename</button></div>
-        </div>
-    </div>
-</div>
-<div class="modal" id="welcome">
-    <div class="settings welbox s-window">
-        <div class="wel-body">
-            <div class="ab-head"><img src="logo-light.svg" alt=""><div><b>Welcome to steamytoy</b><span>Your toy, your videos, your PC.</span></div></div>
-            <div class="promise"><span>Free and open source</span><span>No ads, no tracking, no account</span><span>Everything stays on your PC</span><span>Works offline</span><span>A fan-made hobby project</span></div>
-            <div class="wel-cards">
-                <div><b>Adults only</b><span>steamytoy is for people who are 18 or older. Use it in private and only with people who agreed.</span></div>
-                <div><b>Safety first</b><span>Start with low limits (Settings → Toys). The big Stop button, the <span class="s-kbd">Pause</span> key and <span class="s-kbd">Esc</span> twice stop everything at once. If the connection drops, switch the toy off on the toy itself. Follow your toy maker's safety guide.</span></div>
-                <div><b>Your data stays here</b><span>No tracking, no account, no server. Settings → Privacy &amp; data shows everything steamytoy keeps and deletes it with one click.</span></div>
-                <div><b>A free hobby project</b><span>Open source (MIT), provided as is, without warranty. Not made by or connected to Lovense, The Handy or any toy maker.</span></div>
-            </div>
-            <div class="wel-upd"><label class="s-switch" data-set="updates.check"><i></i>Tell me when a new version is out</label><span>Asks GitHub when steamytoy starts and once a day which steamytoy version is the newest. Nothing about you, your toys or your videos is sent. Off: steamytoy doesn't go online by itself. You can change it any time in Settings → About.</span></div>
-            <div class="row wel-foot"><button class="s-btn s-btn-ghost" data-link="discord">Join the Discord</button><span class="grow"></span><button class="s-btn s-btn-primary" id="wel-ok">I'm 18 or older – let's go</button></div>
-        </div>
-    </div>
-</div>
-
-<!-- ===== UNSAVED STEAMYSCRIPT ===== -->
-<div class="modal" id="unsaved">
-    <div class="settings askbox s-window">
-        <div class="wel-body">
-            <span class="s-title-sm">Save the steamyscript changes?</span>
-            <div class="hint" id="uns-t"></div>
-            <div class="row wel-foot"><button class="s-btn s-btn-ghost" id="uns-cancel">Cancel</button><span class="grow"></span><button class="s-btn" id="uns-discard">Don't save</button><button class="s-btn s-btn-primary" id="uns-save">Save</button></div>
-        </div>
-    </div>
-</div>
-
-<!-- ===== YOUR STYLES (the library) ===== -->
-<div class="modal" id="styleslib">
-    <div class="settings askbox stylelib s-window">
-        <div class="wel-body">
-            <div class="sl-head"><span class="s-title-sm">Your styles</span><span class="grow"></span><button class="s-btn" id="sl-new">+ New from what you have now</button><button class="s-btn" id="sl-import">Import…</button><button class="s-btn s-btn-ghost" id="sl-close">Close</button></div>
-            <div class="sl-list" id="sl-list"></div>
-            <div class="sl-foot"><span class="hint">★ = new steamyscripts start with it – one for vibrators, one for strokers. Without a ★ they start with Balanced.</span><label class="s-switch" id="au-keep-helper"><i></i><span data-help="Styles also keep which helpers are on, their colours and size. Using the style brings that look back.">Styles keep the steamyhelper look</span></label></div>
-        </div>
-    </div>
-</div>
-
-<!-- ===== A VIBRATOR STYLE ON A STROKER ===== -->
-<div class="modal" id="kindwarn">
-    <div class="settings askbox kindwarn s-window">
-        <div class="wel-body">
-            <span class="kw-icon">⚠</span>
-            <span class="s-title-sm" id="kw-title"></span>
-            <div class="kw-text" id="kw-text"></div>
-            <div class="row wel-foot kw-foot"><button class="s-btn s-btn-danger" id="kw-go">Use the vibrator version</button><span class="grow"></span><button class="s-btn s-btn-ghost" id="kw-cancel">Cancel</button><button class="s-btn s-btn-primary" id="kw-make">Make a stroker version</button></div>
-        </div>
-    </div>
-</div>
-
-<!-- ===== steamyedit: experimental – the first time ===== -->
-<div class="modal" id="ed-intro">
-    <div class="settings askbox kindwarn s-window">
-        <div class="wel-body">
-            <span class="kw-icon">⚠</span>
-            <span class="s-title-sm">steamyedit is experimental</span>
-            <div class="kw-text">
-                <span>steamyedit is new and still being built. It can make mistakes – and a mistake in a script can be lost work.</span>
-                <span><b>Before you edit a funscript or a steamyscript, make a backup of it</b> – copy the .funscript files somewhere safe.</span>
-                <span>steamyedit also keeps a copy itself: before it saves over a funscript, the old one goes to steamytoy's folder (<b>%APPDATA%\steamytoy\edit-backups</b>). steamyscripts are never saved over – an edited steamyscript is saved as a new funscript.</span>
-                <span>With a stroker: parts that are too fast are marked red – test new scripts with a low speed limit.</span>
-            </div>
-            <div class="ed-dirbox">
-                <span class="s-label">Where new scripts go</span>
-                <div class="seg ed-dir-seg" data-edir><button data-d="video">Next to the video</button><button data-d="pick">A folder of mine…</button></div>
-                <div class="path ed-dir-path"></div>
-            </div>
-            <label class="s-switch" id="ed-intro-ok"><i></i>I've made a backup / I understand</label>
-            <div class="row wel-foot"><button class="s-btn s-btn-ghost" id="ed-intro-back">Not now</button><span class="grow"></span><button class="s-btn s-btn-primary" id="ed-intro-go" disabled>Start editing</button></div>
-        </div>
-    </div>
-</div>
-
-<!-- ===== steamyedit: leaving with changes ===== -->
-<div class="modal" id="ed-leave">
-    <div class="settings askbox s-window">
-        <div class="wel-body">
-            <span class="s-title-sm">Keep your edit?</span>
-            <div class="hint" id="ed-leave-t">You changed the script in steamyedit and haven't saved it yet.</div>
-            <div class="row wel-foot"><button class="s-btn" id="ed-leave-drop">Don't keep</button><span class="grow"></span><button class="s-btn s-btn-ghost" id="ed-leave-cancel">Cancel</button><button class="s-btn s-btn-primary" id="ed-leave-save">Save</button></div>
-        </div>
-    </div>
-</div>
-
-<!-- ===== a funscript plays as made: changing the feel makes a steamyscript ===== -->
-<div class="modal" id="fun-pure">
-    <div class="settings askbox s-window">
-        <div class="wel-body">
-            <span class="s-title-sm">Shape it with a steamyscript?</span>
-            <div class="hint" id="fun-pure-t"></div>
-            <div class="pure-opt rec"><b>Recommended: a steamyscript</b><span>steamytoy makes a steamyscript for this video too (from the music) and your change applies there. The funscript keeps playing as it was made – switch back to it any time (Video card).</span><button class="s-btn s-btn-primary" id="fun-pure-go">Make a steamyscript</button></div>
-            <div class="pure-opt"><b>Or: change how the funscript plays</b><span>Your feel settings apply to this funscript. The file itself isn't changed – Toy feel only changes how steamytoy plays it, and <i>Play it as made</i> brings the original back.</span><button class="s-btn" id="fun-pure-fun">Change how the funscript plays</button></div>
-            <div class="row wel-foot"><button class="s-btn s-btn-ghost" id="fun-pure-no">Cancel</button></div>
-        </div>
-    </div>
-</div>
-
-<!-- ===== a version for vibrators from a funscript (1.8.0) ===== -->
-<div class="modal" id="vibsave">
-    <div class="settings askbox s-window">
-        <div class="wel-body">
-            <span class="s-title-sm">A version for vibrators</span>
-            <div class="hint">Most funscripts are made for strokers. This turns the strokes into vibration and saves it next to the video as <b>Name.vib.funscript</b>, which steamytoy and other players load for vibrators. The funscript stays as it is.</div>
-            <div class="field"><div class="top">Strong where</div><div class="seg" id="vs-follow"><button data-v="speed" class="on">The strokes are fast</button><button data-v="both">Fast or high up</button></div></div>
-            <canvas id="vs-pic"></canvas>
-            <div class="hint">Above: the funscript’s busiest 12 seconds. Below: the vibration.</div>
-            <div class="row wel-foot"><button class="s-btn s-btn-ghost" id="vs-no">Cancel</button><span class="grow"></span><button class="s-btn s-btn-primary" id="vs-go">Save it</button></div>
-        </div>
-    </div>
-</div>
-
-<!-- ===== the first-time setup for a toy ===== -->
-<div class="modal" id="toysetup">
-    <div class="settings askbox tsbox s-window">
-        <div class="wel-body">
-            <div class="ts-steps" id="ts-steps"></div>
-            <div class="ts-body" id="ts-body"></div>
-            <div class="row wel-foot"><button class="s-btn s-btn-ghost" id="ts-skip">Skip – keep the defaults</button><span class="grow"></span><button class="s-btn" id="ts-back">Back</button><button class="s-btn s-btn-primary" id="ts-next">Start</button></div>
-        </div>
-    </div>
-</div>
-
-<!-- ===== steamylib: the script check ===== -->
-<div class="modal" id="scheck">
-    <div class="settings askbox scheckbox s-window">
-        <div class="wel-body">
-            <div class="row"><span class="s-title-sm">Script check</span><span class="grow"></span><button class="s-btn s-btn-ghost" id="sc-close">Close</button></div>
-            <div class="hint" id="scheck-t">Looking through your funscripts…</div>
-            <div class="scheck-list" id="scheck-list"></div>
-        </div>
-    </div>
-</div>
-
-<!-- ===== a hand-made steamyscript: rebuild it? ===== -->
-<div class="modal" id="del-ask">
-    <div class="settings askbox s-window">
-        <div class="wel-body">
-            <span class="s-title-sm" id="del-ask-h">Delete this steamyscript?</span>
-            <div class="hint" id="del-ask-t"></div>
-            <div class="hint" id="del-ask-k"></div>
-            <label class="un-c" id="del-ai"><input type="checkbox" id="del-ai-c"><span><b>Also what the AI saw in this video</b><br>Making it again then starts from the beginning: about 2 to 3 minutes for a minute of video. Without the tick it takes seconds.</span></label>
-            <div class="row wel-foot"><button class="s-btn s-btn-ghost" id="del-no">Keep it</button><span class="grow"></span><button class="s-btn s-btn-danger hidden" id="del-both">Delete both</button><button class="s-btn s-btn-danger" id="del-yes">Delete</button></div>
-        </div>
-    </div>
-</div>
-<div class="modal" id="hand-ask">
-    <div class="settings askbox s-window">
-        <div class="wel-body">
-            <span class="s-title-sm">This steamyscript was made by hand</span>
-            <div class="hint" id="hand-ask-t">Changing a setting rebuilds it from the music – the hand-made moves are replaced.</div>
-            <div class="hint">steamytoy keeps a copy of the hand-made one, and <b>Undo</b> brings it back.</div>
-            <div class="row wel-foot"><button class="s-btn s-btn-ghost" id="hand-no">Keep the hand-made one</button><span class="grow"></span><button class="s-btn s-btn-primary" id="hand-yes">Rebuild it from the music</button></div>
-        </div>
-    </div>
-</div>
-
-<!-- ===== WHAT'S NEW ===== -->
-<div class="modal" id="whatsnew">
-    <div class="settings wnbox s-window">
-        <div class="wel-body">
-            <div class="ab-head"><img src="logo-light.svg" alt=""><div><b>What's new in steamytoy</b><span id="wn-ver"></span></div></div>
-            <div class="wn-list" id="wn-list"></div>
-            <button class="wn-more hidden" id="wn-more"></button>
-            <div class="wn-list hidden" id="wn-older"></div>
-            <div class="row wel-foot"><button class="s-btn s-btn-ghost" data-link="discord">Join the Discord</button><span class="grow"></span><button class="s-btn s-btn-primary" id="wn-ok">Got it</button></div>
-        </div>
-    </div>
-</div>
-
-<!-- ===== SYNC TEST ===== -->
-<div class="modal" id="calib">
-    <div class="settings calibwin s-window">
-        <header><span class="s-title-sm" id="cb-title">Sync & speed test</span><div class="seg cb-tabs" id="cb-tabs"><button data-t="timing" class="on">Timing</button><button data-t="speed">Speed</button></div><button class="s-btn s-btn-ghost s-btn-icon" id="cb-close" aria-label="Close the sync & speed test"><svg class="i"><use href="#i-x"/></svg></button></header>
-        <div class="cb-body" id="cb-timing">
-            <div class="cb-left">
-                <div class="beat" id="cb-beat"></div>
-                <div class="rail hidden" id="cb-rail"><span class="end top">top</span><i class="knob" id="cb-knob"></i><span class="end bottom">bottom</span></div>
-                <div class="hint" id="cb-how"></div>
-                <div class="cb-heads">💦 <b>Heads-up:</b> the test keeps the toy going for a while – it can make you cum. Have a towel ready.</div>
-            </div>
-            <div class="cb-right stack">
-                <div class="field"><div class="top">Toy timing<span class="note">saved for this toy</span></div>
-                    <div class="cb-val" id="cb-val">0 ms</div>
-                    <div class="row cb-steps">
-                        <button class="s-btn" data-d="-50">−50</button><button class="s-btn" data-d="-10">−10</button>
-                        <button class="s-btn" data-d="10">+10</button><button class="s-btn" data-d="50">+50</button>
-                    </div>
-                    <input type="range" class="rng acc" id="cb-rng" min="-400" max="200" step="5">
-                    <div class="row note" style="justify-content:space-between"><span>toy earlier</span><span>toy later</span></div>
-                </div>
-                <div class="field"><div class="top">Beat</div><div class="seg" id="cb-bpm"><button data-v="60">60 bpm</button><button data-v="90">90 bpm</button><button data-v="120">120 bpm</button></div></div>
-                <label class="s-switch s-on" id="cb-sound"><i></i>Click sound on the beat</label>
-                <div class="grow"></div>
-                <button class="s-btn s-btn-primary startbtn" id="cb-start"><svg class="i"><use href="#i-play"/></svg>Start</button>
-            </div>
-        </div>
-        <div class="cb-body hidden" id="cb-speed">
-            <div class="cb-left">
-                <div class="beat quick rt-vib" id="rt-beat"></div>
-                <div class="rail rt-str" id="rt-rail"><span class="end top">top</span><i class="knob" id="rt-knob"></i><span class="end bottom">bottom</span></div>
-                <div class="rt-big" id="rt-big">–<small id="rt-big-s">click a speed</small></div>
-                <div class="rt-strip rt-vib" id="rt-strip"></div>
-                <div class="cb-heads rt-vib">💦 <b>Heads-up:</b> the test keeps the toy going for a while – it can make you cum. Have a towel ready.</div>
-            </div>
-            <div class="cb-right stack">
-                <div class="rt-warn rt-str hidden" id="rt-warn"><b>⚠ Empty toy</b> – the speed test is running</div>
-                <div class="field"><div class="top">Play<span class="note" id="rt-play-n">click one – the toy plays it</span></div><div class="seg" id="rt-play"></div></div>
-                <div class="hint rt-str">Watch the toy: does it still reach the <b>top and the bottom</b>? Save the fastest where it does.</div>
-                <button class="s-btn s-btn-primary" id="rt-save" disabled>Save as my top speed</button>
-                <div class="rt-saved">Top speed <b id="rt-top"></b><button class="rt-link" id="rt-clear">clear</button></div>
-                <div class="hint rt-vib">Faster parts of a script play <b>every second hit</b>, so they stay separate hits instead of a buzz.</div>
-                <div class="hint rt-str">Faster parts of a script then play <b>every second stroke, full length</b> – instead of short, shaky strokes.</div>
-                <div class="field rt-vib"><div class="top">Sending</div><div class="seg" id="rt-send"><button data-v="1">Fast</button><button data-v="0">Safe</button></div>
-                    <div class="hint">If the toy keeps buzzing after you stop a video, choose <b>Safe</b>.</div></div>
-                <div class="grow"></div>
-                <button class="s-btn startbtn" id="rt-stop"><svg class="i"><use href="#i-stop"/></svg>Stop</button>
-            </div>
-            <!-- 1.3.12 – strokers: the speed test only with an empty toy (user: "we need to make sure that people dont put
-                 their dick in to test the speed") – asked every time the tab opens -->
-            <div class="rt-gate hidden" id="rt-gate"><div class="rt-gate-card">
-                <h3><span>⚠</span>Take the toy off first</h3>
-                <p>The speed test runs the toy <b>as fast as it goes</b> – faster than you would ever want it on you. Test it <b>empty</b>: standing on a table or held in your hand, so you can watch it.</p>
-                <div class="rt-pics"><div class="yes"><big>✋</big>empty, on the table or in your hand</div><div class="no"><big>⛔</big>not on you – not even “just to feel it”</div></div>
-                <label class="rt-check" id="rt-check"><i></i>The toy is empty and nobody is using it</label>
-                <button class="s-btn s-btn-primary" id="rt-go" disabled>Start the speed test</button>
-                <div class="hint">Want the timing with the toy on? That's the <b>Timing</b> tab – it stays inside your range and speed limit.</div>
-            </div></div>
-        </div>
-    </div>
-</div>
-
-<div class="toast hidden" id="toast"></div>
+<script src="parts.js" data-part="popups/popups-2.html"></script>
 <script src="whatsnew.js"></script>
-<script src="lib.js"></script>
+<script src="shared/lib.js"></script>
 <script src="app.js"></script>
-<script src="toys.js"></script>
-<script src="vibe.js"></script>
-<script src="censor.js"></script>
-<script src="lib-list.js"></script>
-<script src="lib-queue.js"></script>
-<script src="loop.js"></script>
-<script src="player.js"></script>
-<script src="helper.js"></script>
-<script src="scriptview.js"></script>
-<script src="gen.js"></script>
-<script src="gen-styles.js"></script>
-<script src="gen-pro.js"></script>
-<script src="k4.js"></script>
-<script src="settings.js"></script>
-<script src="start.js"></script>
-<script src="edit.js"></script>
+<script src="shared/toys.js"></script>
+<script src="tabs/vibe/vibe.js"></script>
+<script src="shared/censor.js"></script>
+<script src="shared/draw.js"></script>
+<script src="shared/nopic.js"></script>
+<script src="tabs/lib/lib-list.js"></script>
+<script src="tabs/lib/lib-marks.js"></script>
+<script src="tabs/lib/lib-queue.js"></script>
+<script src="tabs/lib/seen.js"></script>
+<script src="shared/loop.js"></script>
+<script src="shared/player.js"></script>
+<script src="shared/helperfx.js"></script>
+<script src="shared/helpertray.js"></script>
+<script src="shared/helperpop.js"></script>
+<script src="shared/helper.js"></script>
+<script src="shared/backdrop.js"></script>
+<script src="shared/silk.js"></script>
+<script src="shared/empty.js"></script>
+<script src="shared/hearts.js"></script>
+<script src="shared/playlist.js"></script>
+<script src="shared/minilib.js"></script>
+<script src="shared/vibecol.js"></script>
+<script src="shared/quietparts.js"></script>
+<script src="shared/quiet.js"></script>
+<script src="shared/scriptview.js"></script>
+<script src="tabs/gen/steam.js"></script>
+<script src="tabs/gen/gen.js"></script>
+<script src="tabs/gen/gen-styles.js"></script>
+<script src="tabs/gen/stylemenu.js"></script>
+<script src="tabs/gen/addsmenu.js"></script>
+<script src="tabs/gen/tempo.js"></script>
+<script src="shared/nav.js"></script>
+<script src="shared/busy.js"></script>
+<script src="tabs/gen/eyes.js"></script>
+<script src="tabs/4k/4k.js"></script>
+<script src="tabs/gen/fix.js"></script>
+<script src="tabs/gen/pick.js"></script>
+<script src="tabs/gen/herosec.js"></script>
+<script src="tabs/gen/heroask.js"></script>
+<script src="tabs/gen/making.js"></script>
+<script src="tabs/gen/list.js"></script>
+<script src="tabs/gen/slim.js"></script>
+<script src="tabs/gen/vers.js"></script>
+<script src="tabs/gen/swap.js"></script>
+<script src="tabs/gen/blind.js"></script>
+<script src="tabs/gen/pin.js"></script>
+<script src="tabs/gen/otherline.js"></script>
+<script src="tabs/gen/onelist.js"></script>
+<script src="tabs/gen/ownshape.js"></script>
+<script src="tabs/gen/saw.js"></script>
+<script src="tabs/home/home.js"></script>
+<script src="tabs/home/home-toy.js"></script>
+<script src="settings/see.js"></script>
+<script src="settings/settings.js"></script>
+<script src="settings/tapalong.js"></script>
+<script src="settings/news.js"></script>
+<script src="settings/welcome.js"></script>
+<script src="settings/onboard.js"></script>
+<script src="settings/onboard-can.js"></script>
+<script src="shared/lock.js"></script>
+<script src="shared/tabmenu.js"></script>
+<script src="shared/hidebar.js"></script>
+<script src="shared/peek.js"></script>
+<script src="shared/start.js"></script>
+<script src="tabs/edit/edstyle.js"></script>
+<script src="tabs/edit/edit.js"></script>
+<script src="tabs/edit/edsteamy.js"></script>
+<script src="tabs/edit/ednew.js"></script>
+<script src="tabs/edit/edcards.js"></script>
+<script src="tabs/hero/hero.js"></script>
+<script src="tabs/export/export.js"></script>
+<script src="tabs/export/share.js"></script>
     <!-- 1.4.12 – a new version is out (user: "make it have a checkbox for 'dont show again'") -->
     <div class="upd-note hidden" id="upd-note" role="dialog" aria-labelledby="un-t">
         <div class="un-h"><span class="un-dot"></span><b id="un-t">A new steamytoy is out</b><button class="un-x" id="un-x">×</button></div>

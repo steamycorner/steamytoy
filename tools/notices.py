@@ -10,7 +10,7 @@ import collections, json, os, re, subprocess, sys
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TAURI = os.path.join(HERE, "app", "src-tauri")
 
-# Licenses that let us ship an MIT-licensed, open-source app (all permissive or file-level).
+# Licenses that let us ship an Apache-2.0-licensed, open-source app (all permissive or file-level).
 # Anything else (GPL, AGPL, LGPL, SSPL, "unknown", ...) stops the build until a human looks.
 ALLOWED = {"MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "0BSD",
            "Unlicense", "CC0-1.0", "BSL-1.0", "Unicode-3.0", "Unicode-DFS-2016",
@@ -64,6 +64,10 @@ AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (
 NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
 OF THE POSSIBILITY OF SUCH DAMAGE."""
 
+# Linked into the exe by ort (ONNX Runtime, it runs the AI models). The version stands in ort-sys' own list (build/download/dist.tsv).
+# License text: https://github.com/microsoft/onnxruntime/blob/v1.31.0/LICENSE
+ONNX = "ONNX Runtime 1.31.0, with the DirectML provider\n\nMIT License\n\nCopyright (c) Microsoft Corporation\n\n" + MIT
+
 
 def spdx_ids(expr):
     return set(re.findall(r"[A-Za-z0-9.\-]+", (expr or "").replace("/", " OR "))) - {"OR", "AND", "WITH"}
@@ -84,7 +88,7 @@ def shipped_crates():
     meta = json.loads(subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--locked",
          "--filter-platform", "x86_64-pc-windows-msvc"],
-        cwd=TAURI, capture_output=True, text=True, check=True).stdout)
+        cwd=TAURI, capture_output=True, text=True, encoding="utf-8", check=True).stdout)
     pk = {p["id"]: p for p in meta["packages"]}
     nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
     root = meta["resolve"]["root"]
@@ -165,34 +169,31 @@ def main():
     w("steamytoy – third-party notices")
     w("=" * 31)
     w("")
-    w("steamytoy is made by steamycorner and released under the MIT License (see LICENSE).")
-    w("It is built with the open-source libraries listed below. Each one keeps its own")
-    w("license and copyright; their full license texts follow the list. None of their")
+    w("steamytoy is made by steamycorner and released under the Apache License 2.0; its text stands at")
+    w("the start of the license texts below. steamytoy is built with open-source libraries. Each one keeps its own")
+    w("license and copyright; the full license texts follow the list. None of their")
     w("authors made, endorse or are connected to steamytoy.")
     w("")
-    w("Libraries under the MPL-2.0 (cssparser, selectors, dtoa-short, option-ext, …) are")
+    w("Libraries under the MPL-2.0 (Symphonia, cssparser, selectors, dtoa-short, option-ext) are")
     w("used unchanged; their source code is available from the repository linked next to")
     w("each of them.")
     w("")
-    w("buttplug_server is used with one small change by steamytoy (the Handy's own stroke zone")
-    w("is set to full when it connects); the changed source is in vendor/buttplug_server.")
+    w("buttplug_server and buttplug_server_hwmgr_btleplug (BSD-3-Clause) are changed by steamytoy: Stop always")
+    w("reaches the toy, commands go out quicker, a toy is let go cleanly, the Handy uses its full stroke, and more.")
+    w("The changed source and the list of every change (STEAMYTOY-CHANGES.md) are in app/src-tauri/vendor.")
     w("")
-    # 1.3.19 – the AI model files steamytoy downloads on demand (steamygen Pro, Upscale ×2): not in the exe, each
+    # 1.3.19 – the AI model files steamytoy downloads on demand (Beat's two small AIs, upscale): not in the exe, each
     # with its maker and license (the same as the download windows show)
-    w("AI model files – not part of the exe; downloaded only when you ask for them (steamygen Pro,")
-    w("Upscale ×2), each checked against its SHA-256 fingerprint, each under its own license:")
+    w("AI model files – not part of the exe; downloaded only when you ask for them (Beat's two small AIs,")
+    w("upscale), each checked against its SHA-256 fingerprint, each under its own license:")
     w("")
     for line in [
-        "RTMO-L body pose (OpenMMLab, MMPose)  –  Apache-2.0  –  https://github.com/open-mmlab/mmpose",
         "NudeNet 640m / 320n (notAI-tech)  –  AGPL-3.0  –  https://github.com/notAI-tech/NudeNet",
-        "MediaPipe palm detection and hand landmarks (Google), ONNX by OpenCV  –  Apache-2.0  –  https://huggingface.co/opencv",
-        "CoTracker3 (Meta AI), exported to ONNX by steamycorner  –  CC-BY-NC 4.0  –  https://github.com/facebookresearch/co-tracker",
         "Beat This! (JKU Linz), ONNX by musetric  –  MIT  –  https://github.com/CPJKU/beat_this",
-        "Depth Anything V2 Small, ONNX by onnx-community  –  Apache-2.0  –  https://github.com/DepthAnything/Depth-Anything-V2",
-        "JoyCaption Beta One (fancyfeast), GGUF by mradermacher / concedo  –  Llama 3.1 Community License  –  https://huggingface.co/fancyfeast",
-        "llama.cpp (ggml.org)  –  MIT  –  https://github.com/ggml-org/llama.cpp",
-        "FFmpeg, build by BtbN  –  LGPL-2.1  –  https://github.com/BtbN/FFmpeg-Builds",
+        "FFmpeg, build by BtbN (a program of its own, steamytoy only starts it)  –  LGPL-3.0  –  https://github.com/FFmpeg-Builds/FFmpeg-Builds",
         "Real-ESRGAN x2plus, general-x4v3 and general-wdn-x4v3 (Xintao Wang), half-precision ONNX by steamycorner  –  BSD-3-Clause  –  https://github.com/xinntao/Real-ESRGAN",
+        "2xNomosUni SPAN multijpg (Philip Hofmann, Helaman)  –  CC-BY-4.0  –  https://github.com/Phhofm/models",
+        "RIFE 4.25 (Zhewei Huang, hzwer), ONNX file from AmusementClub/vs-mlrt  –  MIT  –  https://github.com/hzwer/Practical-RIFE",
     ]:
         w("  " + line)
     w("")
@@ -214,11 +215,42 @@ def main():
     w("IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT")
     w("OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.")
     w("")
-    w(f"{len(crates)} libraries compiled into steamytoy.exe, plus the Microsoft WebView2 loader:")
+    # 1.79.0 – the steam in steamygen's player (app/src/tabs/gen/steam.js): the fluid's steps and shaders
+    w("WebGL Fluid Simulation (Pavel Dobryakov)  –  MIT  –  https://github.com/PavelDoGreat/WebGL-Fluid-Simulation")
+    w("(parts of it, changed, make the steam in steamygen's player)")
+    w("")
+    w("MIT License")
+    w("")
+    w("Copyright (c) 2017 Pavel Dobryakov")
+    w("")
+    w("Permission is hereby granted, free of charge, to any person obtaining a copy of this software and")
+    w("associated documentation files (the \"Software\"), to deal in the Software without restriction, including")
+    w("without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell")
+    w("copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the")
+    w("following conditions:")
+    w("")
+    w("The above copyright notice and this permission notice shall be included in all copies or substantial")
+    w("portions of the Software.")
+    w("")
+    w("THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT")
+    w("LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO")
+    w("EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER")
+    w("IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR")
+    w("THE USE OR OTHER DEALINGS IN THE SOFTWARE.")
+    w("")
+    w(f"{len(crates)} libraries compiled into steamytoy.exe:")
     w("")
     for p in crates:
         repo = p.get("repository") or ""
         w(f"  {p['name']} {p['version']}  –  {p.get('license')}" + (f"  –  {repo}" if repo else ""))
+    w("")
+    w("Also inside the exe:")
+    w("")
+    w("  ONNX Runtime 1.31.0 (Microsoft), runs the AI models  –  MIT  –  https://github.com/microsoft/onnxruntime")
+    w("    what it is built from: https://github.com/microsoft/onnxruntime/blob/v1.31.0/ThirdPartyNotices.txt")
+    w("  WebView2 loader (Microsoft)  –  BSD-3-Clause  –  https://www.nuget.org/packages/Microsoft.Web.WebView2")
+    w("  SQLite, inside libsqlite3-sys  –  public domain  –  https://sqlite.org/copyright.html")
+    w("  The Rust standard library  –  MIT OR Apache-2.0  –  https://github.com/rust-lang/rust")
     w("")
     w("Not part of the exe, but needed to run it: Microsoft Edge WebView2 Runtime (built into")
     w("Windows 11) and the video codecs of Windows.")
@@ -226,6 +258,16 @@ def main():
     w("")
     w("License texts")
     w("=" * 13)
+    w("")
+    w("-" * 78)
+    w("steamytoy itself")
+    w("")
+    w(open(os.path.join(HERE, "NOTICE"), encoding="utf8").read().strip())
+    w("")
+    w(open(os.path.join(HERE, "LICENSE"), encoding="utf8").read().strip("\n"))
+    w("")
+    w("-" * 78)
+    w(ONNX)
     w("")
     w("-" * 78)
     w(WEBVIEW2)
@@ -242,7 +284,7 @@ def main():
     for path in (os.path.join(HERE, "THIRD-PARTY-NOTICES.txt"), os.path.join(HERE, "app", "src", "licenses.txt")):
         with open(path, "w", encoding="utf8", newline="\n") as f:
             f.write(text)
-    print(f"notices: {len(crates)} libraries, {len(groups) + 1} license texts")
+    print(f"notices: {len(crates)} libraries, {len(groups) + 3} license texts")
 
 
 if __name__ == "__main__":

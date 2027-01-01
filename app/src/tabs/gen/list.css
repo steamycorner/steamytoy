@@ -1,0 +1,131 @@
+/* 1.88.0 (No167, "side A", One list): gen's sidebar. One left edge (16 px), one kind of row (name left, value right, the control under it),
+   no boxes in boxes: a line between the sections, an arrow on the right, colour only on sliders, switches and the kind's chip. */
+#v-fun:not(.noside) #fun-studio.slim { gap: 0; padding: 0; overflow: hidden auto; scroll-padding: 66px 0 60px; display: flex; flex-direction: column; background: var(--s-bg); }
+.fs #fun-studio.slim#fun-studio { display: none; }
+#fun-studio.slim > * { flex: none; }
+/* the head stays on top */
+#fun-studio.slim .gs-head { margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--s-line); background: var(--s-bg); }
+#fun-studio.slim > .gs-head { position: sticky; top: 0; z-index: 4; }
+#fun-studio.slim .gs-n b { font-weight: 700; }
+#fun-studio.slim.fix-on > :not(#gs-head):not(#gs-empty):not(#gen-fix):not(#gl-foot):not(#ol-find):not(#ol):not(#ol-none):not(#ol-foot) { display: none !important; }
+/* the wrappers have no look of their own */
+#fun-studio.slim :is(#gen-flow, .gch, .gch-in, #fsec-auto, #fsec-auto > .fsec-body, #au-ctrl, #au-fine, #b2-timing, #gen-fix, #gs-fun) { margin: 0 !important; padding: 0 !important; gap: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
+#fun-studio.slim :is(#gen-fix, #gs-fun):not(.hidden) { display: block; overflow: visible; }
+#fun-studio.slim .gch-hd, #fun-studio.slim .gch-div, #fun-studio.slim .pp-title, #fun-studio.slim .fg-t { display: none !important; }
+/* a section */
+#fun-studio.slim .pcard { display: flex; flex-direction: column; gap: 0 !important; margin: 0 !important; padding: 0 0 10px !important; border: 0 !important; border-bottom: 1px solid var(--s-line) !important; background: none !important; box-shadow: none !important; min-height: 0; }
+#fun-studio.slim .pcard.hidden, #fun-studio#fun-studio.slim.sl-work .pcard.pcard:not(.gs-told) { display: none !important; }
+#fun-studio.slim .pcard.ft-shut { padding: 0 !important; }
+#fun-studio.slim .pcard.ft-shut > :not(.pcard-h) { display: none !important; }
+#fun-studio.slim .pcard > .pcard-h { display: flex !important; align-items: center; gap: 10px; width: 100%; height: 40px; margin: 0 !important; padding: 0 16px !important; background: none; border: 0; cursor: pointer; text-align: left; box-sizing: border-box; box-shadow: none; }
+#fun-studio.slim .pcard > .pcard-h::before { content: none !important; }
+#fun-studio.slim .pcard > .pcard-h .chev { display: none; }
+#fun-studio.slim .pcard > .pcard-h::after { content: "" !important; order: 3; flex: none; width: 6px; height: 6px; margin: 0 2px 0 0; padding: 0; background: none; border: solid var(--s-dim); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) translate(-2px, -2px); }
+#fun-studio.slim .pcard.ft-shut > .pcard-h::after { transform: rotate(-45deg); }
+#fun-studio.slim .pcard > .pcard-h:hover::after { border-color: #fff; }
+#fun-studio.slim .pcard > .pcard-h:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+#fun-studio.slim .pcard > .pcard-h span { flex: none; max-width: 75%; font: 700 13px var(--s-font); letter-spacing: 0; text-transform: none; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#fun-studio.slim .pcard.ft-shut > .pcard-h span { font-weight: 600; color: var(--s-fg-2); } #fun-studio.slim .pcard.ft-shut > .pcard-h:hover span { color: #fff; }
+#fun-studio.slim .pcard > .pcard-h :is(span, em)::before, #fun-studio.slim .pcard > .pcard-h :is(span, em)::after { content: none !important; }
+#fun-studio.slim .pcard > .pcard-h em { display: block; flex: 1; order: 2; min-width: 0; max-width: none; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; text-align: right; font: 12px var(--s-font) !important; letter-spacing: 0; text-transform: none; color: transparent !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fun-studio.slim .pcard.ft-shut > .pcard-h em, #fun-studio.slim .gl-sec > .pcard-h em { color: var(--s-dim) !important; }
+/* a row */
+#fun-studio.slim .pcard > :not(.pcard-h):not(.fsec-body):not(.ap-mix):not(details):not(.fx-list):not(.fx-foot), #fun-studio.slim .fsec-body :is(.field, .s-switch, .hint, .ft-pure), #fun-studio.slim #ft-reset,
+#fun-studio.slim .ap-mix-row, #fun-studio.slim details > :not(summary):not(.b2-more-b):not(.b2-pane), #fun-studio.slim .fx-foot > * { margin: 0 16px !important; padding: 7px 0 !important; box-sizing: border-box; }
+#fun-studio.slim .pcard :is(.fsec-body, .fgroup, .b2-two, .b2-more-b, .sw2, .ap-mix, .fx-list, .fx-foot) { display: block; margin: 0 !important; padding: 0 !important; gap: 0; border: 0 !important; background: none !important; box-shadow: none !important; }
+#fun-studio.slim .pcard :is(.hidden, .fgroup.only-str.only-str:not(:has(*))) { display: none !important; }
+#fun-studio.slim :is(.ap-vib, .ap-str) > * { margin: 0 !important; padding: 0 !important; } #fun-studio.slim .ap-str.au-sl > * { padding: 0; }
+#fun-studio.slim :is(.au-sl, .field, .gs-str) { position: relative; display: block; border: 0; background: none; }
+#fun-studio.slim .top { display: flex; align-items: center; gap: 6px; min-height: 20px; margin: 0 0 5px; font: 13px var(--s-font); color: var(--s-fg-2); letter-spacing: 0; text-transform: none; }
+#fun-studio.slim .sp-drop .top span::first-letter { text-transform: uppercase; }
+#fun-studio.slim .top > b, #fun-studio.slim .ap-mix-row > b { margin-left: auto; font: 600 13px var(--s-font); color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+#fun-studio.slim .top .note { margin-left: auto; text-align: right; }
+#fun-studio.slim .rng { --fill: var(--acc); display: block; } #fun-studio.slim .rng.acc { filter: none; }
+/* what the two ends mean: in the gap under the slider, while you're on it */
+#fun-studio.slim .au-sl > .au-ends { position: absolute; left: 0; right: 0; top: calc(100% - 8px); height: 14px; margin: 0; max-height: none; line-height: 14px; font-size: 10.5px; color: var(--s-dim); opacity: 0; pointer-events: none; transition: opacity .12s; }
+#fun-studio.slim :is(.ap-vib, .ap-str) > .au-sl > .au-ends { top: calc(100% - 1px); }
+#fun-studio.slim .au-sl:is(:hover, :focus-within) > .au-ends { opacity: 1; }
+#fun-studio.slim .s-switch { display: flex; align-items: center; gap: 6px; width: auto; min-height: 20px; font: 13px var(--s-font); color: var(--s-fg-2); border: 0; background: none; }
+#fun-studio.slim .s-switch > i { order: 3; margin-left: auto; flex: none; }
+#fun-studio.slim .hint { font: 11.5px/1.45 var(--s-font); color: var(--s-dim); } #fun-studio.slim .pcard > .hint { padding-top: 0 !important; }
+#fun-studio.slim .seg { width: 100%; box-sizing: border-box; } #fun-studio.slim .seg button { height: 30px; padding: 0 6px; font-size: 12.5px; }
+#fun-studio.slim .s-btn { height: 32px; } #fun-studio.slim .pcard > .seg.seg { margin: 7px 16px !important; padding: 0 !important; width: auto; }
+/* song parts: name, value and speed on one line, the slider under it */
+#fun-studio.slim .ap-mix-head { display: none; }
+#fun-studio.slim .ap-mix-row { display: grid !important; grid-template-columns: minmax(0, 1fr) auto 102px; gap: 5px 10px; align-items: center; } #fun-studio.slim .ap-mix-row:has(.ap-spd-none) { grid-template-columns: minmax(0, 1fr) auto 0; }
+#fun-studio.slim .ap-mix-row > .ap-mix-l { grid-area: 1 / 1; font: 13px var(--s-font); color: var(--s-fg-2); } #fun-studio.slim .ap-mix-row > b { grid-area: 1 / 2; } #fun-studio.slim .ap-mix-row > :is(.ap-spd, .ap-spd-none) { grid-area: 1 / 3; width: auto; } #fun-studio.slim .ap-mix-row > .rng { grid-area: 2 / 1 / 3 / 4; }
+#fun-studio.slim .ap-mix-row .ap-mix-l::before { display: none; } /* (1.165.0: not ".ap-mix-row:not(:has(…)) button": that one rule doubled what pointing at any button in the window cost) */ #fun-studio.slim .ap-mix-row .ap-spd button { height: 22px; padding: 0 4px; font-size: 11.5px; }
+#fun-studio.slim .ap-mix-row:has(.ap-spd-none) { column-gap: 0; }
+/* More · n */
+#fun-studio.slim details { margin: 0 !important; padding: 0 !important; border: 0; background: none; display: block; }
+#fun-studio.slim details:not(#gn-more) > summary { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 16px; border: 0; color: var(--s-dim); font: 600 12.5px var(--s-font); cursor: pointer; list-style: none; }
+#fun-studio.slim details:not(#gn-more) > summary:hover { color: #fff; } #fun-studio.slim details:not(#gn-more) > summary em { display: none; }
+#fun-studio.slim details:not(#gn-more) > summary::before { content: "+"; color: inherit; width: 8px; } #fun-studio.slim details[open]:not(#gn-more) > summary::before { content: "−"; } #fun-studio.slim details:not(#gn-more) > summary::after { content: none; }
+#fun-studio.slim .sp-t { margin: 0; font: 13px var(--s-font); color: var(--s-fg-2); } #fun-studio.slim details > .sp-t { display: none; } #fun-studio.slim .sp-t em { color: #fff; font: 600 13px var(--s-font); }
+#fun-studio.slim .ap-recipes button small, #fun-studio.slim #au-shape button small, #fun-studio.slim #ap-recipe-why, #fun-studio.slim .au-spec-help { display: none; }
+#fun-studio.slim .ap-recipes { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--s-line); } #fun-studio.slim .ap-recipes button { min-height: 30px; padding: 0 8px; border: 0; background: none; text-align: center; justify-content: center; align-items: center; box-shadow: inset -1px -1px 0 var(--s-line); }
+#fun-studio.slim .ap-recipes button b { font: 600 12.5px var(--s-font); color: var(--s-fg-2); } #fun-studio.slim .ap-recipes button:is(.on, :hover) b { color: #fff; } #fun-studio.slim .ap-recipes button.on { background: var(--s-surface-3); box-shadow: inset 0 -2px 0 var(--acc); }
+/* Style: the choices first, then the buttons */
+/* Fix's rows */
+#fun-studio.slim .fx-list .fx-r { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 10px; align-items: center; min-height: 34px; margin: 0 !important; padding: 0 16px !important; border: 0; cursor: pointer; }
+#fun-studio.slim .fx-list .fx-r > b { order: 1; font: 13px var(--s-font); color: var(--s-fg-2); } #fun-studio.slim .fx-list .fx-r > .fx-v { order: 2; font-size: 12px; } #fun-studio.slim .fx-list .fx-r > .s-switch { order: 3; margin: 0 !important; padding: 0 !important; } #fun-studio.slim .fx-list .fx-r > .fx-dash { display: none; }
+#fun-studio.slim .fx-list .fx-r > .fx-d { order: 4; grid-column: 1 / -1; margin: 0 0 9px; font-size: 12px; } #fun-studio.slim .fx-list .fx-r.sel { background: var(--s-surface-2); box-shadow: none; } #fun-studio.slim .fx-list .fx-r:is(.st-no, .st-music) > :is(b, .fx-v) { color: var(--s-dim); }
+#fun-studio.slim .fx-kind { display: flex; align-items: center; gap: 6px; min-height: 34px; margin: 0; padding: 0 16px; border: 0; font: 13px var(--s-font); color: var(--s-fg-2); } #fun-studio.slim .fx-kind i { width: auto; } #fun-studio.slim .fx-kind small { margin-left: auto; font: 12px var(--s-font); color: var(--s-dim); } #fun-studio.slim .fx-g { display: none; }
+#fun-studio.slim .fx-bar { display: block; border: 0; } #fun-studio.slim .fx-bar > span { display: none; } #fun-studio.slim .fx-btns { display: flex; } #fun-studio.slim .fx-btns > .s-btn { flex: 1; } #fun-studio.slim #fx-why { display: none; }
+#fun-studio.slim #fx-mine > i { order: 3; }
+/* What the AI saw: a section like the others */
+
+ 
+/* before there's a script, and while it's made */
+#fun-studio.slim.sl-empty > .gs-empty { gap: 0; padding: 0; } #fun-studio.slim .gs-empty > p { margin: 0; padding: 14px 16px; } #fun-studio.slim .gs-empty > p.gs-e { margin: 0; padding: 28px 16px 18px; text-align: left; color: var(--s-fg-2); }
+.gs-prev { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--s-line); font: 12.5px var(--s-font); color: var(--s-dim); } .gs-prev .gs-k { height: 22px; min-width: 44px; padding: 0 8px; justify-content: center; font-size: 12px; box-sizing: border-box; }
+#fun-studio.slim.sl-work > .gs-empty { display: block; } #fun-studio.slim .au-busy { margin: 0; padding: 14px 16px; border: 0; background: none; box-shadow: none; } 
+ #fun-studio.slim .gl-sec > p { margin: 0 16px; padding: 4px 0; color: var(--s-fg-2); font: 12.5px/1.45 var(--s-font); } 
+#fun-studio#fun-studio.slim .gl-sec.gl-sec > .s-btn.s-btn:not(.pcard-h) { align-self: flex-start; padding: 0 14px !important; margin-top: 6px !important; } #fun-studio.slim .gs-fix > .s-btn { border-color: #5ee6a0; }
+/* the status line speaks only when something is wrong: the head says "just now" already */
+#fun-studio.slim .au-status { margin: 0; padding: 10px 16px; border: 0; border-bottom: 1px solid var(--s-line); background: none; } #fun-studio.slim .au-status:is(.ok, :empty) { display: none; }
+#fun-studio.slim :is(#gs-ab, #gs-still):not(.hidden) { margin: 10px 16px; } #fun-studio.slim #b2-lockslot { margin: 0; padding: 0; } #fun-studio.slim #gr-why:not(.hidden) { margin: 0; padding: 10px 16px; border: 0; border-bottom: 1px solid var(--s-line); background: none; font-size: 12px; }
+/* the foot stays at the bottom */
+.gl-foot { position: sticky; bottom: 0; z-index: 5; margin-top: auto; display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 8px 16px; box-sizing: border-box; border-top: 1px solid var(--s-line-strong); background: var(--s-bg); } .gl-foot.hidden, .gl-foot .hidden { display: none !important; }
+.gl-foot :is(#gen-foot, .gl-auto, #gen-foot > div) { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; } .gl-foot #gen-foot > div { flex: 1; } .gl-foot #gf-what { flex: none; }
+.gl-foot small, .gl-foot .note { color: var(--s-dim); font-size: 11.5px; white-space: nowrap; } .gl-foot .grow { flex: 1; } .gl-foot .s-btn { height: 32px; padding: 0 12px; white-space: nowrap; } .gl-foot .gl-auto .note { margin-left: 6px; }
+.gl-foot .gl-dots { flex: none; width: 32px; padding: 0; display: grid; place-items: center; } .gl-dots.on { color: #fff; background: var(--s-surface-3); }
+.gl-menu { position: absolute; right: 12px; bottom: calc(100% + 6px); width: min(300px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 6px; padding: 12px; box-sizing: border-box; border: 1px solid var(--s-line-strong); background: var(--s-surface-2); box-shadow: 0 10px 30px rgba(0,0,0,.6); }
+.gl-menu .stack { padding: 0 !important; } .gl-menu .hint { font: 12px/1.45 var(--s-font); color: var(--s-fg-2); overflow-wrap: anywhere; } .gl-menu .row { flex-direction: column; align-items: stretch; gap: 4px; } .gl-menu .s-btn { justify-content: flex-start; width: 100%; } .gl-menu [inert] { opacity: .35; } .gl-foot [inert] { opacity: .35; }
+#fun-studio.slim [data-card="gn-react"] > .au-sl + .hint { display: none; }   /* (the name says the same when you point at it) */
+/* (1.88.0: the AI's story and what it follows – hidden by a rule of the old five tabs since 1.71.0, so the section opened empty) */
+
+#fun-studio.slim .field > .hint { margin: 0 !important; padding: 4px 0 0 !important; } #fun-studio.slim .sp-safe { border: 0; padding: 7px 0 !important; color: var(--s-dim); }
+ #fun-studio.slim #fx-list0 .fx-r { column-gap: 0; }
+/* a narrow sidebar: the head says "not saved yet" already */
+.gl-foot { container: glf / inline-size; }
+/* 1.99.1 four buttons: the line above says where Fast export puts it */
+.gl-foot #gen-foot:not(.hidden) { flex-wrap: wrap; row-gap: 6px; } .gl-foot:has(#gen-foot:not(.hidden)) > .gl-dots { align-self: flex-end; } .gl-foot #gen-foot > #gf-what { flex: 1 0 100%; width: 0; overflow: hidden; text-overflow: ellipsis; } .gl-foot #gen-foot > div { flex: 1 0 100%; gap: 5px; } .gl-foot #gen-foot .s-btn { padding: 0 9px; }
+@container glf (max-width: 350px) { .gl-foot #gen-foot .s-btn { padding: 0 5px; font-size: 12px; } .gl-foot #gen-foot > div { gap: 3px; } }
+
+#fun-studio .gl-foot.work #gen-foot { display: none !important; }   /* (1.88.1) */
+
+#fun-studio details.no-fold > summary { display: none !important; }   /* (1.150.2: nothing hides behind More) */
+
+/* (1.131.0, the user: "give each section inside the sidebar settings window a thin border that looks clean and follows the steamy colors.
+   This way it is easier to see what is a full section. do the same for the sidebar for all modes") every outermost section, in the
+   sidebar and in All settings, is a thin box in the script's own colour (--acc); the old line under each one goes */
+#fun-studio#fun-studio.slim :is(.pcard, .gl-sec):not(:is(.pcard, .gl-sec) *) {
+    border: 1px solid color-mix(in srgb, var(--acc) 32%, transparent) !important; border-radius: 4px;
+    margin: 8px 10px !important; box-sizing: border-box;
+}
+#fun-studio#fun-studio.slim :is(.pcard, .gl-sec):not(:is(.pcard, .gl-sec) *):hover { border-color: color-mix(in srgb, var(--acc) 55%, transparent) !important; }
+#fun-studio#fun-studio.slim :is(.pcard, .gl-sec):is(.pcard, .gl-sec) *:is(.pcard, .gl-sec) { border: 0 !important; }
+#fun-studio#fun-studio.slim.sl-fun :is(.pcard, .gl-sec):not(:is(.pcard, .gl-sec) *) { border-color: rgba(57, 243, 255, .3) !important; }
+#fun-studio#fun-studio.slim.sl-fun :is(.pcard, .gl-sec):not(:is(.pcard, .gl-sec) *):hover { border-color: rgba(57, 243, 255, .55) !important; }
+
+
+/* (1.168.0) the two safety facts in Fix: name on the left like the other rows, the shield small before its word */
+#fun-studio.slim .fx-list .fx-guard { grid-template-columns: auto minmax(0, 1fr) auto; } #fun-studio.slim .fx-list .fx-guard > .fx-sh { order: 0; font-size: 11px; }
+
+#fun-studio.slim::before { content: ""; order: 1; flex: none; height: 12px; }
+
+/* (1.170.0, TODO 212) the frequencies' names have their own line, clear of the words under them */
+#fun-studio.slim #au-spec { box-sizing: border-box; height: 90px; padding: 10px 6px 21px !important; } #fun-studio.slim #au-spec > :is(.sel, .hd) { bottom: 21px; } #fun-studio.slim #au-spec ~ .au-ends { margin-top: 7px; }
+
+#ol:not(.ol-on) .ol-h:hover { background: repeating-linear-gradient(var(--s-dim) 0 2px, transparent 2px 5px) 5px 50% / 5px 12px no-repeat; }

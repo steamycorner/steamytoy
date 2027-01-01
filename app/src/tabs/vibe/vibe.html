@@ -1,0 +1,211 @@
+    <main class="view glow" id="v-vibe">
+        <section class="panel first-try hidden" id="first-try">
+            <canvas id="ft-clip"></canvas>
+            <div class="ft-body"><span class="s-title-sm" id="ft-title"></span><span class="ft-text" id="ft-text"></span>
+                <div class="ft-btns"><button class="s-btn s-btn-primary" id="ft-play">▶ Play the test clip</button><button class="s-btn is-stop" id="ft-stop"><svg class="i"><use href="#i-stop"/></svg>Stop</button><button class="s-btn s-btn-primary hidden" id="ft-lib">Open the library</button><button class="s-btn s-btn-ghost" id="ft-skip">Skip</button></div></div>
+        </section>
+        <section class="toybar">
+            <article class="panel active" id="active">
+                <div class="a-top">
+                    <div class="pic" id="a-pic"><svg class="i"><use href="#i-bt"/></svg></div>
+                    <div class="grow">
+                        <div class="s-title" id="a-name">Searching…</div>
+                        <div class="a-state"><i class="dot scan" id="a-dot"></i><span id="a-state">Looking for it</span><span class="s-pill hidden" id="a-tested">Tested</span><span class="s-pill hidden" id="a-untested">Untested</span></div>
+                    </div>
+                </div>
+                <ol class="steps hidden" id="a-steps">
+                    <li><b>1</b>Switch your toy on</li>
+                    <li><b>2</b>steamytoy finds it, no pairing in Windows</li>
+                    <li><b>3</b>Or try the patterns first, without a toy</li>
+                </ol>
+                <div class="a-meta" id="a-meta">
+                    <div><span id="m1l">Battery</span><b id="m1">–</b></div>
+                    <div><span>Timing</span><b id="m3">–</b></div>
+                    <div><span>Connected</span><b id="m4">–</b></div>
+                </div>
+                <div class="a-actions" id="a-actions">
+                    <button class="s-btn" id="a-test"><svg class="i"><use href="#i-zap"/></svg>Test</button>
+                    <button class="s-btn" id="a-sync"><svg class="i"><use href="#i-sync"/></svg>Sync & speed test</button>
+                </div>
+                <div class="a-actions">
+                    <button class="s-btn hidden" id="a-why">Why wasn’t it found?</button>
+                    <button class="s-btn s-btn-ghost" id="a-more" aria-expanded="false">Toys & connection</button>
+                    <button class="s-btn s-btn-primary hidden" id="a-again"><svg class="i"><use href="#i-bt"/></svg><span id="a-again-t">Connect my toy</span></button>
+                </div>
+                <div class="indet" id="a-indet"><b></b></div>
+            </article>
+            <div class="notice hidden" id="notice">
+                <svg class="i muted"><use href="#i-bt"/></svg>
+                <span class="grow" id="notice-txt"></span>
+                <button class="s-btn" id="n-yes">Switch</button>
+                <button class="s-btn s-btn-ghost" id="n-no">Not now</button>
+            </div>
+        </section>
+
+        <section class="panel stack vleft">
+            <div class="bignum no-snd"><b id="g-num">0</b><span>%</span></div>
+            <div class="field only-str has-toy"><div class="top">Stroke range<b id="vb-range-v"></b></div>
+                <div class="dual2" id="vb-range"><div class="dtrack"><i class="dsel" id="vb-dsel"></i></div><input type="range" id="vb-lo" min="0" max="100" aria-label="Lowest point"><input type="range" id="vb-hi" min="0" max="100" aria-label="Highest point"></div></div>
+            <div class="field only-str no-snd"><div class="top"><span data-help="How the toy turns around at both ends: sharp, or eased like a wave.">Smoothness</span><b id="vb-smooth-v"></b></div><input type="range" class="rng" id="vb-smooth" min="0" max="100"></div>
+            <div class="field has-toy"><div class="top"><span id="vb-cap-l" data-help="The toy never goes above this, whatever plays. It's kept for this toy.">Max cap</span><b id="vb-cap-v"></b></div><input type="range" class="rng" id="vb-cap" min="5" max="100"></div>
+            <div class="field no-snd"><div class="top"><span data-help="How long the toy takes to get to full strength after Start.">Ramp-up</span><b id="vb-ramp-v"></b></div><input type="range" class="rng" id="vb-ramp" min="0" max="3000" step="100"></div>
+            <div class="field no-snd vg-timer"><div class="top"><span data-help="Stops the toy by itself after this time.">Session timer</span><b id="vb-sess-v"></b></div><input type="range" class="rng" id="vb-sess" min="0" max="60"></div>
+            <!-- 1.31.0: this session, so the empty bottom of the column says something -->
+            <div class="vss" id="vss"><div class="head" style="margin:0"><span class="s-label">This session</span><span class="note" id="vss-st">nothing yet</span></div>
+                <div class="vss-grid"><div><span>Running</span><b id="vss-run">–</b></div><div><span id="vss-l2">Timer left</span><b id="vss-left">–</b></div><div><span>Average</span><b id="vss-avg">–</b></div><div><span>Highest</span><b id="vss-max">–</b></div></div>
+                <span class="s-label">The last 5 minutes</span><div class="vss-hist"><canvas id="vss-cv"></canvas></div></div>
+        </section>
+
+        <!-- 1.50.0 "The glow" (Fable's pick A, the user: "perfect, go."): the toy's heart in the middle – a circle that pulses like a vibrator,
+             a track with a ring where a stroker is – the strength / speed in it, Start under it; limits, triggers and the timer open from three buttons -->
+        <section class="vglow" id="vglow">
+            <div class="vg-l"><div class="head" style="margin:0"><span class="s-label" id="vb-title">Strength</span></div><div class="seg" id="vb-mode"><button data-m="patterns">Patterns</button><button data-m="sound">Sound</button></div><input type="range" class="rng acc no-snd" id="vb-int" min="0" max="100" aria-label="Strength"></div>
+            <div class="vg-r"><button class="s-btn" data-vg="lim" id="vg-lim">Limits</button><button class="s-btn" data-vg="trig" id="vg-trig">Triggers</button><button class="s-btn" data-vg="timer" id="vg-timer">Session timer</button></div>
+            <div class="vg-heart" id="vg-heart">
+                <div class="vg-orb" id="vg-orb" aria-hidden="true"><i class="vg-ring1"></i><i class="vg-ring2"></i><i class="vg-echo"></i><i class="vg-core"></i></div>
+                <div class="vg-trackw" aria-hidden="true"><i class="vg-tr1"></i><i class="vg-tr2"></i><div class="vg-track" id="vg-track"><i class="vg-trail" id="vg-trail"></i><i class="vg-dot" id="vg-dot"></i></div><span class="vg-arrow" id="vg-dir"></span><span class="vg-mk" id="vg-mtop"></span><span class="vg-mk" id="vg-mbot"></span></div>
+                <div class="vg-txt" aria-live="off"><b id="vg-num">0</b><span id="vg-say">stopped</span><b id="vg-on" aria-hidden="true">ON</b></div>
+            </div>
+            <div class="vg-go"><button class="s-btn s-btn-primary startbtn" id="vb-start"><svg class="i"><use href="#i-play"/></svg>Start</button><div class="vb-note hidden" id="vb-note">No toy yet, so it only moves here on the screen. <button class="lnk" id="vb-connect">Connect my toy</button></div></div>
+        </section>
+        <!-- 1.23.0: the toy is the star (user's pick): what it does right now, as strong as the real one -->
+        <section class="panel vstage" id="vb-stage">
+            <div class="head" style="margin:0"><span class="s-label"><span id="vs-name">Your toy</span>, right now</span><span class="note" id="vs-src"></span></div>
+            <!-- 1.31.0 (user: the pictures look "corporal and ms word like" → mockup "steamyvibe live"): no drawn toy any more, the real thing –
+                 what it did the last 8 s as a filled line, what a pattern does next as a dotted one, your max, a 20-step level / a stroker's rail -->
+            <div class="vs-live">
+                <div class="vs-strip" id="vs-strip"><canvas id="vs-cv"></canvas><span class="vs-ph" id="vs-ph">NOW</span><span class="vs-ahead hidden" id="vs-ahead">sound can’t be known ahead</span>
+                    <div class="vs-tl"><span>−8 s</span><span>−4 s</span><span>now</span><span>+4 s</span></div></div>
+                <div class="vs-cells" id="vs-cells" aria-hidden="true"></div>
+                <div class="vs-rail" id="vs-rail" aria-hidden="true"><i class="vs-rng" id="vs-rng"></i><i class="vs-ring" id="vs-ring"></i></div>
+            </div>
+            <div class="vs-num"><b id="vs-num">0 %</b><span id="vs-say">stopped</span></div>
+        </section>
+
+        <section class="vibe-mid snd-only" id="sound-mid">
+            <div class="panel stack">
+                <div class="head" style="margin:0"><span class="s-label">Listen to</span><span class="note" id="snd-dev">not listening</span></div>
+                <div class="seg" id="snd-src"><button data-v="system">What the PC plays</button><button data-v="mic">Microphone</button></div>
+                <select class="s-select" id="snd-devsel"></select>
+                <div class="hint" id="snd-hint">Press Start, then play something. The volume doesn't matter – steamytoy adapts to it.</div>
+            </div>
+            <div class="panel stack snd-main">
+                <div class="head" style="margin:0"><span data-help="Only sounds in this range move the toy. The bars show what plays right now, the pink ones count.|Bass: 20–90 Hz, the kick drum, below most voices|Bass+kick: 20–200 Hz, also the low end of voices|Voice: 300–3000 Hz|All: 20–4000 Hz" class="s-label">What moves the toy</span><b class="note" id="snd-freq-v"></b></div>
+                <div class="seg au-pre" id="snd-pre"><button data-lo="20" data-hi="90">Bass</button><button data-lo="20" data-hi="200">Bass+kick</button><button data-lo="300" data-hi="3000">Voice</button><button data-lo="20" data-hi="4000">All</button></div>
+                <div class="spec live" id="snd-spec"></div>
+                <div class="snd-grid">
+                    <div class="field"><div class="top">From<b id="snd-flo-v"></b></div><input type="range" class="rng" id="snd-flo" min="0" max="100"></div>
+                    <div class="field"><div class="top">To<b id="snd-fhi-v"></b></div><input type="range" class="rng" id="snd-fhi" min="0" max="100"></div>
+                    <div class="field"><div class="top"><span data-help="Low: only the loud parts count. High: quiet sounds move the toy too.">Sensitivity</span><b id="snd-sens-v"></b></div><input type="range" class="rng" id="snd-sens" min="0" max="100"></div>
+                    <div class="field only-vib"><div class="top"><span data-help="How strong the loudest moments get.">Strength</span><b id="snd-str-v"></b></div><input type="range" class="rng acc" id="snd-str" min="5" max="100"></div>
+                    <div class="field only-vib"><div class="top"><span data-help="How quickly the vibration fades after a sound.">Calm down</span><b id="snd-smooth-v"></b></div><input type="range" class="rng" id="snd-smooth" min="0" max="100"></div>
+                    <div class="field only-str"><div class="top"><span data-help="Low: only clear beats with room between them. High: every little beat. Each one is a stroke.">Beats</span><b id="snd-beats-v"></b></div><input type="range" class="rng acc" id="snd-beats" min="0" max="100"></div>
+                </div>
+            </div>
+        </section>
+
+        <section class="vibe-mid only-vib">
+            <div class="panel">
+                <div class="head"><span class="s-label">Patterns</span><span class="note has-toy">click to choose</span><div class="seg vkind no-toy" role="group" aria-label="Patterns for"><button data-k="vibrate">Vibrator</button><button data-k="stroke">Stroker</button></div><button class="s-btn s-btn-ghost ed-big"></button></div>
+                <div class="patterns" id="patterns"></div>
+            </div>
+            <div class="panel editor">
+                <div class="head" style="margin:0"><span class="s-label" id="ed-title">Pattern editor</span><span class="note" id="ed-hint">draw with the mouse</span></div>
+                <div class="bars" id="bars"></div>
+                <div class="ed-row">
+                    <input class="s-input name" id="ed-name" placeholder="Name">
+                    <span class="hint">Step</span><select class="s-select" id="ed-step" style="width:auto"></select>
+                    <span class="hint">Steps</span><select class="s-select" id="ed-count" style="width:auto"></select>
+                    <label class="s-switch" id="ed-loop"><i></i>Loop</label>
+                    <div class="grow"></div>
+                    <span class="note">saved automatically</span>
+                    <button class="s-btn s-btn-ghost" id="ed-del"><svg class="i"><use href="#i-trash"/></svg>Delete</button>
+                    <button class="s-btn s-btn-ghost" id="ed-reset">Reset</button>
+                    <button class="s-btn" id="ed-new">Duplicate</button>
+                </div>
+            </div>
+        </section>
+
+        <section class="vibe-mid only-str" id="stroke-mid">
+            <div class="panel">
+                <div class="head"><span class="s-label">Stroke patterns</span><span class="note has-toy">click to choose</span><div class="seg vkind no-toy" role="group" aria-label="Patterns for"><button data-k="vibrate">Vibrator</button><button data-k="stroke">Stroker</button></div><button class="s-btn s-btn-ghost ed-big"></button></div>
+                <div class="patterns" id="spatterns"></div>
+            </div>
+            <div class="panel editor">
+                <div class="head" style="margin:0"><span class="s-label" id="sed-title">Stroke editor</span><span class="note">click: add a point · drag: move · double-click: remove · the line is the toy's path</span></div>
+                <div class="sed-wrap">
+                    <svg class="sed" id="sed"></svg>
+                    <div class="rail mini" id="sed-rail"><span class="end top">top</span><i class="knob" id="sed-knob"></i><span class="end bottom">bottom</span></div>
+                </div>
+                <div class="ed-row">
+                    <input class="s-input name" id="sed-name" placeholder="Name">
+                    <span data-help="How long one round takes. Changing it stretches or squeezes the whole pattern." class="hint">Length</span><span class="sed-lenbox"><input class="s-input sed-len" id="sed-len" type="number" min="0.3" max="20" step="0.1"><span class="hint">s</span></span>
+                    <label class="s-switch" id="sed-loop"><i></i>Loop</label>
+                    <div class="grow"></div>
+                    <span class="note">saved automatically</span>
+                    <button class="s-btn s-btn-ghost" id="sed-del"><svg class="i"><use href="#i-trash"/></svg>Delete</button>
+                    <button class="s-btn s-btn-ghost" id="sed-reset">Reset</button>
+                    <button class="s-btn" id="sed-dup">Duplicate</button>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel stack vtrig">
+            <div class="head" style="margin:0"><span class="s-label">Triggers</span><span class="note">also while minimised</span></div>
+            <div id="triggers" class="stack" style="gap:8px"></div>
+            <button class="s-btn s-btn-ghost" id="tr-add" style="justify-content:flex-start"><svg class="i"><use href="#i-plus"/></svg>Add trigger</button>
+            <div class="grow"></div>
+            <div class="vstop" id="vstop"></div>
+            <button class="bigpanic" id="panic2">Stop · Pause key</button>
+        </section>
+
+        <!-- Toys & connection: takes the place of the three columns -->
+        <section class="toymore" id="toymore">
+            <div class="tm-head"><h2 class="s-title">Toys & connection</h2><button class="s-btn s-btn-ghost" id="a-disc">Disconnect</button><button class="s-btn" id="a-back">Back to the patterns</button></div>
+            <article class="panel findhelp hidden" id="findhelp">
+                <div class="fh-head">
+                    <div class="grow">
+                        <span class="s-label">Why wasn't my toy found?</span>
+                        <p class="fh-lead" id="fh-lead"></p>
+                    </div>
+                    <button class="s-btn" id="fh-search"><svg class="i"><use href="#i-bt"/></svg>Connect my toy</button>
+                </div>
+                <ol class="fh-steps">
+                    <li data-k="bt"><b>1</b><div><strong>Bluetooth is on</strong>Windows Settings → Bluetooth &amp; devices: Bluetooth on, Airplane mode off. Still nothing? Switch Bluetooth off, wait 10 seconds, switch it on again.</div></li>
+                    <li data-k="toy"><b>2</b><div><strong>The toy is on and ready</strong>Charged and switched on. <em>Lovense:</em> the light blinks while it waits for a connection – a steady light means it's already connected to something else. <em>The Handy:</em> press and hold the Action button to switch it to Bluetooth mode – it leaves Bluetooth mode whenever a connection ends, also when steamytoy closes.</div></li>
+                    <li data-k="held"><b>3</b><div><strong>Nothing else is holding it</strong>A toy talks to only one app at a time. Close Lovense Remote / Connect, Intiface, Handyverse and games or browser tabs that use the toy – and switch your phone's Bluetooth off.</div></li>
+                    <li data-k="paired"><b>4</b><div><strong>Not paired in Windows</strong>steamytoy connects without pairing. If the toy is listed under Settings → Bluetooth &amp; devices → Devices, choose <em>Remove device</em>. Same on your phone.</div></li>
+                    <li data-k="near"><b>5</b><div><strong>Close enough</strong>Keep the toy within a few metres, without walls in between. A USB Bluetooth stick works best on a short USB extension cable (a USB 2 port if you can), not plugged in right behind the PC.</div></li>
+                    <li data-k="driver"><b>6</b><div><strong>The adapter and its driver</strong>Built-in Bluetooth without an antenna is often weak – a USB Bluetooth LE stick (4.0 or 5.0) helps. Device Manager → Bluetooth → your adapter → Properties → Driver → Driver Details should show <code>BTHUSB.SYS</code>; a maker's own Bluetooth driver can hide toys from apps.</div></li>
+                </ol>
+                <div class="fh-more">
+                    <div><strong>Lovense renamed?</strong> Lovense toys are recognised by their original name (it starts with <code>LVS-</code>). If you renamed yours in Lovense Remote: Toys → your toy → Settings → Toy name → leave it blank → Save.</div>
+                    <div><strong>The Handy on firmware 4?</strong> If it still isn't found, try <em>Legacy Bluetooth mode</em>: hold the UP button, then long-press the Action button while still holding UP – the light turns blue.</div>
+                </div>
+            </article>
+            <div class="two">
+                <div class="panel">
+                    <div class="head"><span class="s-label">My toys</span><span class="note">remembered</span><button class="s-btn s-btn-ghost log-rep" id="rescan"><svg class="i"><use href="#i-refresh"/></svg>Search again</button></div>
+                    <div id="mytoys"></div>
+                    <div class="a-uses hidden" id="a-uses"></div>
+                </div>
+                <div class="panel">
+                    <div class="head"><span class="s-label">Connection</span></div>
+                    <div class="opts">
+                        <label class="s-switch" data-set="connection.auto_reconnect"><i></i>Auto-reconnect</label>
+                        <label class="s-switch" data-set="connection.buzz_on_connect"><i></i><span id="hello-l">Short buzz on connect</span></label>
+                    </div>
+                    <div class="works">
+                        <span class="s-label">Works with</span>
+                        <div><svg class="i"><use href="#i-vib"/></svg><span>Vibrators: Gush 2 (tested) and ~170 more</span></div>
+                        <div><svg class="i"><use href="#i-stroke"/></svg><span>Strokers: Handy 2 Pro (tested) and ~12 more</span></div>
+                    </div>
+                </div>
+            </div>
+            <div class="panel log">
+                <div class="head"><span class="s-label">Log</span><span class="note">this session</span><button class="s-btn s-btn-ghost log-rep" id="log-report">Problem report…</button></div>
+                <ol id="log"></ol>
+                <div class="btseen" id="bt-seen">Bluetooth: waiting for the first signals…</div>
+            </div>
+        </section>
+    </main>

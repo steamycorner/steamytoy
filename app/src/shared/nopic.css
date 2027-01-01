@@ -1,0 +1,67 @@
+/* 1.194.0 (TODO 279) tiles without a picture (shared/nopic.js). Only where things sit; every colour is one of steamytoy's own names.
+   .tile > .thumb gets one extra child (.np), the tile one extra line (.np-why); the state stands on the tile (data-np). */
+
+/* ---- the sign inside the picture's place ---- */
+.thumb .np { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 0 44px; text-align: center; pointer-events: none; }
+.np-ic { width: 20px; height: 20px; flex: none; }
+.np-t { font: 600 12.5px/1.2 var(--s-font); color: #fff; white-space: nowrap; }
+.np-w { font: 500 11.5px/1 var(--s-font); font-style: normal; color: var(--s-muted); white-space: nowrap; }
+.np .np-go, .np-why .np-go { pointer-events: auto; height: 28px; padding: 0 12px; font-size: 12.5px; }
+
+/* 1 · waits, or is being made: three small squares. Waiting ones stand still; only the one being made right now moves.
+   Opacity only (the browser's cheapest kind), nothing is measured or painted again. A group of rows that's off the screen
+   is skipped as a whole by the library's own .ltc (content-visibility), so its squares stand still too. */
+.np-dots { display: flex; gap: 5px; }
+.np-dots b { width: 6px; height: 6px; background: var(--s-fg-2); opacity: .22; }
+[data-np="work"] .np-dots b, [data-np="fixing"] .np-dots b { animation: np-dot 1.5s ease-in-out infinite; }
+.np-dots b:nth-child(2) { animation-delay: .18s !important; } .np-dots b:nth-child(3) { animation-delay: .36s !important; }
+@keyframes np-dot { 0%, 60%, 100% { opacity: .22; } 25% { opacity: 1; } }
+/* fewer animations: the squares stand still, a little brighter, and the words say it */
+@media (prefers-reduced-motion: reduce) { .np-dots b { animation: none !important; } [data-np="work"] .np-dots b, [data-np="fixing"] .np-dots b { opacity: .6; } }
+
+/* 2 · can't be opened, can be repaired: an orange edge, the words, one button */
+.tile[data-np="fix"] .thumb, .tile[data-np="fixing"] .thumb { box-shadow: inset 2px 0 0 var(--s-orange); }
+.tile[data-np="fix"] .np-ic { color: var(--s-orange); }
+
+/* 3 · can't be opened, can't be repaired: quiet. A dashed frame (as the app's empty boxes), a struck-out sign, grey words */
+.tile:is([data-np="dead"], [data-np="format"], [data-np="gone"]) { cursor: default; }
+.tile:is([data-np="dead"], [data-np="format"], [data-np="gone"]) .thumb { background: var(--s-bg); border: 1px dashed var(--s-line-strong); }
+.tile:is([data-np="dead"], [data-np="format"], [data-np="gone"]):hover .thumb { border-color: var(--s-line-strong); }
+.fresh #grid .tile:is([data-np="dead"], [data-np="format"], [data-np="gone"]):hover { box-shadow: none; }
+.tile:is([data-np="dead"], [data-np="format"], [data-np="gone"]) .np-ic { color: var(--s-dim); }
+.tile:is([data-np="dead"], [data-np="format"], [data-np="gone"]) .np-sign { position: relative; display: grid; }
+.tile:is([data-np="dead"], [data-np="format"], [data-np="gone"]) .np-sign::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 2px; margin-top: -1px; background: var(--s-muted); transform: rotate(-45deg); }
+.tile:is([data-np="dead"], [data-np="format"], [data-np="gone"]) .np-t { color: var(--s-muted); }
+.tile:is([data-np="dead"], [data-np="format"], [data-np="gone"]) .t { color: var(--s-muted); }
+
+/* neither can be played: no Play button, no length */
+.tile:is([data-np="fix"], [data-np="fixing"], [data-np="dead"], [data-np="format"], [data-np="gone"]) .thumb :is(.go, .dur) { display: none; }
+
+/* the reason: one line under the name, always there (the tile's other line shows when you point at it, as before) */
+.np-why { display: flex; align-items: center; gap: 10px; min-width: 0; font: 11.5px/1.35 var(--s-font); color: var(--s-fg-2); }
+.tile:is([data-np="dead"], [data-np="format"], [data-np="gone"]) .np-why { color: var(--s-dim); }
+#grid:not(.list) .np-why .np-go { display: none; }
+
+/* no picture, but nothing says it is broken: only a quiet sign, it opens as ever */
+.tile[data-np="none"] .np-ic, .tile[data-np="none"] .np-t { color: var(--s-dim); }
+
+/* smaller tiles: first the sign goes, then the words; the button stays */
+@container tile (max-width: 230px) { .np { gap: 6px; padding: 0 34px; } [data-np="fix"] .np-ic { display: none; } }
+@container tile (max-width: 175px) { [data-np="fix"] .np-t, .np-w { display: none; } .np .np-go { height: 24px; padding: 0 9px; font-size: 11.5px; } .np-t { font-size: 11px; white-space: normal; } :is([data-np="dead"], [data-np="format"], [data-np="gone"]) .np-t { display: none; } }
+
+/* list view: the small picture holds only the sign; the words and the button stand in the row, under the name */
+#grid.list .thumb .np { padding: 0; }
+#grid.list .thumb .np :is(.np-t, .np-w, .np-go) { display: none; }
+#grid.list .thumb .np-ic { display: block !important; width: 16px; height: 16px; }
+#grid.list .np-dots { gap: 4px; } #grid.list .np-dots b { width: 5px; height: 5px; }
+#grid.list .tile .np-why { grid-column: 2; grid-row: 2; align-self: start; }
+#grid.list .np-why .np-go { height: 22px; padding: 0 9px; font-size: 11.5px; }
+
+
+/* the opened clip (gen, vibe): the same words and the same button on the dark picture */
+#stage-msg .np-stage-go { margin-top: 16px; display: flex; flex-direction: column; align-items: center; gap: 10px; min-height: 34px; justify-content: center; }
+#stage-msg .np-stage-go .np-dots b { width: 8px; height: 8px; }
+#stage-msg .np-stage-go .np-w { font-size: 13px; color: var(--s-fg-2); }
+#grid.list .tile .np-why ~ .tg { display: none; }   /* (the same place in the row: the reason goes first) */
+/* gen's cards (and "Pick a kind" in its sidebar) wait until the clip can be played */
+#v-fun.np-bad :is(#gpick, #gs-empty) { visibility: hidden; }
